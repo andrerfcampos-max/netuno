@@ -498,11 +498,19 @@ async function run() {
     console.log(`✅ ${auditSuccessCount} eventos individuais de auditoria sincronizados no Supabase!`);
 
     // 4. Envio das mutações dos hidrantes atualizados para o Supabase
-    console.log(`💧 [3/3 Nuvem] Enviando mutações de ${updatedHydrantsList.length} hidrantes ao Supabase...`);
+    // Deduplica hidrantes por ID (mantendo a versão mais recente em caso de re-vistoria no mesmo lote)
+    const uniqueHydrantsMap = new Map();
+    for (const h of updatedHydrantsList) {
+      const hId = String(h._internalId || h.codHidrante || h.nomHidrante);
+      uniqueHydrantsMap.set(hId, h);
+    }
+    const uniqueHydrantsList = Array.from(uniqueHydrantsMap.values());
+
+    console.log(`💧 [3/3 Nuvem] Enviando mutações de ${uniqueHydrantsList.length} hidrantes únicos ao Supabase...`);
     const hydrantChunkSize = 25;
     let hydrantSuccessCount = 0;
-    for (let i = 0; i < updatedHydrantsList.length; i += hydrantChunkSize) {
-      const chunk = updatedHydrantsList.slice(i, i + hydrantChunkSize);
+    for (let i = 0; i < uniqueHydrantsList.length; i += hydrantChunkSize) {
+      const chunk = uniqueHydrantsList.slice(i, i + hydrantChunkSize);
       const mutationsPayload = chunk.map(h => {
         // Envia histórico recente (últimas 3 vistorias) na mutação em tempo real para não sobrecarregar payload do Postgres
         const compactHistory = Array.isArray(h.HISTORICO_VISTORIAS)
@@ -542,7 +550,7 @@ async function run() {
         console.warn(`⚠️ Erro no chunk de hidrantes [${i}..${i + chunk.length}]:`, mutError.message);
       } else {
         hydrantSuccessCount += chunk.length;
-        process.stdout.write(` [${hydrantSuccessCount}/${updatedHydrantsList.length}]`);
+        process.stdout.write(` [${hydrantSuccessCount}/${uniqueHydrantsList.length}]`);
       }
     }
     console.log(`\n✅ ${hydrantSuccessCount} hidrantes sincronizados em tempo real no Supabase!`);
