@@ -2,7 +2,7 @@ import { useState, useMemo } from 'react';
 import { X, Sparkles, Loader2, ImagePlus, Trash2, CheckCircle2, AlertTriangle, Info, XCircle, ChevronLeft } from 'lucide-react';
 import { PROBLEMAS_OFICIAIS } from '../utils/problemUtils';
 import {
-  buildReviewItems, validateItemForCommit, getMotivoInoperante, buildProblemList,
+  buildReviewItems, validateItemForCommit, getMotivoInoperante, buildProblemList, hasInspectionOnDate,
   Q1_OPTIONS, Q2_OPTIONS, Q3_OPTIONS, Q4_OPTIONS
 } from '../utils/batchInspectionCore';
 
@@ -119,10 +119,17 @@ export default function BatchInspectionModal({ isOpen, onClose, hidrantes = [], 
   const totalBytes = images.reduce((s, i) => s + i.bytes, 0);
 
   const summary = useMemo(() => {
+    const isDup = (i) => i.hydrantIdx !== undefined && i.hydrantIdx !== null && hasInspectionOnDate(hidrantes[i.hydrantIdx], i.date);
     const included = items.filter(i => i.include);
     const withErrors = included.filter(i => validateItemForCommit(i).length > 0);
-    return { total: items.length, included: included.length, withErrors: withErrors.length };
-  }, [items]);
+    return {
+      total: items.length,
+      included: included.length,
+      withErrors: withErrors.length,
+      duplicates: items.filter(isDup).length,
+      includedDuplicates: included.filter(isDup)
+    };
+  }, [items, hidrantes]);
 
   if (!isOpen || currentUser?.role !== 'admin') return null;
 
@@ -191,7 +198,11 @@ export default function BatchInspectionModal({ isOpen, onClose, hidrantes = [], 
       return;
     }
     if (!toSave.length) { setError('Nenhum item selecionado para gravação.'); return; }
-    if (!window.confirm(`Confirmar o cadastro de ${toSave.length} vistoria(s) no banco de dados?`)) return;
+    const dups = summary.includedDuplicates;
+    const dupMsg = dups.length
+      ? `\n\nATENÇÃO: ${dups.length} já está(ão) cadastrada(s) nessa data e será(ão) SUBSTITUÍDA(S): ${dups.slice(0, 8).map(d => d.code).join(', ')}${dups.length > 8 ? '…' : ''}`
+      : '';
+    if (!window.confirm(`Confirmar o cadastro de ${toSave.length} vistoria(s) no banco de dados?${dupMsg}`)) return;
     setLoading(true);
     setError('');
     try {
@@ -262,6 +273,14 @@ export default function BatchInspectionModal({ isOpen, onClose, hidrantes = [], 
 
           {step === 'review' && (
             <>
+              {summary.duplicates > 0 && (
+                <div className={`flex gap-2 text-xs p-2.5 rounded-lg border ${alertStyle.warn}`}>
+                  <AlertTriangle size={14} className="shrink-0 mt-0.5" />
+                  {summary.duplicates === summary.total
+                    ? `Todas as ${summary.total} vistorias já estão cadastradas nessas datas — nada novo para gravar.`
+                    : `${summary.duplicates} de ${summary.total} vistoria(s) já estão cadastradas nessa data e foram desmarcadas.`}
+                </div>
+              )}
               {avisosIA && <div className="flex gap-2 text-xs p-2.5 rounded-lg border bg-sky-950/40 border-sky-500/30 text-sky-300"><Info size={14} className="shrink-0 mt-0.5" />IA: {avisosIA}</div>}
               {items.map(it => {
                 const errs = it.include ? validateItemForCommit(it) : [];

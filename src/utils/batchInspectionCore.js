@@ -236,6 +236,14 @@ const dateOnlyOf = (s) => {
   return m ? `${m[1]}/${m[2]}/${m[3]}` : '';
 };
 
+/** true se o hidrante já tem vistoria registrada na data (dd/mm/aaaa). */
+export const hasInspectionOnDate = (hydrant, dateDisplay) => {
+  const d = dateOnlyOf(dateDisplay);
+  if (!hydrant || !d) return false;
+  const hist = Array.isArray(hydrant.HISTORICO_VISTORIAS) ? hydrant.HISTORICO_VISTORIAS : [];
+  return hist.some(hv => dateOnlyOf(hv.datHoraVistoria) === d) || dateOnlyOf(hydrant.datHoraUltimaVistoria) === d;
+};
+
 /** Nome canônico do vistoriador (ex: "Sgt Honorato" -> "Sgt Rrm Honorato"). */
 export const canonicalVistoriador = (name) => {
   const n = String(name || '').trim();
@@ -289,15 +297,13 @@ export const buildReviewItems = (extraction, hidrantes, { today = null } = {}) =
       const iaStatus = (it.status || '').toUpperCase();
       if (iaStatus && ans.status && iaStatus !== ans.status) alerts.push({ level: 'warn', code: 'status_ajustado', msg: `Status ajustado para ${ans.status} pela regra oficial (relato indica defeito inativador).` });
 
-      if (hydrant && chosen.display) {
-        const already = (Array.isArray(hydrant.HISTORICO_VISTORIAS) ? hydrant.HISTORICO_VISTORIAS : [])
-          .some(hv => dateOnlyOf(hv.datHoraVistoria) === chosen.display) || dateOnlyOf(hydrant.datHoraUltimaVistoria) === chosen.display;
-        if (already) alerts.push({ level: 'info', code: 'ja_vistoriado', msg: `Já existe vistoria em ${chosen.display}; será ATUALIZADA (sem duplicar).` });
-      }
+      const jaCadastrada = Boolean(hydrant && chosen.display && hasInspectionOnDate(hydrant, chosen.display));
+      if (jaCadastrada) alerts.push({ level: 'warn', code: 'ja_vistoriado', msg: `DUPLICIDADE: já existe vistoria deste hidrante em ${chosen.display}. Desmarcada — marque só se quiser SUBSTITUIR a existente.` });
 
       items.push({
         key: `L${loteIdx}_I${itIdx}_${code}`,
-        include: Boolean(hydrant),
+        include: Boolean(hydrant) && !jaCadastrada,
+        jaCadastrada,
         codigoOriginal: it.codigo,
         code,
         hydrantIdx: idx,
