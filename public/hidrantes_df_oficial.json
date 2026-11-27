@@ -73,30 +73,7 @@
     "vistoriadorNome": "Sgt Rrm Honorato",
     "diametro": "100mm",
     "fotoPerfil": "",
-    "HISTORICO_VISTORIAS": [
-      {
-        "datHoraVistoria": "26/03/2025 10:40:00",
-        "flgAtivo": true,
-        "problemasHidrante": "",
-        "dscObservacao": "",
-        "vistoriadorNome": "Militar Vistoriador",
-        "vistoriadorMatricula": "-",
-        "equipe": "-",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      },
-      {
-        "datHoraVistoria": "05/11/2026",
-        "flgAtivo": true,
-        "problemasHidrante": "",
-        "dscObservacao": "",
-        "vistoriadorNome": "Sgt Rrm Honorato",
-        "vistoriadorMatricula": "-",
-        "equipe": "Sgt Freitas, Sgt Santiago (pttc)",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      }
-    ],
+    "HISTORICO_VISTORIAS": [],
     "vistoriador": "Sgt Rrm Honorato",
     "vistoriadorMatricula": "-",
     "matricula": "-",
@@ -285,30 +262,7 @@
     "vistoriadorNome": "Sgt Rrm Honorato",
     "diametro": "100mm",
     "fotoPerfil": "",
-    "HISTORICO_VISTORIAS": [
-      {
-        "datHoraVistoria": "31/03/2025 09:30:00",
-        "flgAtivo": false,
-        "problemasHidrante": "CAIXA DE REGISTRO CHEIA D'ÁGUA",
-        "dscObservacao": "",
-        "vistoriadorNome": "Militar Vistoriador",
-        "vistoriadorMatricula": "-",
-        "equipe": "-",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      },
-      {
-        "datHoraVistoria": "23/11/2026",
-        "flgAtivo": true,
-        "problemasHidrante": "Falta cabeçote da haste do registro (luva)",
-        "dscObservacao": "",
-        "vistoriadorNome": "Sgt Rrm Honorato",
-        "vistoriadorMatricula": "-",
-        "equipe": "Sgt Freitas, Sgt Santiago (pttc)",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      }
-    ],
+    "HISTORICO_VISTORIAS": [],
     "vistoriador": "Sgt Rrm Honorato",
     "vistoriadorMatricula": "-",
     "matricula": "-",
@@ -335,30 +289,7 @@
     "vistoriadorNome": "Sgt Rrm Honorato",
     "diametro": "100mm",
     "fotoPerfil": "",
-    "HISTORICO_VISTORIAS": [
-      {
-        "datHoraVistoria": "26/03/2025 18:21:00",
-        "flgAtivo": true,
-        "problemasHidrante": "FALTA CABEÇOTE DA HASTE DO REGISTRO (LUVA)",
-        "dscObservacao": "",
-        "vistoriadorNome": "Militar Vistoriador",
-        "vistoriadorMatricula": "-",
-        "equipe": "-",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      },
-      {
-        "datHoraVistoria": "23/11/2026",
-        "flgAtivo": true,
-        "problemasHidrante": "Falta cabeçote da haste do registro (luva)",
-        "dscObservacao": "",
-        "vistoriadorNome": "Sgt Rrm Honorato",
-        "vistoriadorMatricula": "-",
-        "equipe": "Sgt Freitas, Sgt Santiago (pttc)",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      }
-    ],
+    "HISTORICO_VISTORIAS": [],
     "vistoriador": "Sgt Rrm Honorato",
     "vistoriadorMatricula": "-",
     "matricula": "-",
@@ -547,30 +478,7 @@
     "vistoriadorNome": "Sgt Rrm Honorato",
     "diametro": "100mm",
     "fotoPerfil": "",
-    "HISTORICO_VISTORIAS": [
-      {
-        "datHoraVistoria": "20/10/2026",
-        "flgAtivo": true,
-        "problemasHidrante": "Falta cabeçote da haste do registro (luva)",
-        "dscObservacao": "Operante, falta luva",
-        "vistoriadorNome": "Sgt Rrm Honorato",
-        "vistoriadorMatricula": "-",
-        "equipe": "Sgt Freitas, Sgt Santiago (pttc)",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      },
-      {
-        "datHoraVistoria": "28/10/2026",
-        "flgAtivo": true,
-        "problemasHidrante": "Falta cabeçote da haste do registro (luva)",
-        "dscObservacao": "Operante, falta luva",
-        "vistoriadorNome": "Sgt Rrm Honorato",
-        "vistoriadorMatricula": "-",
-        "equipe": "Sgt Freitas, Sgt Santiago (pttc)",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      }
-    ],
+    "HISTORICO_VISTORIAS": [],
     "vistoriador": "Sgt Rrm Honorato",
     "vistoriadorMatricula": "-",
     "matricula": "-",
@@ -597,30 +505,7 @@
     "vistoriadorNome": "Sgt Rrm Honorato",
     "diametro": "100mm",
     "fotoPerfil": "",
-    "HISTORICO_VISTORIAS": [
-      {
-        "datHoraVistoria": "27/03/2025 13:30:00",
-        "flgAtivo": true,
-        "problemasHidrante": "",
-        "dscObservacao": "",
-        "vistoriadorNome": "Militar Vistoriador",
-        "vistoriadorMatricula": "-",
-        "equipe": "-",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      },
-      {
-        "datHoraVistoria": "23/11/2026",
-        "flgAtivo": true,
-        "problemasHidrante": "Falta cabeçote da haste do registro (luva)",
-        "dscObservacao": "",
-        "vistoriadorNome": "Sgt Rrm Honorato",
-        "vistoriadorMatricula": "-",
-        "equipe": "Sgt Freitas, Sgt Santiago (pttc)",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      }
-    ],
+    "HISTORICO_VISTORIAS": [],
     "vistoriador": "Sgt Rrm Honorato",
     "vistoriadorMatricula": "-",
     "matricula": "-",
@@ -917,30 +802,7 @@
     "vistoriadorNome": "Sgt Rrm Honorato",
     "diametro": "100mm",
     "fotoPerfil": "",
-    "HISTORICO_VISTORIAS": [
-      {
-        "datHoraVistoria": "21/03/2025 07:30:00",
-        "flgAtivo": true,
-        "problemasHidrante": "",
-        "dscObservacao": "",
-        "vistoriadorNome": "Militar Vistoriador",
-        "vistoriadorMatricula": "-",
-        "equipe": "-",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      },
-      {
-        "datHoraVistoria": "05/11/2026",
-        "flgAtivo": true,
-        "problemasHidrante": "Falta cabeçote da haste do registro (luva)",
-        "dscObservacao": "",
-        "vistoriadorNome": "Sgt Rrm Honorato",
-        "vistoriadorMatricula": "-",
-        "equipe": "Sgt Freitas, Sgt Santiago (pttc)",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      }
-    ],
+    "HISTORICO_VISTORIAS": [],
     "vistoriador": "Sgt Rrm Honorato",
     "vistoriadorMatricula": "-",
     "matricula": "-",
@@ -967,30 +829,7 @@
     "vistoriadorNome": "Sgt Rrm Honorato",
     "diametro": "100mm",
     "fotoPerfil": "",
-    "HISTORICO_VISTORIAS": [
-      {
-        "datHoraVistoria": "20/02/2025 11:58:00",
-        "flgAtivo": true,
-        "problemasHidrante": "",
-        "dscObservacao": "",
-        "vistoriadorNome": "Militar Vistoriador",
-        "vistoriadorMatricula": "-",
-        "equipe": "-",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      },
-      {
-        "datHoraVistoria": "05/11/2026",
-        "flgAtivo": true,
-        "problemasHidrante": "",
-        "dscObservacao": "",
-        "vistoriadorNome": "Sgt Rrm Honorato",
-        "vistoriadorMatricula": "-",
-        "equipe": "Sgt Freitas, Sgt Santiago (pttc)",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      }
-    ],
+    "HISTORICO_VISTORIAS": [],
     "vistoriador": "Sgt Rrm Honorato",
     "vistoriadorMatricula": "-",
     "matricula": "-",
@@ -4662,30 +4501,7 @@
     "vistoriadorNome": "Sgt Rrm Honorato",
     "diametro": "100mm",
     "fotoPerfil": "",
-    "HISTORICO_VISTORIAS": [
-      {
-        "datHoraVistoria": "20/10/2026",
-        "flgAtivo": true,
-        "problemasHidrante": "",
-        "dscObservacao": "Operante",
-        "vistoriadorNome": "Sgt Rrm Honorato",
-        "vistoriadorMatricula": "-",
-        "equipe": "Sgt Freitas, Sgt Santiago (pttc)",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      },
-      {
-        "datHoraVistoria": "28/10/2026",
-        "flgAtivo": true,
-        "problemasHidrante": "",
-        "dscObservacao": "Operante",
-        "vistoriadorNome": "Sgt Rrm Honorato",
-        "vistoriadorMatricula": "-",
-        "equipe": "Sgt Freitas, Sgt Santiago (pttc)",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      }
-    ],
+    "HISTORICO_VISTORIAS": [],
     "vistoriador": "Sgt Rrm Honorato",
     "vistoriadorMatricula": "-",
     "matricula": "-",
@@ -4712,30 +4528,7 @@
     "vistoriadorNome": "Sgt Rrm Honorato",
     "diametro": "100mm",
     "fotoPerfil": "",
-    "HISTORICO_VISTORIAS": [
-      {
-        "datHoraVistoria": "28/02/2025 09:30:00",
-        "flgAtivo": true,
-        "problemasHidrante": "",
-        "dscObservacao": "",
-        "vistoriadorNome": "Militar Vistoriador",
-        "vistoriadorMatricula": "-",
-        "equipe": "-",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      },
-      {
-        "datHoraVistoria": "28/10/2026",
-        "flgAtivo": false,
-        "problemasHidrante": "Registro soterrado | Registro emperrado",
-        "dscObservacao": "Inoperante, registro travado e registro soterrado",
-        "vistoriadorNome": "Sgt Rrm Honorato",
-        "vistoriadorMatricula": "-",
-        "equipe": "Sgt Freitas, Sgt Santiago (pttc)",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      }
-    ],
+    "HISTORICO_VISTORIAS": [],
     "vistoriador": "Sgt Rrm Honorato",
     "vistoriadorMatricula": "-",
     "matricula": "-",
@@ -4843,30 +4636,7 @@
     "vistoriadorNome": "Sgt Rrm Honorato",
     "diametro": "100mm",
     "fotoPerfil": "",
-    "HISTORICO_VISTORIAS": [
-      {
-        "datHoraVistoria": "10/03/2025 17:37:00",
-        "flgAtivo": true,
-        "problemasHidrante": "",
-        "dscObservacao": "",
-        "vistoriadorNome": "Militar Vistoriador",
-        "vistoriadorMatricula": "-",
-        "equipe": "-",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      },
-      {
-        "datHoraVistoria": "28/10/2026",
-        "flgAtivo": true,
-        "problemasHidrante": "Falta cabeçote da haste do registro (luva)",
-        "dscObservacao": "Operante, falta luva",
-        "vistoriadorNome": "Sgt Rrm Honorato",
-        "vistoriadorMatricula": "-",
-        "equipe": "Sgt Freitas, Sgt Santiago (pttc)",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      }
-    ],
+    "HISTORICO_VISTORIAS": [],
     "vistoriador": "Sgt Rrm Honorato",
     "vistoriadorMatricula": "-",
     "matricula": "-",
@@ -7134,30 +6904,7 @@
     "vistoriadorNome": "Sgt Rrm Honorato",
     "diametro": "100mm",
     "fotoPerfil": "",
-    "HISTORICO_VISTORIAS": [
-      {
-        "datHoraVistoria": "07/04/2025 10:50:00",
-        "flgAtivo": true,
-        "problemasHidrante": "",
-        "dscObservacao": "",
-        "vistoriadorNome": "Militar Vistoriador",
-        "vistoriadorMatricula": "-",
-        "equipe": "-",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      },
-      {
-        "datHoraVistoria": "28/10/2026",
-        "flgAtivo": true,
-        "problemasHidrante": "",
-        "dscObservacao": "Operante",
-        "vistoriadorNome": "Sgt Rrm Honorato",
-        "vistoriadorMatricula": "-",
-        "equipe": "Sgt Freitas, Sgt Santiago (pttc)",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      }
-    ],
+    "HISTORICO_VISTORIAS": [],
     "vistoriador": "Sgt Rrm Honorato",
     "vistoriadorMatricula": "-",
     "matricula": "-",
@@ -14176,7 +13923,7 @@
     "datHoraUltimaVistoria": "11/07/2025 09:35:00",
     "vistoriadorNome": "",
     "diametro": "100mm",
-    "fotoPerfil": "",
+    "fotoPerfil": "/hidrantes/sobradinho/SOB00001.jpeg",
     "HISTORICO_VISTORIAS": [],
     "vistoriador": "",
     "vistoriadorMatricula": "",
@@ -14203,7 +13950,7 @@
     "datHoraUltimaVistoria": "11/07/2025 08:30:00",
     "vistoriadorNome": "",
     "diametro": "100mm",
-    "fotoPerfil": "",
+    "fotoPerfil": "/hidrantes/sobradinho/SOB00003.jpeg",
     "HISTORICO_VISTORIAS": [],
     "vistoriador": "",
     "vistoriadorMatricula": "",
@@ -14257,7 +14004,7 @@
     "datHoraUltimaVistoria": "11/07/2025 10:32:00",
     "vistoriadorNome": "",
     "diametro": "100mm",
-    "fotoPerfil": "",
+    "fotoPerfil": "/hidrantes/sobradinho/SOB00005.jpeg",
     "HISTORICO_VISTORIAS": [],
     "vistoriador": "",
     "vistoriadorMatricula": "",
@@ -14284,7 +14031,7 @@
     "datHoraUltimaVistoria": "11/07/2025 10:37:00",
     "vistoriadorNome": "",
     "diametro": "100mm",
-    "fotoPerfil": "",
+    "fotoPerfil": "/hidrantes/sobradinho/SOB00006.jpeg",
     "HISTORICO_VISTORIAS": [],
     "vistoriador": "",
     "vistoriadorMatricula": "",
@@ -14527,7 +14274,7 @@
     "datHoraUltimaVistoria": "10/07/2025 10:22:00",
     "vistoriadorNome": "",
     "diametro": "100mm",
-    "fotoPerfil": "",
+    "fotoPerfil": "/hidrantes/sobradinho/SOB00008.jpeg",
     "HISTORICO_VISTORIAS": [],
     "vistoriador": "",
     "vistoriadorMatricula": "",
@@ -14554,7 +14301,7 @@
     "datHoraUltimaVistoria": "10/07/2025 10:24:00",
     "vistoriadorNome": "",
     "diametro": "100mm",
-    "fotoPerfil": "",
+    "fotoPerfil": "/hidrantes/sobradinho/SOB00009.jpeg",
     "HISTORICO_VISTORIAS": [],
     "vistoriador": "",
     "vistoriadorMatricula": "",
@@ -14608,7 +14355,7 @@
     "datHoraUltimaVistoria": "14/01/2026 16:07:00",
     "vistoriadorNome": "",
     "diametro": "100mm",
-    "fotoPerfil": "",
+    "fotoPerfil": "/hidrantes/sobradinho/SO200002.jpeg",
     "HISTORICO_VISTORIAS": [],
     "vistoriador": "",
     "vistoriadorMatricula": "",
@@ -14824,7 +14571,7 @@
     "datHoraUltimaVistoria": "10/07/2025 09:30:00",
     "vistoriadorNome": "",
     "diametro": "100mm",
-    "fotoPerfil": "",
+    "fotoPerfil": "/hidrantes/sobradinho/SOB00012.jpeg",
     "HISTORICO_VISTORIAS": [],
     "vistoriador": "",
     "vistoriadorMatricula": "",
@@ -14851,7 +14598,7 @@
     "datHoraUltimaVistoria": "10/07/2025 09:20:00",
     "vistoriadorNome": "",
     "diametro": "100mm",
-    "fotoPerfil": "",
+    "fotoPerfil": "/hidrantes/sobradinho/SOB00013.jpeg",
     "HISTORICO_VISTORIAS": [],
     "vistoriador": "",
     "vistoriadorMatricula": "",
@@ -14878,7 +14625,7 @@
     "datHoraUltimaVistoria": "10/07/2025 08:00:00",
     "vistoriadorNome": "",
     "diametro": "100mm",
-    "fotoPerfil": "",
+    "fotoPerfil": "/hidrantes/sobradinho/SOB00014.jpeg",
     "HISTORICO_VISTORIAS": [],
     "vistoriador": "",
     "vistoriadorMatricula": "",
@@ -16309,7 +16056,7 @@
     "datHoraUltimaVistoria": "01/04/2025 14:30:00",
     "vistoriadorNome": "",
     "diametro": "100mm",
-    "fotoPerfil": "",
+    "fotoPerfil": "/hidrantes/sobradinho/SO200004.jpeg",
     "HISTORICO_VISTORIAS": [],
     "vistoriador": "",
     "vistoriadorMatricula": "",
@@ -16336,7 +16083,7 @@
     "datHoraUltimaVistoria": "01/04/2025 14:00:00",
     "vistoriadorNome": "",
     "diametro": "100mm",
-    "fotoPerfil": "",
+    "fotoPerfil": "/hidrantes/sobradinho/SO200005.jpeg",
     "HISTORICO_VISTORIAS": [],
     "vistoriador": "",
     "vistoriadorMatricula": "",
@@ -16417,7 +16164,7 @@
     "datHoraUltimaVistoria": "12/01/2026 16:00:00",
     "vistoriadorNome": "",
     "diametro": "100mm",
-    "fotoPerfil": "",
+    "fotoPerfil": "/hidrantes/sobradinho/SOB00017.jpeg",
     "HISTORICO_VISTORIAS": [],
     "vistoriador": "",
     "vistoriadorMatricula": "",
@@ -30458,30 +30205,7 @@
     "vistoriadorNome": "Sgt Rrm Honorato",
     "diametro": "100mm",
     "fotoPerfil": "",
-    "HISTORICO_VISTORIAS": [
-      {
-        "datHoraVistoria": "26/03/2025 08:10:00",
-        "flgAtivo": true,
-        "problemasHidrante": "",
-        "dscObservacao": "",
-        "vistoriadorNome": "Militar Vistoriador",
-        "vistoriadorMatricula": "-",
-        "equipe": "-",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      },
-      {
-        "datHoraVistoria": "23/11/2026",
-        "flgAtivo": true,
-        "problemasHidrante": "",
-        "dscObservacao": "",
-        "vistoriadorNome": "Sgt Rrm Honorato",
-        "vistoriadorMatricula": "-",
-        "equipe": "Sgt Freitas, Sgt Santiago (pttc)",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      }
-    ],
+    "HISTORICO_VISTORIAS": [],
     "vistoriador": "Sgt Rrm Honorato",
     "vistoriadorMatricula": "-",
     "matricula": "-",
@@ -31048,30 +30772,7 @@
     "vistoriadorNome": "Sgt Rrm Honorato",
     "diametro": "100mm",
     "fotoPerfil": "",
-    "HISTORICO_VISTORIAS": [
-      {
-        "datHoraVistoria": "27/03/2025 16:59:00",
-        "flgAtivo": true,
-        "problemasHidrante": "",
-        "dscObservacao": "",
-        "vistoriadorNome": "Militar Vistoriador",
-        "vistoriadorMatricula": "-",
-        "equipe": "-",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      },
-      {
-        "datHoraVistoria": "19/11/2026",
-        "flgAtivo": true,
-        "problemasHidrante": "Falta cabeçote da haste do registro (luva)",
-        "dscObservacao": "",
-        "vistoriadorNome": "Sgt Rrm Honorato",
-        "vistoriadorMatricula": "-",
-        "equipe": "Sgt Freitas, Sgt Santiago (pttc)",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      }
-    ],
+    "HISTORICO_VISTORIAS": [],
     "vistoriador": "Sgt Rrm Honorato",
     "vistoriadorMatricula": "-",
     "matricula": "-",
@@ -31098,30 +30799,7 @@
     "vistoriadorNome": "Sgt Rrm Honorato",
     "diametro": "100mm",
     "fotoPerfil": "",
-    "HISTORICO_VISTORIAS": [
-      {
-        "datHoraVistoria": "31/03/2025 10:00:00",
-        "flgAtivo": false,
-        "problemasHidrante": "FALTA CABEÇOTE DA HASTE DO REGISTRO (LUVA)",
-        "dscObservacao": "",
-        "vistoriadorNome": "Militar Vistoriador",
-        "vistoriadorMatricula": "-",
-        "equipe": "-",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      },
-      {
-        "datHoraVistoria": "19/11/2026",
-        "flgAtivo": false,
-        "problemasHidrante": "Tampa da caixa lacrada (concretada)",
-        "dscObservacao": "Caixa lacrada",
-        "vistoriadorNome": "Sgt Rrm Honorato",
-        "vistoriadorMatricula": "-",
-        "equipe": "Sgt Freitas, Sgt Santiago (pttc)",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      }
-    ],
+    "HISTORICO_VISTORIAS": [],
     "vistoriador": "Sgt Rrm Honorato",
     "vistoriadorMatricula": "-",
     "matricula": "-",
@@ -31580,30 +31258,7 @@
     "vistoriadorNome": "Sgt Rrm Honorato",
     "diametro": "100mm",
     "fotoPerfil": "",
-    "HISTORICO_VISTORIAS": [
-      {
-        "datHoraVistoria": "07/01/2025 09:30:00",
-        "flgAtivo": true,
-        "problemasHidrante": "",
-        "dscObservacao": "",
-        "vistoriadorNome": "Militar Vistoriador",
-        "vistoriadorMatricula": "-",
-        "equipe": "-",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      },
-      {
-        "datHoraVistoria": "19/11/2026",
-        "flgAtivo": true,
-        "problemasHidrante": "",
-        "dscObservacao": "",
-        "vistoriadorNome": "Sgt Rrm Honorato",
-        "vistoriadorMatricula": "-",
-        "equipe": "Sgt Freitas, Sgt Santiago (pttc)",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      }
-    ],
+    "HISTORICO_VISTORIAS": [],
     "vistoriador": "Sgt Rrm Honorato",
     "vistoriadorMatricula": "-",
     "matricula": "-",
@@ -31711,30 +31366,7 @@
     "vistoriadorNome": "Sgt Rrm Honorato",
     "diametro": "100mm",
     "fotoPerfil": "",
-    "HISTORICO_VISTORIAS": [
-      {
-        "datHoraVistoria": "21/03/2025 08:00:00",
-        "flgAtivo": true,
-        "problemasHidrante": "",
-        "dscObservacao": "",
-        "vistoriadorNome": "Militar Vistoriador",
-        "vistoriadorMatricula": "-",
-        "equipe": "-",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      },
-      {
-        "datHoraVistoria": "05/11/2026",
-        "flgAtivo": true,
-        "problemasHidrante": "Falta cabeçote da haste do registro (luva)",
-        "dscObservacao": "",
-        "vistoriadorNome": "Sgt Rrm Honorato",
-        "vistoriadorMatricula": "-",
-        "equipe": "Sgt Freitas, Sgt Santiago (pttc)",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      }
-    ],
+    "HISTORICO_VISTORIAS": [],
     "vistoriador": "Sgt Rrm Honorato",
     "vistoriadorMatricula": "-",
     "matricula": "-",
@@ -31815,30 +31447,7 @@
     "vistoriadorNome": "Sgt Rrm Honorato",
     "diametro": "100mm",
     "fotoPerfil": "",
-    "HISTORICO_VISTORIAS": [
-      {
-        "datHoraVistoria": "07/01/2025 11:40:00",
-        "flgAtivo": true,
-        "problemasHidrante": "",
-        "dscObservacao": "",
-        "vistoriadorNome": "Militar Vistoriador",
-        "vistoriadorMatricula": "-",
-        "equipe": "-",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      },
-      {
-        "datHoraVistoria": "19/11/2026",
-        "flgAtivo": true,
-        "problemasHidrante": "Falta cabeçote da haste do registro (luva)",
-        "dscObservacao": "",
-        "vistoriadorNome": "Sgt Rrm Honorato",
-        "vistoriadorMatricula": "-",
-        "equipe": "Sgt Freitas, Sgt Santiago (pttc)",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      }
-    ],
+    "HISTORICO_VISTORIAS": [],
     "vistoriador": "Sgt Rrm Honorato",
     "vistoriadorMatricula": "-",
     "matricula": "-",
@@ -32459,30 +32068,7 @@
     "vistoriadorNome": "Sgt Rrm Honorato",
     "diametro": "100mm",
     "fotoPerfil": "",
-    "HISTORICO_VISTORIAS": [
-      {
-        "datHoraVistoria": "27/03/2025 13:27:00",
-        "flgAtivo": true,
-        "problemasHidrante": "",
-        "dscObservacao": "",
-        "vistoriadorNome": "Militar Vistoriador",
-        "vistoriadorMatricula": "-",
-        "equipe": "-",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      },
-      {
-        "datHoraVistoria": "23/11/2026",
-        "flgAtivo": true,
-        "problemasHidrante": "Falta cabeçote da haste do registro (luva)",
-        "dscObservacao": "",
-        "vistoriadorNome": "Sgt Rrm Honorato",
-        "vistoriadorMatricula": "-",
-        "equipe": "Sgt Freitas, Sgt Santiago (pttc)",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      }
-    ],
+    "HISTORICO_VISTORIAS": [],
     "vistoriador": "Sgt Rrm Honorato",
     "vistoriadorMatricula": "-",
     "matricula": "-",
@@ -32509,30 +32095,7 @@
     "vistoriadorNome": "Sgt Rrm Honorato",
     "diametro": "100mm",
     "fotoPerfil": "",
-    "HISTORICO_VISTORIAS": [
-      {
-        "datHoraVistoria": "27/03/2025 13:27:00",
-        "flgAtivo": true,
-        "problemasHidrante": "",
-        "dscObservacao": "",
-        "vistoriadorNome": "Militar Vistoriador",
-        "vistoriadorMatricula": "-",
-        "equipe": "-",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      },
-      {
-        "datHoraVistoria": "23/11/2026",
-        "flgAtivo": true,
-        "problemasHidrante": "",
-        "dscObservacao": "",
-        "vistoriadorNome": "Sgt Rrm Honorato",
-        "vistoriadorMatricula": "-",
-        "equipe": "Sgt Freitas, Sgt Santiago (pttc)",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      }
-    ],
+    "HISTORICO_VISTORIAS": [],
     "vistoriador": "Sgt Rrm Honorato",
     "vistoriadorMatricula": "-",
     "matricula": "-",
@@ -32667,30 +32230,7 @@
     "vistoriadorNome": "Sgt Rrm Honorato",
     "diametro": "100mm",
     "fotoPerfil": "",
-    "HISTORICO_VISTORIAS": [
-      {
-        "datHoraVistoria": "20/02/2025 11:16:00",
-        "flgAtivo": true,
-        "problemasHidrante": "",
-        "dscObservacao": "",
-        "vistoriadorNome": "Militar Vistoriador",
-        "vistoriadorMatricula": "-",
-        "equipe": "-",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      },
-      {
-        "datHoraVistoria": "05/11/2026",
-        "flgAtivo": true,
-        "problemasHidrante": "",
-        "dscObservacao": "",
-        "vistoriadorNome": "Sgt Rrm Honorato",
-        "vistoriadorMatricula": "-",
-        "equipe": "Sgt Freitas, Sgt Santiago (pttc)",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      }
-    ],
+    "HISTORICO_VISTORIAS": [],
     "vistoriador": "Sgt Rrm Honorato",
     "vistoriadorMatricula": "-",
     "matricula": "-",
@@ -32771,30 +32311,7 @@
     "vistoriadorNome": "Sgt Rrm Honorato",
     "diametro": "100mm",
     "fotoPerfil": "",
-    "HISTORICO_VISTORIAS": [
-      {
-        "datHoraVistoria": "20/02/2025 10:24:00",
-        "flgAtivo": true,
-        "problemasHidrante": "",
-        "dscObservacao": "",
-        "vistoriadorNome": "Militar Vistoriador",
-        "vistoriadorMatricula": "-",
-        "equipe": "-",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      },
-      {
-        "datHoraVistoria": "05/11/2026",
-        "flgAtivo": true,
-        "problemasHidrante": "Falta cabeçote da haste do registro (luva)",
-        "dscObservacao": "",
-        "vistoriadorNome": "Sgt Rrm Honorato",
-        "vistoriadorMatricula": "-",
-        "equipe": "Sgt Freitas, Sgt Santiago (pttc)",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      }
-    ],
+    "HISTORICO_VISTORIAS": [],
     "vistoriador": "Sgt Rrm Honorato",
     "vistoriadorMatricula": "-",
     "matricula": "-",
@@ -32848,30 +32365,7 @@
     "vistoriadorNome": "Sgt Rrm Honorato",
     "diametro": "100mm",
     "fotoPerfil": "",
-    "HISTORICO_VISTORIAS": [
-      {
-        "datHoraVistoria": "20/02/2025 11:40:00",
-        "flgAtivo": true,
-        "problemasHidrante": "",
-        "dscObservacao": "",
-        "vistoriadorNome": "Militar Vistoriador",
-        "vistoriadorMatricula": "-",
-        "equipe": "-",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      },
-      {
-        "datHoraVistoria": "05/11/2026",
-        "flgAtivo": true,
-        "problemasHidrante": "",
-        "dscObservacao": "",
-        "vistoriadorNome": "Sgt Rrm Honorato",
-        "vistoriadorMatricula": "-",
-        "equipe": "Sgt Freitas, Sgt Santiago (pttc)",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      }
-    ],
+    "HISTORICO_VISTORIAS": [],
     "vistoriador": "Sgt Rrm Honorato",
     "vistoriadorMatricula": "-",
     "matricula": "-",
@@ -33168,30 +32662,7 @@
     "vistoriadorNome": "Sgt Rrm Honorato",
     "diametro": "100mm",
     "fotoPerfil": "",
-    "HISTORICO_VISTORIAS": [
-      {
-        "datHoraVistoria": "31/03/2025 07:40:00",
-        "flgAtivo": true,
-        "problemasHidrante": "",
-        "dscObservacao": "",
-        "vistoriadorNome": "Militar Vistoriador",
-        "vistoriadorMatricula": "-",
-        "equipe": "-",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      },
-      {
-        "datHoraVistoria": "05/11/2026",
-        "flgAtivo": true,
-        "problemasHidrante": "Falta cabeçote da haste do registro (luva)",
-        "dscObservacao": "",
-        "vistoriadorNome": "Sgt Rrm Honorato",
-        "vistoriadorMatricula": "-",
-        "equipe": "Sgt Freitas, Sgt Santiago (pttc)",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      }
-    ],
+    "HISTORICO_VISTORIAS": [],
     "vistoriador": "Sgt Rrm Honorato",
     "vistoriadorMatricula": "-",
     "matricula": "-",
@@ -33569,30 +33040,7 @@
     "vistoriadorNome": "Sgt Rrm Honorato",
     "diametro": "100mm",
     "fotoPerfil": "",
-    "HISTORICO_VISTORIAS": [
-      {
-        "datHoraVistoria": "27/03/2025 16:59:00",
-        "flgAtivo": true,
-        "problemasHidrante": "",
-        "dscObservacao": "",
-        "vistoriadorNome": "Militar Vistoriador",
-        "vistoriadorMatricula": "-",
-        "equipe": "-",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      },
-      {
-        "datHoraVistoria": "19/11/2026",
-        "flgAtivo": true,
-        "problemasHidrante": "Falta cabeçote da haste do registro (luva)",
-        "dscObservacao": "",
-        "vistoriadorNome": "Sgt Rrm Honorato",
-        "vistoriadorMatricula": "-",
-        "equipe": "Sgt Freitas, Sgt Santiago (pttc)",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      }
-    ],
+    "HISTORICO_VISTORIAS": [],
     "vistoriador": "Sgt Rrm Honorato",
     "vistoriadorMatricula": "-",
     "matricula": "-",
@@ -33619,30 +33067,7 @@
     "vistoriadorNome": "Sgt Rrm Honorato",
     "diametro": "100mm",
     "fotoPerfil": "",
-    "HISTORICO_VISTORIAS": [
-      {
-        "datHoraVistoria": "27/03/2025 16:56:00",
-        "flgAtivo": true,
-        "problemasHidrante": "",
-        "dscObservacao": "",
-        "vistoriadorNome": "Militar Vistoriador",
-        "vistoriadorMatricula": "-",
-        "equipe": "-",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      },
-      {
-        "datHoraVistoria": "19/11/2026",
-        "flgAtivo": true,
-        "problemasHidrante": "Falta cabeçote da haste do registro (luva)",
-        "dscObservacao": "",
-        "vistoriadorNome": "Sgt Rrm Honorato",
-        "vistoriadorMatricula": "-",
-        "equipe": "Sgt Freitas, Sgt Santiago (pttc)",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      }
-    ],
+    "HISTORICO_VISTORIAS": [],
     "vistoriador": "Sgt Rrm Honorato",
     "vistoriadorMatricula": "-",
     "matricula": "-",
@@ -33669,41 +33094,7 @@
     "vistoriadorNome": "Sgt Rrm Honorato",
     "diametro": "100mm",
     "fotoPerfil": "",
-    "HISTORICO_VISTORIAS": [
-      {
-        "datHoraVistoria": "26/03/2025 18:19:00",
-        "flgAtivo": true,
-        "problemasHidrante": "",
-        "dscObservacao": "",
-        "vistoriadorNome": "Militar Vistoriador",
-        "vistoriadorMatricula": "-",
-        "equipe": "-",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      },
-      {
-        "datHoraVistoria": "19/11/2026",
-        "flgAtivo": true,
-        "problemasHidrante": "",
-        "dscObservacao": "",
-        "vistoriadorNome": "Sgt Rrm Honorato",
-        "vistoriadorMatricula": "-",
-        "equipe": "Sgt Freitas, Sgt Santiago (pttc)",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      },
-      {
-        "datHoraVistoria": "23/11/2026",
-        "flgAtivo": true,
-        "problemasHidrante": "",
-        "dscObservacao": "",
-        "vistoriadorNome": "Sgt Rrm Honorato",
-        "vistoriadorMatricula": "-",
-        "equipe": "Sgt Freitas, Sgt Santiago (pttc)",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      }
-    ],
+    "HISTORICO_VISTORIAS": [],
     "vistoriador": "Sgt Rrm Honorato",
     "vistoriadorMatricula": "-",
     "matricula": "-",
@@ -33730,30 +33121,7 @@
     "vistoriadorNome": "Sgt Rrm Honorato",
     "diametro": "100mm",
     "fotoPerfil": "",
-    "HISTORICO_VISTORIAS": [
-      {
-        "datHoraVistoria": "26/03/2025 10:10:00",
-        "flgAtivo": true,
-        "problemasHidrante": "",
-        "dscObservacao": "",
-        "vistoriadorNome": "Militar Vistoriador",
-        "vistoriadorMatricula": "-",
-        "equipe": "-",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      },
-      {
-        "datHoraVistoria": "23/11/2026",
-        "flgAtivo": true,
-        "problemasHidrante": "Falta cabeçote da haste do registro (luva)",
-        "dscObservacao": "",
-        "vistoriadorNome": "Sgt Rrm Honorato",
-        "vistoriadorMatricula": "-",
-        "equipe": "Sgt Freitas, Sgt Santiago (pttc)",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      }
-    ],
+    "HISTORICO_VISTORIAS": [],
     "vistoriador": "Sgt Rrm Honorato",
     "vistoriadorMatricula": "-",
     "matricula": "-",
@@ -33780,30 +33148,7 @@
     "vistoriadorNome": "Sgt Rrm Honorato",
     "diametro": "100mm",
     "fotoPerfil": "",
-    "HISTORICO_VISTORIAS": [
-      {
-        "datHoraVistoria": "24/03/2025 07:30:00",
-        "flgAtivo": true,
-        "problemasHidrante": "",
-        "dscObservacao": "",
-        "vistoriadorNome": "Militar Vistoriador",
-        "vistoriadorMatricula": "-",
-        "equipe": "-",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      },
-      {
-        "datHoraVistoria": "19/11/2026",
-        "flgAtivo": true,
-        "problemasHidrante": "",
-        "dscObservacao": "",
-        "vistoriadorNome": "Sgt Rrm Honorato",
-        "vistoriadorMatricula": "-",
-        "equipe": "Sgt Freitas, Sgt Santiago (pttc)",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      }
-    ],
+    "HISTORICO_VISTORIAS": [],
     "vistoriador": "Sgt Rrm Honorato",
     "vistoriadorMatricula": "-",
     "matricula": "-",
@@ -33830,30 +33175,7 @@
     "vistoriadorNome": "Sgt Rrm Honorato",
     "diametro": "100mm",
     "fotoPerfil": "",
-    "HISTORICO_VISTORIAS": [
-      {
-        "datHoraVistoria": "31/03/2025 08:10:00",
-        "flgAtivo": true,
-        "problemasHidrante": "",
-        "dscObservacao": "",
-        "vistoriadorNome": "Militar Vistoriador",
-        "vistoriadorMatricula": "-",
-        "equipe": "-",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      },
-      {
-        "datHoraVistoria": "23/11/2026",
-        "flgAtivo": false,
-        "problemasHidrante": "Tampa da caixa lacrada (concretada)",
-        "dscObservacao": "Caixa lacrada",
-        "vistoriadorNome": "Sgt Rrm Honorato",
-        "vistoriadorMatricula": "-",
-        "equipe": "Sgt Freitas, Sgt Santiago (pttc)",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      }
-    ],
+    "HISTORICO_VISTORIAS": [],
     "vistoriador": "Sgt Rrm Honorato",
     "vistoriadorMatricula": "-",
     "matricula": "-",
@@ -33880,30 +33202,7 @@
     "vistoriadorNome": "Sgt Rrm Honorato",
     "diametro": "100mm",
     "fotoPerfil": "",
-    "HISTORICO_VISTORIAS": [
-      {
-        "datHoraVistoria": "24/03/2025 08:30:00",
-        "flgAtivo": true,
-        "problemasHidrante": "",
-        "dscObservacao": "",
-        "vistoriadorNome": "Militar Vistoriador",
-        "vistoriadorMatricula": "-",
-        "equipe": "-",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      },
-      {
-        "datHoraVistoria": "19/11/2026",
-        "flgAtivo": true,
-        "problemasHidrante": "",
-        "dscObservacao": "",
-        "vistoriadorNome": "Sgt Rrm Honorato",
-        "vistoriadorMatricula": "-",
-        "equipe": "Sgt Freitas, Sgt Santiago (pttc)",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      }
-    ],
+    "HISTORICO_VISTORIAS": [],
     "vistoriador": "Sgt Rrm Honorato",
     "vistoriadorMatricula": "-",
     "matricula": "-",
@@ -33930,30 +33229,7 @@
     "vistoriadorNome": "Sgt Rrm Honorato",
     "diametro": "100mm",
     "fotoPerfil": "",
-    "HISTORICO_VISTORIAS": [
-      {
-        "datHoraVistoria": "24/03/2025 09:00:00",
-        "flgAtivo": true,
-        "problemasHidrante": "",
-        "dscObservacao": "",
-        "vistoriadorNome": "Militar Vistoriador",
-        "vistoriadorMatricula": "-",
-        "equipe": "-",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      },
-      {
-        "datHoraVistoria": "19/11/2026",
-        "flgAtivo": true,
-        "problemasHidrante": "",
-        "dscObservacao": "",
-        "vistoriadorNome": "Sgt Rrm Honorato",
-        "vistoriadorMatricula": "-",
-        "equipe": "Sgt Freitas, Sgt Santiago (pttc)",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      }
-    ],
+    "HISTORICO_VISTORIAS": [],
     "vistoriador": "Sgt Rrm Honorato",
     "vistoriadorMatricula": "-",
     "matricula": "-",
@@ -34007,30 +33283,7 @@
     "vistoriadorNome": "Sgt Rrm Honorato",
     "diametro": "100mm",
     "fotoPerfil": "",
-    "HISTORICO_VISTORIAS": [
-      {
-        "datHoraVistoria": "24/03/2025 09:00:00",
-        "flgAtivo": true,
-        "problemasHidrante": "PINTAR HIDRANTE DE AMARELO",
-        "dscObservacao": "",
-        "vistoriadorNome": "Militar Vistoriador",
-        "vistoriadorMatricula": "-",
-        "equipe": "-",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      },
-      {
-        "datHoraVistoria": "05/11/2026",
-        "flgAtivo": true,
-        "problemasHidrante": "",
-        "dscObservacao": "",
-        "vistoriadorNome": "Sgt Rrm Honorato",
-        "vistoriadorMatricula": "-",
-        "equipe": "Sgt Freitas, Sgt Santiago (pttc)",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      }
-    ],
+    "HISTORICO_VISTORIAS": [],
     "vistoriador": "Sgt Rrm Honorato",
     "vistoriadorMatricula": "-",
     "matricula": "-",
@@ -34246,30 +33499,7 @@
     "vistoriadorNome": "Sgt Rrm Honorato",
     "diametro": "100mm",
     "fotoPerfil": "",
-    "HISTORICO_VISTORIAS": [
-      {
-        "datHoraVistoria": "07/04/2025 13:38:00",
-        "flgAtivo": true,
-        "problemasHidrante": "",
-        "dscObservacao": "",
-        "vistoriadorNome": "Militar Vistoriador",
-        "vistoriadorMatricula": "-",
-        "equipe": "-",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      },
-      {
-        "datHoraVistoria": "05/11/2026",
-        "flgAtivo": true,
-        "problemasHidrante": "",
-        "dscObservacao": "",
-        "vistoriadorNome": "Sgt Rrm Honorato",
-        "vistoriadorMatricula": "-",
-        "equipe": "Sgt Freitas, Sgt Santiago (pttc)",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      }
-    ],
+    "HISTORICO_VISTORIAS": [],
     "vistoriador": "Sgt Rrm Honorato",
     "vistoriadorMatricula": "-",
     "matricula": "-",
@@ -34296,30 +33526,7 @@
     "vistoriadorNome": "Sgt Rrm Honorato",
     "diametro": "100mm",
     "fotoPerfil": "",
-    "HISTORICO_VISTORIAS": [
-      {
-        "datHoraVistoria": "26/03/2025 18:22:00",
-        "flgAtivo": true,
-        "problemasHidrante": "FALTA CABEÇOTE DA HASTE DO REGISTRO (LUVA)",
-        "dscObservacao": "",
-        "vistoriadorNome": "Militar Vistoriador",
-        "vistoriadorMatricula": "-",
-        "equipe": "-",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      },
-      {
-        "datHoraVistoria": "23/11/2026",
-        "flgAtivo": true,
-        "problemasHidrante": "Falta cabeçote da haste do registro (luva)",
-        "dscObservacao": "",
-        "vistoriadorNome": "Sgt Rrm Honorato",
-        "vistoriadorMatricula": "-",
-        "equipe": "Sgt Freitas, Sgt Santiago (pttc)",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      }
-    ],
+    "HISTORICO_VISTORIAS": [],
     "vistoriador": "Sgt Rrm Honorato",
     "vistoriadorMatricula": "-",
     "matricula": "-",
@@ -34346,30 +33553,7 @@
     "vistoriadorNome": "Sgt Rrm Honorato",
     "diametro": "100mm",
     "fotoPerfil": "",
-    "HISTORICO_VISTORIAS": [
-      {
-        "datHoraVistoria": "07/04/2025 13:39:00",
-        "flgAtivo": true,
-        "problemasHidrante": "",
-        "dscObservacao": "",
-        "vistoriadorNome": "Militar Vistoriador",
-        "vistoriadorMatricula": "-",
-        "equipe": "-",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      },
-      {
-        "datHoraVistoria": "19/11/2026",
-        "flgAtivo": true,
-        "problemasHidrante": "",
-        "dscObservacao": "",
-        "vistoriadorNome": "Sgt Rrm Honorato",
-        "vistoriadorMatricula": "-",
-        "equipe": "Sgt Freitas, Sgt Santiago (pttc)",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      }
-    ],
+    "HISTORICO_VISTORIAS": [],
     "vistoriador": "Sgt Rrm Honorato",
     "vistoriadorMatricula": "-",
     "matricula": "-",
@@ -34396,30 +33580,7 @@
     "vistoriadorNome": "Sgt Rrm Honorato",
     "diametro": "100mm",
     "fotoPerfil": "",
-    "HISTORICO_VISTORIAS": [
-      {
-        "datHoraVistoria": "08/09/2024 09:50:00",
-        "flgAtivo": true,
-        "problemasHidrante": "",
-        "dscObservacao": "",
-        "vistoriadorNome": "Militar Vistoriador",
-        "vistoriadorMatricula": "-",
-        "equipe": "-",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      },
-      {
-        "datHoraVistoria": "19/11/2026",
-        "flgAtivo": true,
-        "problemasHidrante": "",
-        "dscObservacao": "",
-        "vistoriadorNome": "Sgt Rrm Honorato",
-        "vistoriadorMatricula": "-",
-        "equipe": "Sgt Freitas, Sgt Santiago (pttc)",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      }
-    ],
+    "HISTORICO_VISTORIAS": [],
     "vistoriador": "Sgt Rrm Honorato",
     "vistoriadorMatricula": "-",
     "matricula": "-",
@@ -34446,30 +33607,7 @@
     "vistoriadorNome": "Sgt Rrm Honorato",
     "diametro": "100mm",
     "fotoPerfil": "",
-    "HISTORICO_VISTORIAS": [
-      {
-        "datHoraVistoria": "27/03/2025 16:57:00",
-        "flgAtivo": true,
-        "problemasHidrante": "HIDRANTE COM POUCA PRESSÃO",
-        "dscObservacao": "",
-        "vistoriadorNome": "Militar Vistoriador",
-        "vistoriadorMatricula": "-",
-        "equipe": "-",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      },
-      {
-        "datHoraVistoria": "19/11/2026",
-        "flgAtivo": false,
-        "problemasHidrante": "Falta tampão de 2.1/2\" | Hidrante quebrado",
-        "dscObservacao": "Toco quebrado, falta tampão",
-        "vistoriadorNome": "Sgt Rrm Honorato",
-        "vistoriadorMatricula": "-",
-        "equipe": "Sgt Freitas, Sgt Santiago (pttc)",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      }
-    ],
+    "HISTORICO_VISTORIAS": [],
     "vistoriador": "Sgt Rrm Honorato",
     "vistoriadorMatricula": "-",
     "matricula": "-",
@@ -34496,30 +33634,7 @@
     "vistoriadorNome": "Sgt Rrm Honorato",
     "diametro": "100mm",
     "fotoPerfil": "",
-    "HISTORICO_VISTORIAS": [
-      {
-        "datHoraVistoria": "27/03/2025 16:58:00",
-        "flgAtivo": false,
-        "problemasHidrante": "HIDRANTE QUEBRADO NO FLANGE",
-        "dscObservacao": "",
-        "vistoriadorNome": "Militar Vistoriador",
-        "vistoriadorMatricula": "-",
-        "equipe": "-",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      },
-      {
-        "datHoraVistoria": "19/11/2026",
-        "flgAtivo": true,
-        "problemasHidrante": "",
-        "dscObservacao": "",
-        "vistoriadorNome": "Sgt Rrm Honorato",
-        "vistoriadorMatricula": "-",
-        "equipe": "Sgt Freitas, Sgt Santiago (pttc)",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      }
-    ],
+    "HISTORICO_VISTORIAS": [],
     "vistoriador": "Sgt Rrm Honorato",
     "vistoriadorMatricula": "-",
     "matricula": "-",
@@ -34573,30 +33688,7 @@
     "vistoriadorNome": "Sgt Rrm Honorato",
     "diametro": "100mm",
     "fotoPerfil": "",
-    "HISTORICO_VISTORIAS": [
-      {
-        "datHoraVistoria": "27/03/2025 16:56:00",
-        "flgAtivo": true,
-        "problemasHidrante": "",
-        "dscObservacao": "",
-        "vistoriadorNome": "Militar Vistoriador",
-        "vistoriadorMatricula": "-",
-        "equipe": "-",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      },
-      {
-        "datHoraVistoria": "05/11/2026",
-        "flgAtivo": true,
-        "problemasHidrante": "",
-        "dscObservacao": "",
-        "vistoriadorNome": "Sgt Rrm Honorato",
-        "vistoriadorMatricula": "-",
-        "equipe": "Sgt Freitas, Sgt Santiago (pttc)",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      }
-    ],
+    "HISTORICO_VISTORIAS": [],
     "vistoriador": "Sgt Rrm Honorato",
     "vistoriadorMatricula": "-",
     "matricula": "-",
@@ -53793,30 +52885,7 @@
     "vistoriadorNome": "Sgt Rrm Honorato",
     "diametro": "100mm",
     "fotoPerfil": "",
-    "HISTORICO_VISTORIAS": [
-      {
-        "datHoraVistoria": "24/04/2025 12:00:00",
-        "flgAtivo": false,
-        "problemasHidrante": "ROSCA DE TAMPÃO DANIFICADO",
-        "dscObservacao": "",
-        "vistoriadorNome": "Militar Vistoriador",
-        "vistoriadorMatricula": "-",
-        "equipe": "-",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      },
-      {
-        "datHoraVistoria": "28/10/2026",
-        "flgAtivo": true,
-        "problemasHidrante": "",
-        "dscObservacao": "Operante",
-        "vistoriadorNome": "Sgt Rrm Honorato",
-        "vistoriadorMatricula": "-",
-        "equipe": "Sgt Freitas, Sgt Santiago (pttc)",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      }
-    ],
+    "HISTORICO_VISTORIAS": [],
     "vistoriador": "Sgt Rrm Honorato",
     "vistoriadorMatricula": "-",
     "matricula": "-",
@@ -66479,30 +65548,7 @@
     "vistoriadorNome": "Sgt Rrm Honorato",
     "diametro": "100mm",
     "fotoPerfil": "",
-    "HISTORICO_VISTORIAS": [
-      {
-        "datHoraVistoria": "15/04/2025 13:21:00",
-        "flgAtivo": true,
-        "problemasHidrante": "",
-        "dscObservacao": "",
-        "vistoriadorNome": "Militar Vistoriador",
-        "vistoriadorMatricula": "-",
-        "equipe": "-",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      },
-      {
-        "datHoraVistoria": "28/10/2026",
-        "flgAtivo": true,
-        "problemasHidrante": "",
-        "dscObservacao": "Operante",
-        "vistoriadorNome": "Sgt Rrm Honorato",
-        "vistoriadorMatricula": "-",
-        "equipe": "Sgt Freitas, Sgt Santiago (pttc)",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      }
-    ],
+    "HISTORICO_VISTORIAS": [],
     "vistoriador": "Sgt Rrm Honorato",
     "vistoriadorMatricula": "-",
     "matricula": "-",
@@ -66556,30 +65602,7 @@
     "vistoriadorNome": "Sgt Rrm Honorato",
     "diametro": "100mm",
     "fotoPerfil": "",
-    "HISTORICO_VISTORIAS": [
-      {
-        "datHoraVistoria": "15/04/2025 13:21:00",
-        "flgAtivo": true,
-        "problemasHidrante": "",
-        "dscObservacao": "",
-        "vistoriadorNome": "Militar Vistoriador",
-        "vistoriadorMatricula": "-",
-        "equipe": "-",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      },
-      {
-        "datHoraVistoria": "28/10/2026",
-        "flgAtivo": true,
-        "problemasHidrante": "",
-        "dscObservacao": "Operante",
-        "vistoriadorNome": "Sgt Rrm Honorato",
-        "vistoriadorMatricula": "-",
-        "equipe": "Sgt Freitas, Sgt Santiago (pttc)",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      }
-    ],
+    "HISTORICO_VISTORIAS": [],
     "vistoriador": "Sgt Rrm Honorato",
     "vistoriadorMatricula": "-",
     "matricula": "-",
@@ -67578,30 +66601,7 @@
     "vistoriadorNome": "Sgt Rrm Honorato",
     "diametro": "100mm",
     "fotoPerfil": "",
-    "HISTORICO_VISTORIAS": [
-      {
-        "datHoraVistoria": "23/04/2025 11:30:00",
-        "flgAtivo": true,
-        "problemasHidrante": "",
-        "dscObservacao": "",
-        "vistoriadorNome": "Militar Vistoriador",
-        "vistoriadorMatricula": "-",
-        "equipe": "-",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      },
-      {
-        "datHoraVistoria": "28/10/2026",
-        "flgAtivo": false,
-        "problemasHidrante": "Registro emperrado",
-        "dscObservacao": "Inoperante, registro travado",
-        "vistoriadorNome": "Sgt Rrm Honorato",
-        "vistoriadorMatricula": "-",
-        "equipe": "Sgt Freitas, Sgt Santiago (pttc)",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      }
-    ],
+    "HISTORICO_VISTORIAS": [],
     "vistoriador": "Sgt Rrm Honorato",
     "vistoriadorMatricula": "-",
     "matricula": "-",
@@ -67628,30 +66628,7 @@
     "vistoriadorNome": "Sgt Rrm Honorato",
     "diametro": "100mm",
     "fotoPerfil": "",
-    "HISTORICO_VISTORIAS": [
-      {
-        "datHoraVistoria": "15/10/2026",
-        "flgAtivo": true,
-        "problemasHidrante": "Falta cabeçote da haste do registro (luva)",
-        "dscObservacao": "Falta luva",
-        "vistoriadorNome": "Sgt Rrm Honorato",
-        "vistoriadorMatricula": "-",
-        "equipe": "Sgt Freitas, Sgt Santiago (pttc)",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      },
-      {
-        "datHoraVistoria": "27/10/2026",
-        "flgAtivo": true,
-        "problemasHidrante": "",
-        "dscObservacao": "Operante",
-        "vistoriadorNome": "Sgt Rrm Honorato",
-        "vistoriadorMatricula": "-",
-        "equipe": "Sgt Freitas, Sgt Santiago (pttc)",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      }
-    ],
+    "HISTORICO_VISTORIAS": [],
     "vistoriador": "Sgt Rrm Honorato",
     "vistoriadorMatricula": "-",
     "matricula": "-",
@@ -67678,30 +66655,7 @@
     "vistoriadorNome": "Sgt Rrm Honorato",
     "diametro": "100mm",
     "fotoPerfil": "",
-    "HISTORICO_VISTORIAS": [
-      {
-        "datHoraVistoria": "16/04/2025 13:20:00",
-        "flgAtivo": true,
-        "problemasHidrante": "",
-        "dscObservacao": "",
-        "vistoriadorNome": "Militar Vistoriador",
-        "vistoriadorMatricula": "-",
-        "equipe": "-",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      },
-      {
-        "datHoraVistoria": "28/10/2026",
-        "flgAtivo": true,
-        "problemasHidrante": "Falta cabeçote da haste do registro (luva)",
-        "dscObservacao": "Operante, falta luva",
-        "vistoriadorNome": "Sgt Rrm Honorato",
-        "vistoriadorMatricula": "-",
-        "equipe": "Sgt Freitas, Sgt Santiago (pttc)",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      }
-    ],
+    "HISTORICO_VISTORIAS": [],
     "vistoriador": "Sgt Rrm Honorato",
     "vistoriadorMatricula": "-",
     "matricula": "-",
@@ -67728,30 +66682,7 @@
     "vistoriadorNome": "Sgt Rrm Honorato",
     "diametro": "100mm",
     "fotoPerfil": "",
-    "HISTORICO_VISTORIAS": [
-      {
-        "datHoraVistoria": "23/04/2025 08:30:00",
-        "flgAtivo": true,
-        "problemasHidrante": "",
-        "dscObservacao": "",
-        "vistoriadorNome": "Militar Vistoriador",
-        "vistoriadorMatricula": "-",
-        "equipe": "-",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      },
-      {
-        "datHoraVistoria": "28/10/2026",
-        "flgAtivo": true,
-        "problemasHidrante": "",
-        "dscObservacao": "Operante",
-        "vistoriadorNome": "Sgt Rrm Honorato",
-        "vistoriadorMatricula": "-",
-        "equipe": "Sgt Freitas, Sgt Santiago (pttc)",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      }
-    ],
+    "HISTORICO_VISTORIAS": [],
     "vistoriador": "Sgt Rrm Honorato",
     "vistoriadorMatricula": "-",
     "matricula": "-",
@@ -68075,30 +67006,7 @@
     "vistoriadorNome": "Sgt Rrm Honorato",
     "diametro": "100mm",
     "fotoPerfil": "",
-    "HISTORICO_VISTORIAS": [
-      {
-        "datHoraVistoria": "20/10/2026",
-        "flgAtivo": true,
-        "problemasHidrante": "",
-        "dscObservacao": "Operante",
-        "vistoriadorNome": "Sgt Rrm Honorato",
-        "vistoriadorMatricula": "-",
-        "equipe": "Sgt Freitas, Sgt Santiago (pttc)",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      },
-      {
-        "datHoraVistoria": "27/10/2026",
-        "flgAtivo": true,
-        "problemasHidrante": "",
-        "dscObservacao": "Operante",
-        "vistoriadorNome": "Sgt Rrm Honorato",
-        "vistoriadorMatricula": "-",
-        "equipe": "Sgt Freitas, Sgt Santiago (pttc)",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      }
-    ],
+    "HISTORICO_VISTORIAS": [],
     "vistoriador": "Sgt Rrm Honorato",
     "vistoriadorMatricula": "-",
     "matricula": "-",
@@ -68206,30 +67114,7 @@
     "vistoriadorNome": "Sgt Rrm Honorato",
     "diametro": "100mm",
     "fotoPerfil": "",
-    "HISTORICO_VISTORIAS": [
-      {
-        "datHoraVistoria": "20/10/2026",
-        "flgAtivo": false,
-        "problemasHidrante": "Faltam todos os tampões",
-        "dscObservacao": "Inoperante, falta os tampões",
-        "vistoriadorNome": "Sgt Rrm Honorato",
-        "vistoriadorMatricula": "-",
-        "equipe": "Sgt Freitas, Sgt Santiago (pttc)",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      },
-      {
-        "datHoraVistoria": "27/10/2026",
-        "flgAtivo": false,
-        "problemasHidrante": "Faltam todos os tampões",
-        "dscObservacao": "Inoperante, falta os tampões",
-        "vistoriadorNome": "Sgt Rrm Honorato",
-        "vistoriadorMatricula": "-",
-        "equipe": "Sgt Freitas, Sgt Santiago (pttc)",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      }
-    ],
+    "HISTORICO_VISTORIAS": [],
     "vistoriador": "Sgt Rrm Honorato",
     "vistoriadorMatricula": "-",
     "matricula": "-",
@@ -68688,30 +67573,7 @@
     "vistoriadorNome": "Sgt Rrm Honorato",
     "diametro": "100mm",
     "fotoPerfil": "",
-    "HISTORICO_VISTORIAS": [
-      {
-        "datHoraVistoria": "10/04/2025 17:23:00",
-        "flgAtivo": false,
-        "problemasHidrante": "REGISTRO EMPERRADO",
-        "dscObservacao": "",
-        "vistoriadorNome": "Militar Vistoriador",
-        "vistoriadorMatricula": "-",
-        "equipe": "-",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      },
-      {
-        "datHoraVistoria": "27/10/2026",
-        "flgAtivo": false,
-        "problemasHidrante": "Faltam todos os tampões",
-        "dscObservacao": "Inoperante, falta os tampões",
-        "vistoriadorNome": "Sgt Rrm Honorato",
-        "vistoriadorMatricula": "-",
-        "equipe": "Sgt Freitas, Sgt Santiago (pttc)",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      }
-    ],
+    "HISTORICO_VISTORIAS": [],
     "vistoriador": "Sgt Rrm Honorato",
     "vistoriadorMatricula": "-",
     "matricula": "-",
@@ -69035,30 +67897,7 @@
     "vistoriadorNome": "Sgt Rrm Honorato",
     "diametro": "100mm",
     "fotoPerfil": "",
-    "HISTORICO_VISTORIAS": [
-      {
-        "datHoraVistoria": "24/04/2025 13:19:00",
-        "flgAtivo": true,
-        "problemasHidrante": "",
-        "dscObservacao": "",
-        "vistoriadorNome": "Militar Vistoriador",
-        "vistoriadorMatricula": "-",
-        "equipe": "-",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      },
-      {
-        "datHoraVistoria": "28/10/2026",
-        "flgAtivo": false,
-        "problemasHidrante": "Faltam todos os tampões",
-        "dscObservacao": "Inoperante, falta os tampões",
-        "vistoriadorNome": "Sgt Rrm Honorato",
-        "vistoriadorMatricula": "-",
-        "equipe": "Sgt Freitas, Sgt Santiago (pttc)",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      }
-    ],
+    "HISTORICO_VISTORIAS": [],
     "vistoriador": "Sgt Rrm Honorato",
     "vistoriadorMatricula": "-",
     "matricula": "-",
@@ -69382,30 +68221,7 @@
     "vistoriadorNome": "Sgt Rrm Honorato",
     "diametro": "100mm",
     "fotoPerfil": "",
-    "HISTORICO_VISTORIAS": [
-      {
-        "datHoraVistoria": "20/10/2026",
-        "flgAtivo": true,
-        "problemasHidrante": "",
-        "dscObservacao": "Operante",
-        "vistoriadorNome": "Sgt Rrm Honorato",
-        "vistoriadorMatricula": "-",
-        "equipe": "Sgt Freitas, Sgt Santiago (pttc)",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      },
-      {
-        "datHoraVistoria": "27/10/2026",
-        "flgAtivo": true,
-        "problemasHidrante": "",
-        "dscObservacao": "Operante",
-        "vistoriadorNome": "Sgt Rrm Honorato",
-        "vistoriadorMatricula": "-",
-        "equipe": "Sgt Freitas, Sgt Santiago (pttc)",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      }
-    ],
+    "HISTORICO_VISTORIAS": [],
     "vistoriador": "Sgt Rrm Honorato",
     "vistoriadorMatricula": "-",
     "matricula": "-",
@@ -70458,30 +69274,7 @@
     "vistoriadorNome": "Sgt Rrm Honorato",
     "diametro": "100mm",
     "fotoPerfil": "",
-    "HISTORICO_VISTORIAS": [
-      {
-        "datHoraVistoria": "20/10/2026",
-        "flgAtivo": true,
-        "problemasHidrante": "",
-        "dscObservacao": "Operante",
-        "vistoriadorNome": "Sgt Rrm Honorato",
-        "vistoriadorMatricula": "-",
-        "equipe": "Sgt Freitas, Sgt Santiago (pttc)",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      },
-      {
-        "datHoraVistoria": "27/10/2026",
-        "flgAtivo": true,
-        "problemasHidrante": "",
-        "dscObservacao": "Operante",
-        "vistoriadorNome": "Sgt Rrm Honorato",
-        "vistoriadorMatricula": "-",
-        "equipe": "Sgt Freitas, Sgt Santiago (pttc)",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      }
-    ],
+    "HISTORICO_VISTORIAS": [],
     "vistoriador": "Sgt Rrm Honorato",
     "vistoriadorMatricula": "-",
     "matricula": "-",
@@ -71453,41 +70246,7 @@
     "vistoriadorNome": "Sgt Rrm Honorato",
     "diametro": "100mm",
     "fotoPerfil": "",
-    "HISTORICO_VISTORIAS": [
-      {
-        "datHoraVistoria": "28/04/2025 13:49:00",
-        "flgAtivo": true,
-        "problemasHidrante": "",
-        "dscObservacao": "",
-        "vistoriadorNome": "Militar Vistoriador",
-        "vistoriadorMatricula": "-",
-        "equipe": "-",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      },
-      {
-        "datHoraVistoria": "27/10/2026",
-        "flgAtivo": true,
-        "problemasHidrante": "",
-        "dscObservacao": "Operante",
-        "vistoriadorNome": "Sgt Rrm Honorato",
-        "vistoriadorMatricula": "-",
-        "equipe": "Sgt Freitas, Sgt Santiago (pttc)",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      },
-      {
-        "datHoraVistoria": "28/10/2026",
-        "flgAtivo": true,
-        "problemasHidrante": "",
-        "dscObservacao": "Operante",
-        "vistoriadorNome": "Sgt Rrm Honorato",
-        "vistoriadorMatricula": "-",
-        "equipe": "Sgt Freitas, Sgt Santiago (pttc)",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      }
-    ],
+    "HISTORICO_VISTORIAS": [],
     "vistoriador": "Sgt Rrm Honorato",
     "vistoriadorMatricula": "-",
     "matricula": "-",
@@ -71514,30 +70273,7 @@
     "vistoriadorNome": "Sgt Rrm Honorato",
     "diametro": "100mm",
     "fotoPerfil": "",
-    "HISTORICO_VISTORIAS": [
-      {
-        "datHoraVistoria": "01/04/2025 11:00:00",
-        "flgAtivo": false,
-        "problemasHidrante": "FALTAM BUJÕES E TAMPÕES ; TAMPA DA CAIXA LACRADA (CONCRETADA)",
-        "dscObservacao": "",
-        "vistoriadorNome": "Militar Vistoriador",
-        "vistoriadorMatricula": "-",
-        "equipe": "-",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      },
-      {
-        "datHoraVistoria": "28/10/2026",
-        "flgAtivo": false,
-        "problemasHidrante": "Faltam todos os tampões",
-        "dscObservacao": "Inoperante, falta os tampões",
-        "vistoriadorNome": "Sgt Rrm Honorato",
-        "vistoriadorMatricula": "-",
-        "equipe": "Sgt Freitas, Sgt Santiago (pttc)",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      }
-    ],
+    "HISTORICO_VISTORIAS": [],
     "vistoriador": "Sgt Rrm Honorato",
     "vistoriadorMatricula": "-",
     "matricula": "-",
@@ -71591,30 +70327,7 @@
     "vistoriadorNome": "Sgt Rrm Honorato",
     "diametro": "100mm",
     "fotoPerfil": "",
-    "HISTORICO_VISTORIAS": [
-      {
-        "datHoraVistoria": "01/04/2025 11:30:00",
-        "flgAtivo": false,
-        "problemasHidrante": "HIDRANTE ABAIXO DO NÍVEL DO CHÃO",
-        "dscObservacao": "",
-        "vistoriadorNome": "Militar Vistoriador",
-        "vistoriadorMatricula": "-",
-        "equipe": "-",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      },
-      {
-        "datHoraVistoria": "28/10/2026",
-        "flgAtivo": false,
-        "problemasHidrante": "Registro soterrado",
-        "dscObservacao": "Inoperante, caixa soterrada",
-        "vistoriadorNome": "Sgt Rrm Honorato",
-        "vistoriadorMatricula": "-",
-        "equipe": "Sgt Freitas, Sgt Santiago (pttc)",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      }
-    ],
+    "HISTORICO_VISTORIAS": [],
     "vistoriador": "Sgt Rrm Honorato",
     "vistoriadorMatricula": "-",
     "matricula": "-",
@@ -72424,30 +71137,7 @@
     "vistoriadorNome": "Sgt Rrm Honorato",
     "diametro": "100mm",
     "fotoPerfil": "",
-    "HISTORICO_VISTORIAS": [
-      {
-        "datHoraVistoria": "20/10/2026",
-        "flgAtivo": true,
-        "problemasHidrante": "",
-        "dscObservacao": "Operante",
-        "vistoriadorNome": "Sgt Rrm Honorato",
-        "vistoriadorMatricula": "-",
-        "equipe": "Sgt Freitas, Sgt Santiago (pttc)",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      },
-      {
-        "datHoraVistoria": "27/10/2026",
-        "flgAtivo": true,
-        "problemasHidrante": "",
-        "dscObservacao": "Operante",
-        "vistoriadorNome": "Sgt Rrm Honorato",
-        "vistoriadorMatricula": "-",
-        "equipe": "Sgt Freitas, Sgt Santiago (pttc)",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      }
-    ],
+    "HISTORICO_VISTORIAS": [],
     "vistoriador": "Sgt Rrm Honorato",
     "vistoriadorMatricula": "-",
     "matricula": "-",
@@ -82572,30 +81262,7 @@
     "vistoriadorNome": "Sgt Rrm Honorato",
     "diametro": "100mm",
     "fotoPerfil": "",
-    "HISTORICO_VISTORIAS": [
-      {
-        "datHoraVistoria": "07/10/2026 16:22:00",
-        "flgAtivo": true,
-        "problemasHidrante": "",
-        "dscObservacao": "Operante",
-        "vistoriadorNome": "Sgt Rrm Honorato",
-        "vistoriadorMatricula": "-",
-        "equipe": "Sgt Freitas, Sgt Santiago (pttc)",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      },
-      {
-        "datHoraVistoria": "27/10/2026",
-        "flgAtivo": true,
-        "problemasHidrante": "",
-        "dscObservacao": "Operante",
-        "vistoriadorNome": "Sgt Rrm Honorato",
-        "vistoriadorMatricula": "-",
-        "equipe": "Sgt Freitas, Sgt Santiago (pttc)",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      }
-    ],
+    "HISTORICO_VISTORIAS": [],
     "vistoriador": "Sgt Rrm Honorato",
     "vistoriadorMatricula": "-",
     "matricula": "-",
@@ -82703,30 +81370,7 @@
     "vistoriadorNome": "Sgt Rrm Honorato",
     "diametro": "100mm",
     "fotoPerfil": "",
-    "HISTORICO_VISTORIAS": [
-      {
-        "datHoraVistoria": "26/02/2025 12:00:00",
-        "flgAtivo": true,
-        "problemasHidrante": "",
-        "dscObservacao": "",
-        "vistoriadorNome": "Militar Vistoriador",
-        "vistoriadorMatricula": "-",
-        "equipe": "-",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      },
-      {
-        "datHoraVistoria": "28/10/2026",
-        "flgAtivo": true,
-        "problemasHidrante": "",
-        "dscObservacao": "Operante",
-        "vistoriadorNome": "Sgt Rrm Honorato",
-        "vistoriadorMatricula": "-",
-        "equipe": "Sgt Freitas, Sgt Santiago (pttc)",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      }
-    ],
+    "HISTORICO_VISTORIAS": [],
     "vistoriador": "Sgt Rrm Honorato",
     "vistoriadorMatricula": "-",
     "matricula": "-",
@@ -82942,30 +81586,7 @@
     "vistoriadorNome": "Sgt Rrm Honorato",
     "diametro": "100mm",
     "fotoPerfil": "",
-    "HISTORICO_VISTORIAS": [
-      {
-        "datHoraVistoria": "26/02/2025 16:20:00",
-        "flgAtivo": false,
-        "problemasHidrante": "",
-        "dscObservacao": "",
-        "vistoriadorNome": "Militar Vistoriador",
-        "vistoriadorMatricula": "-",
-        "equipe": "-",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      },
-      {
-        "datHoraVistoria": "28/10/2026",
-        "flgAtivo": true,
-        "problemasHidrante": "",
-        "dscObservacao": "Operante",
-        "vistoriadorNome": "Sgt Rrm Honorato",
-        "vistoriadorMatricula": "-",
-        "equipe": "Sgt Freitas, Sgt Santiago (pttc)",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      }
-    ],
+    "HISTORICO_VISTORIAS": [],
     "vistoriador": "Sgt Rrm Honorato",
     "vistoriadorMatricula": "-",
     "matricula": "-",
@@ -83181,30 +81802,7 @@
     "vistoriadorNome": "Sgt Rrm Honorato",
     "diametro": "100mm",
     "fotoPerfil": "",
-    "HISTORICO_VISTORIAS": [
-      {
-        "datHoraVistoria": "26/02/2025 14:00:00",
-        "flgAtivo": true,
-        "problemasHidrante": "",
-        "dscObservacao": "",
-        "vistoriadorNome": "Militar Vistoriador",
-        "vistoriadorMatricula": "-",
-        "equipe": "-",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      },
-      {
-        "datHoraVistoria": "28/10/2026",
-        "flgAtivo": true,
-        "problemasHidrante": "",
-        "dscObservacao": "Operante",
-        "vistoriadorNome": "Sgt Rrm Honorato",
-        "vistoriadorMatricula": "-",
-        "equipe": "Sgt Freitas, Sgt Santiago (pttc)",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      }
-    ],
+    "HISTORICO_VISTORIAS": [],
     "vistoriador": "Sgt Rrm Honorato",
     "vistoriadorMatricula": "-",
     "matricula": "-",
@@ -84878,30 +83476,7 @@
     "vistoriadorNome": "Sgt Rrm Honorato",
     "diametro": "100mm",
     "fotoPerfil": "",
-    "HISTORICO_VISTORIAS": [
-      {
-        "datHoraVistoria": "24/03/2025 08:00:00",
-        "flgAtivo": true,
-        "problemasHidrante": "PINTAR HIDRANTE DE AMARELO",
-        "dscObservacao": "",
-        "vistoriadorNome": "Militar Vistoriador",
-        "vistoriadorMatricula": "-",
-        "equipe": "-",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      },
-      {
-        "datHoraVistoria": "19/11/2026",
-        "flgAtivo": true,
-        "problemasHidrante": "",
-        "dscObservacao": "",
-        "vistoriadorNome": "Sgt Rrm Honorato",
-        "vistoriadorMatricula": "-",
-        "equipe": "Sgt Freitas, Sgt Santiago (pttc)",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      }
-    ],
+    "HISTORICO_VISTORIAS": [],
     "vistoriador": "Sgt Rrm Honorato",
     "vistoriadorMatricula": "-",
     "matricula": "-",
@@ -84928,30 +83503,7 @@
     "vistoriadorNome": "Sgt Rrm Honorato",
     "diametro": "100mm",
     "fotoPerfil": "",
-    "HISTORICO_VISTORIAS": [
-      {
-        "datHoraVistoria": "24/03/2025 09:30:00",
-        "flgAtivo": true,
-        "problemasHidrante": "PINTAR HIDRANTE DE AMARELO",
-        "dscObservacao": "",
-        "vistoriadorNome": "Militar Vistoriador",
-        "vistoriadorMatricula": "-",
-        "equipe": "-",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      },
-      {
-        "datHoraVistoria": "05/11/2026",
-        "flgAtivo": true,
-        "problemasHidrante": "",
-        "dscObservacao": "",
-        "vistoriadorNome": "Sgt Rrm Honorato",
-        "vistoriadorMatricula": "-",
-        "equipe": "Sgt Freitas, Sgt Santiago (pttc)",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      }
-    ],
+    "HISTORICO_VISTORIAS": [],
     "vistoriador": "Sgt Rrm Honorato",
     "vistoriadorMatricula": "-",
     "matricula": "-",
@@ -85005,30 +83557,7 @@
     "vistoriadorNome": "Sgt Rrm Honorato",
     "diametro": "100mm",
     "fotoPerfil": "",
-    "HISTORICO_VISTORIAS": [
-      {
-        "datHoraVistoria": "07/04/2025 13:37:00",
-        "flgAtivo": true,
-        "problemasHidrante": "",
-        "dscObservacao": "",
-        "vistoriadorNome": "Militar Vistoriador",
-        "vistoriadorMatricula": "-",
-        "equipe": "-",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      },
-      {
-        "datHoraVistoria": "05/11/2026",
-        "flgAtivo": true,
-        "problemasHidrante": "Falta cabeçote da haste do registro (luva)",
-        "dscObservacao": "",
-        "vistoriadorNome": "Sgt Rrm Honorato",
-        "vistoriadorMatricula": "-",
-        "equipe": "Sgt Freitas, Sgt Santiago (pttc)",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      }
-    ],
+    "HISTORICO_VISTORIAS": [],
     "vistoriador": "Sgt Rrm Honorato",
     "vistoriadorMatricula": "-",
     "matricula": "-",
@@ -85622,30 +84151,7 @@
     "vistoriadorNome": "Sgt Rrm Honorato",
     "diametro": "100mm",
     "fotoPerfil": "",
-    "HISTORICO_VISTORIAS": [
-      {
-        "datHoraVistoria": "10/03/2025 13:00:00",
-        "flgAtivo": true,
-        "problemasHidrante": "",
-        "dscObservacao": "",
-        "vistoriadorNome": "Militar Vistoriador",
-        "vistoriadorMatricula": "-",
-        "equipe": "-",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      },
-      {
-        "datHoraVistoria": "28/10/2026",
-        "flgAtivo": false,
-        "problemasHidrante": "Registro soterrado",
-        "dscObservacao": "Inoperante, caixa soterrada",
-        "vistoriadorNome": "Sgt Rrm Honorato",
-        "vistoriadorMatricula": "-",
-        "equipe": "Sgt Freitas, Sgt Santiago (pttc)",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      }
-    ],
+    "HISTORICO_VISTORIAS": [],
     "vistoriador": "Sgt Rrm Honorato",
     "vistoriadorMatricula": "-",
     "matricula": "-",
@@ -85780,30 +84286,7 @@
     "vistoriadorNome": "Sgt Rrm Honorato",
     "diametro": "100mm",
     "fotoPerfil": "",
-    "HISTORICO_VISTORIAS": [
-      {
-        "datHoraVistoria": "27/02/2025 13:10:00",
-        "flgAtivo": true,
-        "problemasHidrante": "",
-        "dscObservacao": "",
-        "vistoriadorNome": "Militar Vistoriador",
-        "vistoriadorMatricula": "-",
-        "equipe": "-",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      },
-      {
-        "datHoraVistoria": "28/10/2026",
-        "flgAtivo": true,
-        "problemasHidrante": "",
-        "dscObservacao": "Operante",
-        "vistoriadorNome": "Sgt Rrm Honorato",
-        "vistoriadorMatricula": "-",
-        "equipe": "Sgt Freitas, Sgt Santiago (pttc)",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      }
-    ],
+    "HISTORICO_VISTORIAS": [],
     "vistoriador": "Sgt Rrm Honorato",
     "vistoriadorMatricula": "-",
     "matricula": "-",
@@ -86748,30 +85231,7 @@
     "vistoriadorNome": "Sgt Rrm Honorato",
     "diametro": "100mm",
     "fotoPerfil": "",
-    "HISTORICO_VISTORIAS": [
-      {
-        "datHoraVistoria": "20/10/2026",
-        "flgAtivo": false,
-        "problemasHidrante": "Faltam todos os tampões",
-        "dscObservacao": "Inoperante, falta os tampões",
-        "vistoriadorNome": "Sgt Rrm Honorato",
-        "vistoriadorMatricula": "-",
-        "equipe": "Sgt Freitas, Sgt Santiago (pttc)",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      },
-      {
-        "datHoraVistoria": "27/10/2026",
-        "flgAtivo": false,
-        "problemasHidrante": "Faltam todos os tampões",
-        "dscObservacao": "Inoperante, falta os tampões",
-        "vistoriadorNome": "Sgt Rrm Honorato",
-        "vistoriadorMatricula": "-",
-        "equipe": "Sgt Freitas, Sgt Santiago (pttc)",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      }
-    ],
+    "HISTORICO_VISTORIAS": [],
     "vistoriador": "Sgt Rrm Honorato",
     "vistoriadorMatricula": "-",
     "matricula": "-",
@@ -86798,30 +85258,7 @@
     "vistoriadorNome": "Sgt Rrm Honorato",
     "diametro": "100mm",
     "fotoPerfil": "",
-    "HISTORICO_VISTORIAS": [
-      {
-        "datHoraVistoria": "27/02/2025 09:35:00",
-        "flgAtivo": true,
-        "problemasHidrante": "",
-        "dscObservacao": "",
-        "vistoriadorNome": "Militar Vistoriador",
-        "vistoriadorMatricula": "-",
-        "equipe": "-",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      },
-      {
-        "datHoraVistoria": "27/10/2026",
-        "flgAtivo": true,
-        "problemasHidrante": "",
-        "dscObservacao": "Operante",
-        "vistoriadorNome": "Sgt Rrm Honorato",
-        "vistoriadorMatricula": "-",
-        "equipe": "Sgt Freitas, Sgt Santiago (pttc)",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      }
-    ],
+    "HISTORICO_VISTORIAS": [],
     "vistoriador": "Sgt Rrm Honorato",
     "vistoriadorMatricula": "-",
     "matricula": "-",
@@ -87199,30 +85636,7 @@
     "vistoriadorNome": "Sgt Rrm Honorato",
     "diametro": "100mm",
     "fotoPerfil": "",
-    "HISTORICO_VISTORIAS": [
-      {
-        "datHoraVistoria": "07/04/2025 13:38:00",
-        "flgAtivo": true,
-        "problemasHidrante": "",
-        "dscObservacao": "",
-        "vistoriadorNome": "Militar Vistoriador",
-        "vistoriadorMatricula": "-",
-        "equipe": "-",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      },
-      {
-        "datHoraVistoria": "19/11/2026",
-        "flgAtivo": true,
-        "problemasHidrante": "",
-        "dscObservacao": "",
-        "vistoriadorNome": "Sgt Rrm Honorato",
-        "vistoriadorMatricula": "-",
-        "equipe": "Sgt Freitas, Sgt Santiago (pttc)",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      }
-    ],
+    "HISTORICO_VISTORIAS": [],
     "vistoriador": "Sgt Rrm Honorato",
     "vistoriadorMatricula": "-",
     "matricula": "-",
@@ -87546,30 +85960,7 @@
     "vistoriadorNome": "Sgt Rrm Honorato",
     "diametro": "100mm",
     "fotoPerfil": "",
-    "HISTORICO_VISTORIAS": [
-      {
-        "datHoraVistoria": "28/04/2025 11:05:00",
-        "flgAtivo": true,
-        "problemasHidrante": "FALTA CABEÇOTE DA HASTE DO REGISTRO (LUVA)",
-        "dscObservacao": "",
-        "vistoriadorNome": "Militar Vistoriador",
-        "vistoriadorMatricula": "-",
-        "equipe": "-",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      },
-      {
-        "datHoraVistoria": "28/10/2026",
-        "flgAtivo": true,
-        "problemasHidrante": "",
-        "dscObservacao": "Operante",
-        "vistoriadorNome": "Sgt Rrm Honorato",
-        "vistoriadorMatricula": "-",
-        "equipe": "Sgt Freitas, Sgt Santiago (pttc)",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      }
-    ],
+    "HISTORICO_VISTORIAS": [],
     "vistoriador": "Sgt Rrm Honorato",
     "vistoriadorMatricula": "-",
     "matricula": "-",
@@ -87596,30 +85987,7 @@
     "vistoriadorNome": "Sgt Rrm Honorato",
     "diametro": "100mm",
     "fotoPerfil": "",
-    "HISTORICO_VISTORIAS": [
-      {
-        "datHoraVistoria": "20/10/2026",
-        "flgAtivo": false,
-        "problemasHidrante": "Hidrante quebrado no flange",
-        "dscObservacao": "Inoperante flange quebrado",
-        "vistoriadorNome": "Sgt Rrm Honorato",
-        "vistoriadorMatricula": "-",
-        "equipe": "Sgt Freitas, Sgt Santiago (pttc)",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      },
-      {
-        "datHoraVistoria": "27/10/2026",
-        "flgAtivo": false,
-        "problemasHidrante": "Hidrante quebrado no flange",
-        "dscObservacao": "Inoperante flange quebrado",
-        "vistoriadorNome": "Sgt Rrm Honorato",
-        "vistoriadorMatricula": "-",
-        "equipe": "Sgt Freitas, Sgt Santiago (pttc)",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      }
-    ],
+    "HISTORICO_VISTORIAS": [],
     "vistoriador": "Sgt Rrm Honorato",
     "vistoriadorMatricula": "-",
     "matricula": "-",
@@ -88213,30 +86581,7 @@
     "vistoriadorNome": "Sgt Rrm Honorato",
     "diametro": "100mm",
     "fotoPerfil": "",
-    "HISTORICO_VISTORIAS": [
-      {
-        "datHoraVistoria": "24/03/2025 10:00:00",
-        "flgAtivo": true,
-        "problemasHidrante": "",
-        "dscObservacao": "",
-        "vistoriadorNome": "Militar Vistoriador",
-        "vistoriadorMatricula": "-",
-        "equipe": "-",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      },
-      {
-        "datHoraVistoria": "19/11/2026",
-        "flgAtivo": true,
-        "problemasHidrante": "",
-        "dscObservacao": "",
-        "vistoriadorNome": "Sgt Rrm Honorato",
-        "vistoriadorMatricula": "-",
-        "equipe": "Sgt Freitas, Sgt Santiago (pttc)",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      }
-    ],
+    "HISTORICO_VISTORIAS": [],
     "vistoriador": "Sgt Rrm Honorato",
     "vistoriadorMatricula": "-",
     "matricula": "-",
@@ -93150,30 +91495,7 @@
     "vistoriadorNome": "Sgt Rrm Honorato",
     "diametro": "100mm",
     "fotoPerfil": "",
-    "HISTORICO_VISTORIAS": [
-      {
-        "datHoraVistoria": "28/04/2025 09:58:00",
-        "flgAtivo": true,
-        "problemasHidrante": "FALTA CABEÇOTE DA HASTE DO REGISTRO (LUVA)",
-        "dscObservacao": "",
-        "vistoriadorNome": "Militar Vistoriador",
-        "vistoriadorMatricula": "-",
-        "equipe": "-",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      },
-      {
-        "datHoraVistoria": "28/10/2026",
-        "flgAtivo": false,
-        "problemasHidrante": "Registro soterrado",
-        "dscObservacao": "Inoperante, caixa soterrada",
-        "vistoriadorNome": "Sgt Rrm Honorato",
-        "vistoriadorMatricula": "-",
-        "equipe": "Sgt Freitas, Sgt Santiago (pttc)",
-        "fotoVistoria": null,
-        "fotosVistoria": []
-      }
-    ],
+    "HISTORICO_VISTORIAS": [],
     "vistoriador": "Sgt Rrm Honorato",
     "vistoriadorMatricula": "-",
     "matricula": "-",

@@ -1,0 +1,207 @@
+{
+  "gerado_em": "2026-11-27T16:26:50.393Z",
+  "filtro_ra": "sobradinho",
+  "total_processados": 20,
+  "total_aprovados": 13,
+  "total_rejeitados": 7,
+  "taxa_aproveitamento": "65.0%",
+  "taxa_assertividade_fotos_salvas": "100%",
+  "aprovados": [
+    {
+      "nom": "SOB00001",
+      "codHidrante": "SOB00001",
+      "folderName": "sobradinho",
+      "confianca": 98,
+      "descricao": "Hidrante de coluna de incêndio metálico na cor amarela, com bocal e saídas laterais visíveis.",
+      "referencia": "No terreno/canteiro de terra, próximo à calçada rente à parede cinza do edifício à esquerda.",
+      "data_auditoria": "2026-11-27T16:12:32.707Z"
+    },
+    {
+      "nom": "SOB00003",
+      "codHidrante": "SOB00003",
+      "folderName": "sobradinho",
+      "confianca": 90,
+      "descricao": "Hidrante de coluna cilíndrico amarelo padrão",
+      "referencia": "No canteiro gramado, logo à esquerda do tronco da árvore inclinada, próximo à curva da via",
+      "data_auditoria": "2026-11-27T16:12:59.413Z"
+    },
+    {
+      "nom": "SOB00005",
+      "codHidrante": "SOB00005",
+      "folderName": "sobradinho",
+      "confianca": 98,
+      "descricao": "Hidrante de coluna de cor amarelada/ocre, com saídas laterais e corpo metálico característico.",
+      "referencia": "No canteiro gramado em primeiro plano, na extremidade esquerda da imagem, tendo ao fundo o muro com pintura artística azul.",
+      "data_auditoria": "2026-11-27T16:15:13.414Z"
+    },
+    {
+      "nom": "SOB00006",
+      "codHidrante": "SOB00006",
+      "folderName": "sobradinho",
+      "confianca": 98,
+      "descricao": "Hidrante de coluna metálico amarelo com bocas de saída visíveis",
+      "referencia": "No gramado, junto à borda do calçamento da tenda de alimentação e à esquerda do quiosque verde",
+      "data_auditoria": "2026-11-27T16:15:20.867Z"
+    },
+    {
+      "nom": "SOB00008",
+      "codHidrante": "SOB00008",
+      "folderName": "sobradinho",
+      "confianca": 98,
+      "descricao": "Hidrante de coluna metálico padrão na cor amarela",
+      "referencia": "Na calçada, junto à base da grade cinza entre os dois portões, à esquerda da rampa de entrada",
+      "data_auditoria": "2026-11-27T16:16:44.886Z"
+    },
+    {
+      "nom": "SOB00009",
+      "codHidrante": "SOB00009",
+      "folderName": "sobradinho",
+      "confianca": 98,
+      "descricao": "Hidrante de coluna urbano de cor amarela",
+      "referencia": "No gramado, à frente da grade metálica e à esquerda da grande árvore/arbusto próximo ao muro branco",
+      "data_auditoria": "2026-11-27T16:17:09.540Z"
+    },
+    {
+      "nom": "SO200002",
+      "codHidrante": "SO200002",
+      "folderName": "sobradinho",
+      "confianca": 95,
+      "descricao": "Hidrante de coluna cilíndrico de cor amarela com tampas laterais visíveis",
+      "referencia": "No topo do talude gramado, junto ao meio-fio da calçada superior, à esquerda da imagem",
+      "data_auditoria": "2026-11-27T16:19:27.665Z"
+    },
+    {
+      "nom": "SOB00012",
+      "codHidrante": "SOB00012",
+      "folderName": "sobradinho",
+      "confianca": 98,
+      "descricao": "Hidrante de coluna padrão na cor amarela, instalado no gramado próximo ao meio-fio.",
+      "referencia": "No canteiro gramado sob a copa das árvores, próximo ao meio-fio pintado de branco, ao lado de um piquete de sinalização.",
+      "data_auditoria": "2026-11-27T16:22:00.310Z"
+    },
+    {
+      "nom": "SOB00013",
+      "codHidrante": "SOB00013",
+      "folderName": "sobradinho",
+      "confianca": 98,
+      "descricao": "Hidrante de coluna metálico de cor amarela/bege desgastada, com corpo cilíndrico e bocas de saída visíveis.",
+      "referencia": "No canteiro de vegetação rasteira próximo ao asfalto, no canto inferior direito da imagem.",
+      "data_auditoria": "2026-11-27T16:22:14.044Z"
+    },
+    {
+      "nom": "SOB00014",
+      "codHidrante": "SOB00014",
+      "folderName": "sobradinho",
+      "confianca": 98,
+      "descricao": "Hidrante de coluna metálico de cor clara/amarelada desbotada, com saídas de tomada de água e registro superior",
+      "referencia": "No primeiro plano à direita, na vegetação rasteira à margem do asfalto, voltado para uma grande área aberta gramada",
+      "data_auditoria": "2026-11-27T16:23:08.181Z"
+    },
+    {
+      "nom": "SO200004",
+      "codHidrante": "SO200004",
+      "folderName": "sobradinho",
+      "confianca": 98,
+      "descricao": "Hidrante de coluna metálico amarelo padrão, instalado no canteiro gramado.",
+      "referencia": "No canteiro gramado, logo à direita de um arbusto/pequena árvore e à esquerda de pedras/pneu no chão.",
+      "data_auditoria": "2026-11-27T16:23:37.183Z"
+    },
+    {
+      "nom": "SO200005",
+      "codHidrante": "SO200005",
+      "folderName": "sobradinho",
+      "confianca": 92,
+      "descricao": "Hidrante de coluna padrão de cor amarela instalado no solo de terra vermelha.",
+      "referencia": "Atrás do canteiro de capim alto, à direita das placas informativas da obra e à esquerda da área de movimentação de terra.",
+      "data_auditoria": "2026-11-27T16:23:48.065Z"
+    },
+    {
+      "nom": "SOB00017",
+      "codHidrante": "SOB00017",
+      "folderName": "sobradinho",
+      "confianca": 98,
+      "descricao": "Hidrante de coluna padrão na cor amarela",
+      "referencia": "No canteiro de terra à esquerda do tronco da árvore, próximo à mureta com gradil metálico",
+      "data_auditoria": "2026-11-27T16:26:48.974Z"
+    }
+  ],
+  "rejeitados": [
+    {
+      "nom": "SOB00004",
+      "codHidrante": "SOB00004",
+      "folderName": "sobradinho",
+      "endereco": "Quadra 3 Conjunto D, 21 - Sobradinho",
+      "gps": "-15.654556, -47.809",
+      "causa_principal": "CALCADA_LIMPA_SEM_EQUIPAMENTO",
+      "motivo": "O trecho da via e os passeios apresentam ampla visibilidade, sem qualquer hidrante de coluna instalado.",
+      "detalhes": "Via pública com área verde aberta e gramada à esquerda e edificações com muros contínuos e calçada desimpedida à direita, sem a presença do equipamento no alinhamento predial ou meio-fio.",
+      "data_auditoria": "2026-11-27T16:14:13.159Z"
+    },
+    {
+      "nom": "SOB00007",
+      "codHidrante": "SOB00007",
+      "folderName": "sobradinho",
+      "endereco": "Qd 07 Conjunto A Casa 01 - Sobradinho, Brasília -DF",
+      "gps": "-15.646972, -47.80325",
+      "causa_principal": "OBSTRUCAO_VEICULO",
+      "motivo": "Fila contínua de veículos estacionados bloqueia a visualização da calçada e do meio-fio no bordo direito da via.",
+      "detalhes": "Via pública de mão dupla com passeio e área verde visíveis à esquerda e setor comercial à direita com estacionamento oblíquo repleto de automóveis enfileirados que cobrem a extensão da calçada.",
+      "data_auditoria": "2026-11-27T16:16:37.694Z"
+    },
+    {
+      "nom": "SO200001",
+      "codHidrante": "SO200001",
+      "folderName": "sobradinho",
+      "endereco": "AR 21 CONJUNTO 3 LOTE 11 - SOBRADINHO II-DF",
+      "gps": "-15.647611, -47.815556",
+      "causa_principal": "CALCADA_LIMPA_SEM_EQUIPAMENTO",
+      "motivo": "O trecho da via e as bordas da pista estão desobstruídos e com plena visibilidade, porém não há hidrante de coluna instalado.",
+      "detalhes": "Via pública com meio-fio e canteiros visíveis margeando uma área verde arborizada com barranco de terra, sem a presença do equipamento de combate a incêndio no local cadastrado.",
+      "data_auditoria": "2026-11-27T16:18:26.078Z"
+    },
+    {
+      "nom": "SO200003",
+      "codHidrante": "SO200003",
+      "folderName": "sobradinho",
+      "endereco": "Ar 5 Conjunto 4, Casa 20 - Sobradinho II",
+      "gps": "-15.638917, -47.826611",
+      "causa_principal": "CALCADA_LIMPA_SEM_EQUIPAMENTO",
+      "motivo": "Calçada e muro encontram-se amplamente visíveis ao longo do trecho, sem hidrante de incêndio instalado.",
+      "detalhes": "Trecho com calçada pavimentada contígua a muro de blocos de concreto, poste de rede elétrica e via não asfaltada, sem vestígios de hidrante de coluna ou subterrâneo.",
+      "data_auditoria": "2026-11-27T16:20:38.724Z"
+    },
+    {
+      "nom": "SOB00011",
+      "codHidrante": "SOB00011",
+      "folderName": "sobradinho",
+      "endereco": "St. de Expansão Econômica Dnocs Especial 69, 2227 - Sobradinho, Brasília - DF, 73015-690, Brasil",
+      "gps": "-15.663194, -47.801222",
+      "causa_principal": "CALCADA_LIMPA_SEM_EQUIPAMENTO",
+      "motivo": "Meio-fio e canteiro gramado encontram-se totalmente visíveis e desobstruídos, sem nenhum hidrante instalado no trecho.",
+      "detalhes": "Amplo canteiro com grama baixa e meio-fio pintado de branco ladeando a via pública, contendo apenas um poste de concreto e sem registro de equipamento de combate a incêndio.",
+      "data_auditoria": "2026-11-27T16:21:50.694Z"
+    },
+    {
+      "nom": "SOB00015",
+      "codHidrante": "SOB00015",
+      "folderName": "sobradinho",
+      "endereco": "St. Administrativo Q 2 Q Central Central Conjunto C D1 - Sobradinho, Brasília - DF, Brasil",
+      "gps": "-15.652944, -47.791583",
+      "causa_principal": "CALCADA_LIMPA_SEM_EQUIPAMENTO",
+      "motivo": "A calçada e a faixa de grama adjacente à via estão totalmente visíveis e desobstruídas, sem presença de hidrante instalado.",
+      "detalhes": "Trecho de via urbana com calçada contínua, meio-fio e gramado aberto com árvores esparsas, sem obstruções visuais na faixa de passeio.",
+      "data_auditoria": "2026-11-27T16:25:15.737Z"
+    },
+    {
+      "nom": "SOB00016",
+      "codHidrante": "SOB00016",
+      "folderName": "sobradinho",
+      "endereco": "Sh Boa Vista/Condomínio Império dos Nobres Q 1 CM2 - Sobradinho, Brasília - DF, Brasil",
+      "gps": "-15.680944, -47.832556",
+      "causa_principal": "OBSTRUCAO_VEICULO",
+      "motivo": "Dois veículos estacionados bloqueiam a visão da área de calçada e acesso junto ao imóvel.",
+      "detalhes": "Há um carro sedan branco e um utilitário esportivo prata estacionados em frente ao portão de chapa metálica ondulada de um galpão comercial, encobrindo a faixa onde o hidrante estaria instalado.",
+      "data_auditoria": "2026-11-27T16:26:31.671Z"
+    }
+  ]
+}
