@@ -1,12 +1,11 @@
 import { useState, useMemo } from 'react';
-import { X, Sparkles, Loader2, ImagePlus, Trash2, CheckCircle2, AlertTriangle, Info, XCircle, ChevronLeft, KeyRound } from 'lucide-react';
+import { X, Sparkles, Loader2, ImagePlus, Trash2, CheckCircle2, AlertTriangle, Info, XCircle, ChevronLeft } from 'lucide-react';
 import { PROBLEMAS_OFICIAIS } from '../utils/problemUtils';
 import {
   buildReviewItems, validateItemForCommit, getMotivoInoperante, buildProblemList,
   Q1_OPTIONS, Q2_OPTIONS, Q3_OPTIONS, Q4_OPTIONS
 } from '../utils/batchInspectionCore';
 
-const ADMIN_CODE_KEY = 'netuno_batch_admin_code';
 const MAX_SIDE = 1600;
 const MAX_TOTAL_BYTES = 3.6 * 1024 * 1024; // margem abaixo do limite de 4,5MB da Vercel
 
@@ -51,7 +50,6 @@ export default function BatchInspectionModal({ isOpen, onClose, hidrantes = [], 
   const [step, setStep] = useState('input'); // input | review | done
   const [text, setText] = useState('');
   const [images, setImages] = useState([]);
-  const [adminCode, setAdminCode] = useState(() => { try { return localStorage.getItem(ADMIN_CODE_KEY) || ''; } catch { return ''; } });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [items, setItems] = useState([]);
@@ -89,14 +87,13 @@ export default function BatchInspectionModal({ isOpen, onClose, hidrantes = [], 
 
   const handleInterpret = async () => {
     setError('');
-    if (!adminCode.trim()) { setError('Informe o código de administrador.'); return; }
     if (!text.trim() && images.length === 0) { setError('Cole o texto das vistorias ou anexe prints.'); return; }
     setLoading(true);
     try {
-      try { localStorage.setItem(ADMIN_CODE_KEY, adminCode.trim()); } catch { /* ignore */ }
+      try { localStorage.removeItem('netuno_batch_admin_code'); } catch { /* ignore */ }
       const resp = await fetch('/api/vistorias/interpretar', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-netuno-admin-code': adminCode.trim() },
+        headers: { 'Content-Type': 'application/json', 'x-netuno-matricula': String(currentUser?.matricula || '') },
         body: JSON.stringify({ text, images: images.map(i => ({ mimeType: 'image/jpeg', data: i.dataUrl })) })
       });
       const data = await resp.json().catch(() => ({}));
@@ -173,11 +170,6 @@ export default function BatchInspectionModal({ isOpen, onClose, hidrantes = [], 
 
           {step === 'input' && (
             <>
-              <label className="flex flex-col gap-1 text-xs text-slate-400">
-                <span className="flex items-center gap-1"><KeyRound size={12} /> Código de administrador</span>
-                <input type="password" value={adminCode} onChange={e => setAdminCode(e.target.value)} autoComplete="off"
-                  className="bg-slate-800 border border-slate-600 rounded-lg px-3 py-2 text-sm text-slate-100" placeholder="Código configurado na Vercel" />
-              </label>
               <label className="flex flex-col gap-1 text-xs text-slate-400">
                 Texto das vistorias
                 <textarea value={text} onChange={e => setText(e.target.value)} rows={10}

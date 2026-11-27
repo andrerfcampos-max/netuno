@@ -1012,3 +1012,9 @@ Estas implementações foram extraídas do *Relatório Final Consolidado de QA e
 - **Token removido do `.git/config`:** o token pessoal do GitHub que estava embutido na URL do remote foi retirado; o `origin` agora é a URL limpa `https://github.com/andrerfcampos-max/netuno.git` (verificado: nenhuma ocorrência de `ghp_` no `.git/config`).
 - **Autenticação via Git Credential Manager (`credential.helper = manager`):** a credencial do GitHub (já existente no Gerenciador de Credenciais do Windows, escopo `repo`) foi validada na API do GitHub para o usuário `andrerfcampos-max`; nenhuma cópia em texto puro (`~/.git-credentials` inexistente, sem `~/.gitconfig` global).
 - **Nova regra 10 no `GEMINI.md`:** "Segurança de Credenciais do GitHub (Git Credential Manager)", com a regra de ouro, verificação antes de push, procedimento de troca/revogação e conduta ao encontrar token exposto.
+
+### [27/11/2026] Vistorias em Lote (IA): acesso admin sem senha extra e correção do schema do Gemini
+- **Sem `NETUNO_BATCH_ADMIN_CODE`:** o `BatchInspectionModal` deixou de pedir código; envia a matrícula logada (`x-netuno-matricula`) e `api/vistorias/interpretar.js` confere no Supabase (`netuno_hydrant_mutations`, id `rbac_system_users`, cache de 60s) se o perfil é admin, com o mesmo fallback do login (1997400).
+- **Proteções:** aceita só Origin do próprio host ou localhost (CORS `*` removido), limite de 8 req/min por IP e 12 req/min por matrícula. Limitação conhecida: o login ainda é validado só no cliente; o endpoint apenas extrai dados, então o risco residual é consumo da cota do Gemini.
+- **Correção:** o `responseSchema` tinha `''` no enum de status, rejeitado pelo Gemini (todas as chamadas falhavam com 502). Agora usa `INDEFINIDO`, convertido para `''` antes de devolver ao cliente.
+- Testado localmente: sem Origin/Origin externa → 403; vistoriador/matrícula vazia → 403; admin → 200 com lote extraído pelo `gemini-3.8-flash`.
