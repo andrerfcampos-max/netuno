@@ -642,6 +642,18 @@
       "status": "completed",
       "name": "Compartilhamento de Card de Hidrante no WhatsApp com Foto de Perfil Anexada e Fallback Inteligente",
       "prompt": "Aprimorar o compartilhamento de cards de hidrantes pelo WhatsApp (hydrantPhotoUtils.js e MapComponent.jsx): 1) No Mobile (Android/iOS), utilizar a Web Share API Level 2 (navigator.share com files) para enviar o arquivo real da foto de perfil (.jpeg) anexado diretamente como imagem e os dados táticos, link do Netuno e Waze na legenda (caption); 2) Pré-carregar o Blob da foto em memória (photoBlobCache) ao selecionar o hidrante para compartilhamento síncrono instantâneo (0ms); 3) No Desktop (WhatsApp Web) ou fallback, incluir o link público verificado da foto de perfil no corpo da mensagem para geração automática do preview."
+    },
+    {
+      "id": 109,
+      "status": "completed",
+      "name": "Vistorias em Lote via IA (Admin) - Texto: núcleo de regras compartilhado, endpoint Gemini, tela de revisão e gravação Supabase",
+      "prompt": "Implementar o cadastro de vistorias em lote pelo app, exclusivo do perfil admin, replicando o fluxo feito hoje via chat (scripts/import_honorato_inspections.cjs). 1) Criar src/utils/batchInspectionCore.js (ESM puro, sem APIs de navegador) com regras determinísticas: normalizeHydrantCode (ex: \"TAG 000150\" -> TAG00150, 5 dígitos), mapRelatoToAnswers (texto livre -> Q1..Q7, status, q6 restrito aos 33 PROBLEMAS_OFICIAIS de problemUtils.js), buildProblemList (mesma ordem do InspectionModal), parseBatchDate (dd/mm/aaaa, sinalizando datas inválidas/ano incompleto e divergência com o timestamp das mensagens), buildReviewItems (casa cada item com a base, gera alertas: não encontrado, duplicado no lote, relato sem correspondência, data suspeita, já vistoriado na data) e applyBatchInspection (gera o hidrante atualizado arquivando a vistoria anterior em HISTORICO_VISTORIAS, idempotente por hidrante+data). 2) Refatorar scripts/import_honorato_inspections.cjs para usar as mesmas regras do núcleo (import dinâmico) e deduplicar mutações por id. 3) Criar api/vistorias/interpretar.js (Vercel serverless) que recebe {text, images[]} e chama o Gemini (GEMINI_API_KEY só no servidor, responseSchema JSON) apenas para EXTRAIR lotes/itens (código, relato, data, equipe); protegido por código de admin em NETUNO_BATCH_ADMIN_CODE (header x-netuno-admin-code) e limite de requisições por IP. 4) Criar src/components/BatchInspectionModal.jsx: entrada de texto, botão Interpretar, tela de revisão com cards editáveis (status, Q1-Q4, defeitos, observação, data, incluir/excluir) e alertas coloridos; só grava após Confirmar. 5) Em App.jsx adicionar item de menu admin \"Vistorias em Lote (IA)\", deep link ?modal=lote-ia e handler que, para cada item confirmado, atualiza estado/localStorage, chama syncInspectionToCloud, syncHydrantMutationToCloud(update), logAuditEvent (vistoria/create) e marca completed_ids em TODAS as missões que contenham o hidrante (syncMissionToCloud). Validar com npm run build."
+    },
+    {
+      "id": 110,
+      "status": "completed",
+      "name": "Vistorias em Lote via IA (Admin) - Fotos/prints de WhatsApp com compressão no celular",
+      "prompt": "Estender o BatchInspectionModal (etapa 109) para aceitar múltiplas fotos/prints (câmera ou galeria). Comprimir no cliente via canvas para JPEG com lado máximo de 1600px e qualidade ~0.8, garantindo payload total abaixo de 4MB (limite Vercel 4,5MB), com miniaturas e remoção individual. Enviar as imagens em base64 junto do texto para api/vistorias/interpretar.js (Gemini multimodal com o mesmo responseSchema) e reutilizar integralmente a mesma tela de revisão e regras do batchInspectionCore. Validar com npm run build."
     }
   ]
 }

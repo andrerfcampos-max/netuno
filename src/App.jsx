@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect, useRef, Suspense, lazy } from 'react';
-import { FolderOpen, PlusCircle, Calculator, LogOut, List, Navigation, BarChart3, Building2, Map as MapIcon, ShieldAlert, RefreshCw, Bell, History, Route as RouteIcon, X, FileSpreadsheet, CalendarRange, Eye, EyeOff } from 'lucide-react';
+import { FolderOpen, PlusCircle, Calculator, LogOut, List, Navigation, BarChart3, Building2, Map as MapIcon, ShieldAlert, RefreshCw, Bell, History, Route as RouteIcon, X, FileSpreadsheet, CalendarRange, Eye, EyeOff, Sparkles } from 'lucide-react';
 import { ToastContainer, toast } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
 import MapComponent from './components/MapComponent';
@@ -23,6 +23,8 @@ const SystemHistoryModal = lazyWithRetry(() => import('./components/SystemHistor
 const InspectionHistoryModal = lazyWithRetry(() => import('./components/InspectionHistoryModal'));
 const DownloadDatabaseModal = lazyWithRetry(() => import('./components/DownloadDatabaseModal'));
 const CityInspectionPlanningModal = lazyWithRetry(() => import('./components/CityInspectionPlanningModal'));
+const BatchInspectionModal = lazyWithRetry(() => import('./components/BatchInspectionModal'));
+import { applyBatchInspection, buildHydrantIndex, normalizeHydrantCode, parseBatchDate, batchAuditId } from './utils/batchInspectionCore';
 import { logAuditEvent, getUnreadAuditCount, mergeAuditLogs } from './utils/auditLogger';
 import { loadPreloadedDatabase } from './utils/xlsxParser';
 import { loadMissions, saveMissions, createNewMission, loadFolders, saveFolders, loadHydrantChanges, saveHydrantChanges, loadActiveMissionState, saveActiveMissionState, mergeMissions, mergeFolders, loadRbacUsers, mergeRbacUsers, purgeExcessLocalStorage } from './utils/storage';
@@ -485,6 +487,7 @@ syncPreferences({ activeView: view });
   const [isCloudModalOpen, setIsCloudModalOpen] = useState(false);
   const [isSystemHistoryOpen, setIsSystemHistoryOpen] = useState(false);
   const [isCityPlanningOpen, setIsCityPlanningOpen] = useState(false);
+  const [isBatchInspectionOpen, setIsBatchInspectionOpen] = useState(false);
   const [unreadAuditCount, setUnreadAuditCount] = useState(0);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isDownloadDbModalOpen, setIsDownloadDbModalOpen] = useState(false);
@@ -639,6 +642,8 @@ syncPreferences({ filters: newFilters });
       setIsMissionManagerOpen(true);
     } else if ((modal === 'planejamento' || modal === 'planejamento-cidades' || modal === 'city-planning') && (currentUser?.role === 'gestor' || currentUser?.role === 'admin')) {
       setIsCityPlanningOpen(true);
+    } else if ((modal === 'lote-ia' || modal === 'vistorias-lote') && currentUser?.role === 'admin') {
+      setIsBatchInspectionOpen(true);
     }
 
     const hidParam = params.get('hid') || params.get('hidrante') || params.get('id');
@@ -1633,6 +1638,108 @@ syncPreferences({ filters: filters });
     }
   };
 
+  /**
+   * Etapa 109 — Grava vistorias em lote revisadas pelo admin (BatchInspectionModal).
+   * Mesmo efeito de vistorias feitas em campo: estado local + localStorage, netuno_inspections,
+   * mutação 'update' do hidrante, evento de auditoria individual (ID determinístico) e
+   * conclusão do hidrante em TODAS as missões que o contenham.
+   */
+  const handleBatchInspectionsCommit = async (items) => {
+    if (currentUser?.role !== 'admin') throw new Error('Apenas administradores podem cadastrar vistorias em lote.');
+    const toIso = (d) => parseBatchDate(d).iso || '';
+    const ordered = [...items].sort((a, b) => toIso(a.date).localeCompare(toIso(b.date)) || String(a.hora || '').localeCompare(String(b.hora || '')));
+
+    const working = [...hidrantes];
+    const index = buildHydrantIndex(working);
+    const finalByIdx = new Map();
+    const auditEntries = [];
+    const nowIso = new Date().toISOString();
+    let saved = 0;
+
+    for (const item of ordered) {
+      const idx = index.byCode.get(normalizeHydrantCode(item.code));
+      if (idx === undefined) continue;
+      const { hydrant, dataHora, problemas, isOperante } = applyBatchInspection(working[idx], item, { lancadoPor: currentUser, nowIso });
+      hydrant.dscLocalidade = normalizeRAName(hydrant.dscLocalidade);
+      working[idx] = hydrant;
+      finalByIdx.set(idx, hydrant);
+      saved++;
+
+      // Registro individual da vistoria em netuno_inspections (ID canônico hidrante + data/hora)
+      syncInspectionToCloud({ ...hydrant, flgAtivo: isOperante, problemasHidrante: problemas, dscObservacao: item.q7 || '', datHoraUltimaVistoria: dataHora, vistoriadorNome: item.vistoriadorNome, vistoriadorMatricula: '-', fotoVistoria: null, fotosVistoria: [] });
+
+      const code = hydrant.nomHidrante || item.code;
+      auditEntries.push({
+        id: batchAuditId(code, item.date),
+        timestamp: nowIso,
+        entityType: 'vistoria',
+        action: 'create',
+        title: `Nova Vistoria Realizada: ${code}`,
+        entityId: String(hydrant.codHidrante || hydrant._internalId || code),
+        entityName: `${code} - ${hydrant.dscEndereco || ''}`.trim(),
+        location: hydrant.dscLocalidade || '',
+        author: { nome: item.vistoriadorNome, matricula: '-', role: 'vistoriador', equipe: item.equipeVistoria },
+        details: `Status: ${isOperante ? 'Operante' : 'Inoperante'}${problemas ? ` | Problemas: ${problemas}` : ''} | Data da vistoria: ${dataHora} | Lançado em lote (IA) por ${currentUser?.nome || 'Admin'}`,
+        coords: (hydrant.numLatitude && hydrant.numLongitude) ? { lat: Number(hydrant.numLatitude), lng: Number(hydrant.numLongitude) } : null,
+        unread: true
+      });
+    }
+
+    // Estado + persistência local (sobrevive a F5) + mutação em nuvem (1 por hidrante, sem conflito)
+    setHidrantes(working);
+    const changes = loadHydrantChanges();
+    finalByIdx.forEach(h => {
+      const idKey = h._internalId || h.codHidrante || h.nomHidrante;
+      changes.updated[idKey] = h;
+      syncHydrantMutationToCloud('update', h);
+    });
+    saveHydrantChanges(changes);
+
+    // Auditoria: local + nuvem com IDs determinísticos (reenvio não duplica)
+    mergeAuditLogs(auditEntries);
+    auditEntries.forEach(e => syncHydrantMutationToCloud('audit_event', e));
+
+    // Missões: marca como concluído em todas as missões que contenham os hidrantes
+    const finals = Array.from(finalByIdx.values());
+    const missionLines = [];
+    const changedMissions = [];
+    const nextMissions = missions.map(m => {
+      const sel = (m.selectedIds || []).map(String);
+      const comp = (m.completedIds || []).map(String);
+      const additions = [];
+      finals.forEach(h => {
+        if (isHydrantInSet(h, sel) && !isHydrantInSet(h, comp)) additions.push(...getHydrantAllIds(h).map(String));
+      });
+      if (!additions.length) return m;
+      const updated = { ...m, completedIds: Array.from(new Set([...comp, ...additions])), updatedAt: nowIso };
+      changedMissions.push(updated);
+      return updated;
+    });
+    if (changedMissions.length) {
+      setMissions(nextMissions);
+      saveMissions(nextMissions);
+      changedMissions.forEach(m => {
+        syncMissionToCloud(m);
+        const done = (m.selectedIds || []).filter(id => isHydrantInSet(working.find(h => isHydrantInSet(h, [id])) || { nomHidrante: id }, m.completedIds)).length;
+        missionLines.push(`${m.name || m.id}: ${done}/${(m.selectedIds || []).length} concluídos`);
+      });
+    }
+
+    logAuditEvent({
+      entityType: 'vistoria',
+      action: 'create',
+      title: `Carga em Lote Concluída: ${saved} Vistorias Efetivadas`,
+      entityId: `LOTE_${Date.now()}`,
+      entityName: `${saved} vistorias processadas (IA)`,
+      location: finals[0]?.dscLocalidade || 'DF (Geral)',
+      author: currentUser,
+      details: `Lote revisado e confirmado por ${currentUser?.nome || 'Admin'}. Missões atualizadas: ${changedMissions.length}.`
+    });
+
+    toast.success(`${saved} vistoria(s) em lote cadastrada(s) e sincronizada(s)!`);
+    return { saved, hydrants: finalByIdx.size, missionsUpdated: changedMissions.length, missionLines };
+  };
+
   const handleDeleteInspection = (hidranteToRevert) => {
     if (!hidranteToRevert) return;
     const sanitized = { ...hidranteToRevert };
@@ -2384,6 +2491,18 @@ syncPreferences({ filters: filters });
         </Suspense>
       )}
 
+      {isBatchInspectionOpen && currentUser?.role === 'admin' && (
+        <Suspense fallback={null}>
+          <BatchInspectionModal
+            isOpen={isBatchInspectionOpen}
+            onClose={() => setIsBatchInspectionOpen(false)}
+            hidrantes={hidrantes}
+            currentUser={currentUser}
+            onCommit={handleBatchInspectionsCommit}
+          />
+        </Suspense>
+      )}
+
       {/* Confirmação pós-vistoria de remoção de hidrante para Gestor */}
       {pendingDeleteHydrant && (
         <div className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/75 backdrop-blur-sm p-4 animate-fadeIn">
@@ -2710,6 +2829,32 @@ syncPreferences({ filters: filters });
                             </span>
                             <span className="text-[11px] text-slate-400 font-normal leading-tight mt-0.5 group-hover:text-slate-300 transition-colors">
                               Sequência anual por Data Média (da mais antiga para a mais recente)
+                            </span>
+                          </div>
+                        </a>
+                      )}
+
+                      {currentUser.role === 'admin' && (
+                        <a 
+                          href="?modal=lote-ia"
+                          onClick={(e) => {
+                            if (!e.ctrlKey && !e.metaKey && e.button === 0) {
+                              e.preventDefault();
+                              setIsBatchInspectionOpen(true);
+                              setIsMenuOpen(false);
+                            }
+                          }}
+                          className="flex items-start gap-3 w-full px-3 py-2.5 text-left bg-slate-800/70 hover:bg-slate-700/80 border border-slate-700/60 rounded-xl transition-all group"
+                        >
+                          <div className="w-8 h-8 rounded-lg bg-violet-950/40 border border-violet-500/30 flex items-center justify-center text-violet-400 shrink-0 mt-0.5 group-hover:border-violet-500/60 transition-colors">
+                            <Sparkles size={17} />
+                          </div>
+                          <div className="flex flex-col min-w-0 flex-1">
+                            <span className="text-sm font-semibold text-slate-100 group-hover:text-white transition-colors">
+                              Vistorias em Lote (IA)
+                            </span>
+                            <span className="text-[11px] text-slate-400 font-normal leading-tight mt-0.5 group-hover:text-slate-300 transition-colors">
+                              Cole texto ou prints do WhatsApp, revise e cadastre
                             </span>
                           </div>
                         </a>

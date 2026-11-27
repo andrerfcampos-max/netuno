@@ -46,7 +46,10 @@ if (!parsedInspectionsPath || !fs.existsSync(parsedInspectionsPath)) {
   }
 }
 
+let core = null;
+
 function normalizeCode(str) {
+  if (core) return core.normalizeHydrantCode(str);
   if (!str) return '';
   const clean = String(str).trim().toUpperCase().replace(/[\.,]/g, '');
   const match = clean.match(/^([A-Z]{3})\s*0*(\d+)$/);
@@ -119,6 +122,9 @@ function getAllPossibleIdsForHydrant(h) {
 }
 
 async function run() {
+  // Núcleo de regras compartilhado com o app (ESM) — import dinâmico a partir do CJS
+  core = await import(require('url').pathToFileURL(path.resolve(baseDir, 'src/utils/batchInspectionCore.js')).href);
+
   console.log('================================================================');
   console.log('🚀 INICIANDO IMPORTAÇÃO DAS VISTORIAS DO SGT RRM HONORATO');
   console.log('================================================================');
@@ -177,23 +183,13 @@ async function run() {
     const current = hidrantesList[idx];
 
     const probParts = [];
-    if (item.q1 === 'NÃO, FALTA LUVA') probParts.push('Falta cabeçote da haste do registro (luva)');
-    if (item.q2 === 'SOTERRADO') probParts.push('Registro soterrado');
-    else if (item.q2 === 'COM VAZAMENTO') probParts.push('Registro com vazamento');
-    else if (item.q2 === 'EMPERRADO') probParts.push('Registro emperrado');
-
-    if (item.q3 === 'LACRADA') probParts.push('Tampa da caixa lacrada (concretada)');
-    else if (item.q3 === 'QUEBRADA') probParts.push('Tampa de concreto quebrada ou removida');
-
-    if (item.q4 === 'FALTA 1 TAMPÃO') probParts.push('Falta tampão de 2.1/2"');
-    else if (item.q4 === 'FALTAM 2 TAMPÕES') probParts.push('Faltam dois tampões de 2 1/2');
-    else if (item.q4 === 'FALTAM TODOS OS TAMPÕES') probParts.push('Faltam todos os tampões');
-
-    if (Array.isArray(item.q6)) {
-      item.q6.forEach(p => {
-        if (p && !probParts.includes(p)) probParts.push(p);
-      });
-    }
+    // Regras compartilhadas com o app (src/utils/batchInspectionCore.js) — mesma ordem do InspectionModal
+    const coreProblems = core.buildProblemList({
+      q1: item.q1, q2: item.q2, q3: item.q3, q4: item.q4,
+      q6: Array.isArray(item.q6) ? item.q6 : [],
+      q7: item.q7 || ''
+    });
+    coreProblems.split(' | ').filter(Boolean).forEach(p => probParts.push(p));
 
     if (item.problemasHidrante && typeof item.problemasHidrante === 'string') {
       const splitProbs = item.problemasHidrante.split(/[|;]/).map(s => s.trim()).filter(Boolean);

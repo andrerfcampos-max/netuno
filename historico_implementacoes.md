@@ -1000,3 +1000,9 @@ Estas implementações foram extraídas do *Relatório Final Consolidado de QA e
   - Quando aberto no Desktop (`web.whatsapp.com`) ou em navegadores sem suporte a anexo de arquivos via Web Share API, a mensagem inclui automaticamente o link público verificado da foto (`📸 *Foto de Perfil:*`), gerando o card de pré-visualização da imagem no WhatsApp.
   - Adicionado suporte ao prefixo `GAM` (`/hidrantes/gama/${nom}.jpeg`) na resolução de fotos de perfil.
 
+
+### [27/11/2026] Etapas 109 e 110 Concluídas: Vistorias em Lote via IA no App (Admin) — Texto e Fotos (TASK-271)
+- **Núcleo de regras compartilhado (`src/utils/batchInspectionCore.js`):** normalização de códigos (5 dígitos), tradução determinística relato -> Q1..Q7, defeitos restritos aos 33 oficiais, regra de inativadores (força INOPERANTE), validação de datas (ano incompleto, divergência com carimbo das mensagens, data futura), detecção de duplicados e aplicação idempotente por hidrante+data. Usado pelo app e pelo `scripts/import_honorato_inspections.cjs`.
+- **Endpoint `api/vistorias/interpretar.js`:** Gemini (`GEMINI_API_KEY` só no servidor, `responseSchema` JSON, temperatura 0) apenas EXTRAI lotes/itens de texto e prints; protegido por `NETUNO_BATCH_ADMIN_CODE` (header `x-netuno-admin-code`) e limite de 8 req/min por IP.
+- **`BatchInspectionModal.jsx` + menu admin "Vistorias em Lote (IA)" (`?modal=lote-ia`):** entrada de texto e até 10 fotos comprimidas no celular (1600px/JPEG), tela de revisão com cards editáveis e alertas; gravação só após confirmação.
+- **Gravação:** estado/localStorage, `netuno_inspections`, mutação `update` por hidrante, auditoria individual com ID determinístico e conclusão em todas as missões que contenham o hidrante.
