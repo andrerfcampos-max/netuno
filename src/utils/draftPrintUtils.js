@@ -1,7 +1,29 @@
 import { fixEncoding } from './textUtils';
 import { normalizeRAName } from './raList';
 import { executePrintHtml } from './officialPrintUtils';
-import { isHydrantInSet, translateId } from './idMapping';
+import { isHydrantInSet, translateId, isHydrantCompletedInMission } from './idMapping';
+import { extractProblemsList } from './problemUtils';
+
+const escapeHtml = (s) => String(s ?? '')
+  .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+// Extrai a vistoria mais recente registrada no hidrante (campos diretos + HISTORICO_VISTORIAS)
+const getLatestInspectionInfo = (h) => {
+  const hist = Array.isArray(h.HISTORICO_VISTORIAS) ? h.HISTORICO_VISTORIAS : [];
+  const last = hist.length > 0 ? hist[hist.length - 1] : {};
+  const rawDate = h.datHoraUltimaVistoria && h.datHoraUltimaVistoria !== '-'
+    ? h.datHoraUltimaVistoria
+    : (last.data || last.dataVistoria || last.datHoraVistoria || h.datHoraVistoria || '');
+  const date = String(rawDate || '').split(/[ T]/)[0] || '-';
+  const militar = h.vistoriadorNome || h.nomVistoriador || last.vistoriadorNome || '';
+  const equipe = h.equipeVistoria || last.equipeVistoria || '';
+  const flg = h.flgAtivo;
+  const operante = flg === true || flg === 1 || String(flg).toLowerCase() === 'true' || String(flg).toUpperCase() === 'SIM';
+  const problemas = Array.from(new Set(extractProblemsList(String(h.problemasHidrante || ''))));
+  const obsRaw = String(h.dscObservacao || '').trim();
+  const obs = obsRaw && obsRaw !== '-' ? fixEncoding(obsRaw) : '';
+  return { date, militar, equipe, operante, problemas, obs };
+};
 
 // Cálculo de distância geodésica em km (Haversine)
 export const calculateDistance = (lat1, lon1, lat2, lon2) => {
@@ -107,11 +129,56 @@ export const printMissionDraft = ({ mission, hidrantes = [], folderName = '', cu
   const missionName = mission.name || `${defaultCity} ${currentYear}`;
   const atribuicaoText = mission.atribuicao ? ` • Equipe: ${mission.atribuicao}` : '';
 
+  // Identifica vistorias já executadas nesta missão no momento da geração do PDF
+  const completedIds = Array.isArray(mission.completedIds) ? mission.completedIds : [];
+  const isDone = (h) => {
+    if (!h || h.dscEndereco === 'Endereço não localizado na base') {
+      return completedIds.some(c => String(c) === String(h?.codHidrante));
+    }
+    return isHydrantInSet(h, completedIds) || isHydrantCompletedInMission(h, mission);
+  };
+  const doneCount = orderedList.filter(isDone).length;
+  const pendingCount = orderedList.length - doneCount;
+
   const rowsHtml = orderedList.map((h, idx) => {
     const code = h.nomHidrante || h.codHidrante || '-';
     const end = fixEncoding(h.dscEndereco || 'Endereço não informado');
     const ref = h.dscPontoReferencia ? fixEncoding(h.dscPontoReferencia) : '';
     const ra = normalizeRAName(h.dscLocalidade) || '';
+
+    if (isDone(h)) {
+      const info = getLatestInspectionInfo(h);
+      const statusHtml = info.operante
+        ? '<span class="st-op">OPERANTE</span>'
+        : '<span class="st-inop">INOPERANTE</span>';
+      const probHtml = info.problemas.length > 0
+        ? `<div class="done-line"><strong>Defeitos:</strong> ${escapeHtml(info.problemas.join('; '))}</div>`
+        : '<div class="done-line"><strong>Defeitos:</strong> Nenhum</div>';
+      const obsHtml = info.obs ? `<div class="done-line"><strong>Obs:</strong> ${escapeHtml(info.obs)}</div>` : '';
+      const militarHtml = info.militar
+        ? `<div class="done-line done-mil">${escapeHtml(info.militar)}${info.equipe ? ` • ${escapeHtml(info.equipe)}` : ''}</div>`
+        : '';
+      return `
+      <tr class="row-done">
+        <td class="col-seq">${idx + 1}<div class="done-check">✔</div></td>
+        <td class="col-code">
+          <div class="code-text">${code}</div>
+          ${ra ? `<div class="ra-text">${ra}</div>` : ''}
+          <div class="done-badge">CONCLUÍDA</div>
+        </td>
+        <td class="col-address">
+          <div class="end-text">${end}</div>
+          ${ref ? `<div class="ref-text"><strong>Ref:</strong> ${ref}</div>` : ''}
+        </td>
+        <td class="col-obs col-obs-done">
+          <div class="done-line"><strong>✔ Vistoriado em ${escapeHtml(info.date)}</strong> • ${statusHtml}</div>
+          ${probHtml}
+          ${obsHtml}
+          ${militarHtml}
+        </td>
+      </tr>
+    `;
+    }
 
     return `
       <tr>
@@ -282,6 +349,52 @@ export const printMissionDraft = ({ mission, hidrantes = [], folderName = '', cu
           border-bottom: 1.5px dashed #475569;
           height: 18px;
         }
+        .row-done td {
+          background: #ecfdf5 !important;
+        }
+        .row-done .end-text, .row-done .code-text {
+          color: #475569;
+        }
+        .done-check {
+          color: #047857;
+          font-size: 13px;
+          font-weight: 900;
+        }
+        .done-badge {
+          display: inline-block;
+          margin-top: 3px;
+          padding: 1px 5px;
+          border: 1.5px solid #047857;
+          border-radius: 3px;
+          color: #047857;
+          font-family: Arial, sans-serif;
+          font-size: 9.5px;
+          font-weight: 900;
+          letter-spacing: 0.3px;
+        }
+        .col-obs-done {
+          font-size: 11px;
+          line-height: 1.3;
+          vertical-align: top;
+        }
+        .done-line {
+          margin-bottom: 1px;
+          color: #0f172a;
+        }
+        .done-mil {
+          color: #475569;
+          font-style: italic;
+          font-size: 10.5px;
+        }
+        .st-op { color: #047857; font-weight: 900; }
+        .st-inop { color: #b91c1c; font-weight: 900; }
+        .legend {
+          margin-top: 6px;
+          font-size: 11px;
+          font-weight: 700;
+          color: #047857;
+          text-align: center;
+        }
 
         .footer {
           margin-top: 16px;
@@ -318,8 +431,13 @@ export const printMissionDraft = ({ mission, hidrantes = [], folderName = '', cu
           <span>•</span>
           <span><strong>Total:</strong> ${orderedList.length} hidrantes</span>
           <span>•</span>
+          <span><strong>Concluídas:</strong> ${doneCount}</span>
+          <span>•</span>
+          <span><strong>Pendentes:</strong> ${pendingCount}</span>
+          <span>•</span>
           <span><strong>Emissão:</strong> ${today} às ${nowTime}</span>
         </div>
+        ${doneCount > 0 ? `<div class="legend">✔ Linhas em verde já foram vistoriadas (dados preenchidos automaticamente). Realizar apenas as ${pendingCount} vistorias pendentes.</div>` : ''}
       </div>
 
       <table>
