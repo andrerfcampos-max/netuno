@@ -61,6 +61,15 @@ function resolveFolderForHydrant(h) {
   return 'geral';
 }
 
+function distanceMeters(lat1, lng1, lat2, lng2) {
+  const R = 6371000;
+  const toRad = (v) => (v * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+  return Math.round(2 * R * Math.asin(Math.sqrt(a)));
+}
+
 function calculateBearing(lat1, lng1, lat2, lng2) {
   const toRad = (val) => (val * Math.PI) / 180;
   const toDeg = (val) => (val * 180) / Math.PI;
@@ -307,7 +316,7 @@ async function smartScanSniperV8(carLat, carLng, gpsLat, gpsLng, prefixLog) {
       console.log(`${prefixLog} 🎯 Encontrado (${sweep.label})! Confiança: ${res.confianca}% | Mira: ${Math.round(finalHeading)}°`);
       if (res.descricao) console.log(`${prefixLog}    📝 ${res.descricao}`);
       if (res.referencia) console.log(`${prefixLog}    📍 Ref: ${res.referencia}`);
-      return { success: true, finalHeading, carLat, carLng, aiData: res, sampleBase64 };
+      return { success: true, finalHeading, carLat, carLng, aiData: res, sampleBase64, sweepLabel: sweep.label };
     }
   }
 
@@ -338,6 +347,15 @@ async function run() {
   const forceRefetch = args.includes('--force');
   const limitArg = args.find(a => a.startsWith('--limit='));
   const limit = limitArg ? parseInt(limitArg.split('=')[1], 10) : Infinity;
+  // --skip-audited: ignora hidrantes ja presentes em relatorios anteriores da RA (aprovados ou rejeitados)
+  const skipAudited = args.includes('--skip-audited');
+  // --report=nome.json: grava o relatorio com outro nome (nao sobrescreve o anterior)
+  const reportArg = args.find(a => a.startsWith('--report='));
+  const reportFileName = reportArg ? reportArg.split('=')[1].trim() : 'relatorio_auditoria_sniper.json';
+  // --debug-dir=pasta: salva as imagens de varredura dos rejeitados para analise humana
+  const debugArg = args.find(a => a.startsWith('--debug-dir='));
+  const debugDir = debugArg ? debugArg.split('=').slice(1).join('=') : null;
+  if (debugDir && !fs.existsSync(debugDir)) fs.mkdirSync(debugDir, { recursive: true });
 
   console.log(`Chaves Gemini ativas: ${GEMINI_KEYS.length}`);
   console.log(`Filtro RA: ${targetRA || 'TODAS'}`);
@@ -351,10 +369,27 @@ async function run() {
 
   const updatedPhotosMap = {};
 
+  const auditedSet = new Set();
+  if (skipAudited && targetRA) {
+    const raDir = path.join(__dirname, '..', 'public', 'hidrantes', targetRA);
+    if (fs.existsSync(raDir)) {
+      for (const f of fs.readdirSync(raDir).filter(f => /^relatorio_auditoria_sniper.*\.json$/.test(f))) {
+        try {
+          const rep = JSON.parse(fs.readFileSync(path.join(raDir, f), 'utf8'));
+          [...(rep.aprovados || []), ...(rep.rejeitados || [])].forEach(a => auditedSet.add(a.nom));
+        } catch (e) {}
+      }
+    }
+    console.log(`Hidrantes ja auditados ignorados (--skip-audited): ${auditedSet.size}`);
+  }
+
   const targets = allRows.filter(h => {
     if (!h.codHidrante && !h.nomHidrante) return false;
     const folder = resolveFolderForHydrant(h);
     if (targetRA && folder !== targetRA) return false;
+    if (auditedSet.has(h.nomHidrante)) return false;
+    // Regra 8 do STREETVIEW_PIPELINE.md: nao capturar hidrantes removidos/nao encontrados
+    if (/removido|n[aã]o encontrado/i.test(String(h.problemasHidrante || ''))) return false;
 
     if (forceRefetch) return true;
     if (isMissingOnly) {
@@ -418,6 +453,27 @@ async function run() {
     const initialPanoId = metaRes.pano_id;
     let carLat = metaRes.location.lat;
     let carLng = metaRes.location.lng;
+    const distCarroGps = distanceMeters(carLat, carLng, gpsLat, gpsLng);
+    const panoDate = metaRes.date || null;
+    console.log(`   📏 Carro do Street View a ${distCarroGps} m do GPS | panorama de ${panoDate || '?'}`);
+    // Panorama longe demais (ex.: foto 360 de usuario mal georreferenciada): nao e o local do hidrante
+    if (distCarroGps > 60) {
+      console.log(`   ⚠️ Panorama a ${distCarroGps} m do GPS - fora do local do hidrante. Rejeitando sem gastar IA.`);
+      rejectedHydrants.push({
+        nom,
+        codHidrante: h.codHidrante,
+        folderName,
+        endereco: h.dscEndereco,
+        gps: `${gpsLat}, ${gpsLng}`,
+        causa_principal: 'SEM_COBERTURA_STREETVIEW',
+        motivo: `Panorama mais proximo esta a ${distCarroGps} m do GPS cadastrado`,
+        detalhes: 'Street View nao cobre o ponto (provavel area interna ou condominio fechado).',
+        dist_carro_gps_m: distCarroGps,
+        data_panorama: panoDate
+      });
+      continue;
+    }
+    let etapa = 'posicao_inicial';
 
     // Passo 1: Posição Inicial da Via (Tiro Frontal, Laterais e Oposto)
     let result = await smartScanSniperV8(carLat, carLng, gpsLat, gpsLng, "   ");
@@ -433,6 +489,7 @@ async function run() {
         const stepResult = await smartScanSniperV8(step.carLat, step.carLng, gpsLat, gpsLng, "         ");
         if (stepResult.success) {
           result = stepResult;
+          etapa = step.label;
           break;
         }
         if (!sampleForDiag && stepResult.sampleBase64) sampleForDiag = stepResult.sampleBase64;
@@ -450,6 +507,9 @@ async function run() {
       if (sampleForDiag) {
         diag = await diagnoseRejectionReason(sampleForDiag);
       }
+      if (debugDir && sampleForDiag) {
+        fs.writeFileSync(path.join(debugDir, `${nom}_rejeitado_frontal.jpeg`), Buffer.from(sampleForDiag, 'base64'));
+      }
       console.log(`      📋 Motivo Pericial: [${diag.causa_principal}] ${diag.motivo_curto}`);
       if (diag.descricao_cenario) console.log(`      🔎 Cenário: ${diag.descricao_cenario}`);
 
@@ -462,6 +522,8 @@ async function run() {
         causa_principal: diag.causa_principal,
         motivo: diag.motivo_curto,
         detalhes: diag.descricao_cenario,
+        dist_carro_gps_m: distCarroGps,
+        data_panorama: panoDate,
         data_auditoria: new Date().toISOString()
       });
       continue;
@@ -487,6 +549,9 @@ async function run() {
       confianca: result.aiData.confianca,
       descricao: result.aiData.descricao,
       referencia: result.aiData.referencia,
+      etapa_encontrado: `${etapa} / ${result.sweepLabel}`,
+      dist_carro_gps_m: distCarroGps,
+      data_panorama: panoDate,
       data_auditoria: new Date().toISOString()
     });
     console.log(`   ✨ Salvo e validado: ${relativeUrl}`);
@@ -515,7 +580,7 @@ async function run() {
 
   // 4. Salvar Relatório de Auditoria Persistente
   const reportFolder = targetRA ? path.join(__dirname, '..', 'public', 'hidrantes', targetRA) : path.join(__dirname, '..', 'public', 'hidrantes');
-  const reportPath = path.join(reportFolder, 'relatorio_auditoria_sniper.json');
+  const reportPath = path.join(reportFolder, reportFileName);
   
   const reportData = {
     gerado_em: new Date().toISOString(),
