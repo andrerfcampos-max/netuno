@@ -1006,3 +1006,9 @@ Estas implementações foram extraídas do *Relatório Final Consolidado de QA e
 - **Endpoint `api/vistorias/interpretar.js`:** Gemini (`GEMINI_API_KEY` só no servidor, `responseSchema` JSON, temperatura 0) apenas EXTRAI lotes/itens de texto e prints; protegido por `NETUNO_BATCH_ADMIN_CODE` (header `x-netuno-admin-code`) e limite de 8 req/min por IP.
 - **`BatchInspectionModal.jsx` + menu admin "Vistorias em Lote (IA)" (`?modal=lote-ia`):** entrada de texto e até 10 fotos comprimidas no celular (1600px/JPEG), tela de revisão com cards editáveis e alertas; gravação só após confirmação.
 - **Gravação:** estado/localStorage, `netuno_inspections`, mutação `update` por hidrante, auditoria individual com ID determinístico e conclusão em todas as missões que contenham o hidrante.
+
+### [27/11/2026] Segurança: Remoção do Token do GitHub da URL do Remote e Autenticação via Git Credential Manager
+- **Contexto:** a partir desta data, o desenvolvimento do projeto migra do Google Antigravity para o Claude (Claude Code), mantendo a mesma metodologia de fila, build, commit e push descrita no `GEMINI.md`.
+- **Token removido do `.git/config`:** o token pessoal do GitHub que estava embutido na URL do remote foi retirado; o `origin` agora é a URL limpa `https://github.com/andrerfcampos-max/netuno.git` (verificado: nenhuma ocorrência de `ghp_` no `.git/config`).
+- **Autenticação via Git Credential Manager (`credential.helper = manager`):** a credencial do GitHub (já existente no Gerenciador de Credenciais do Windows, escopo `repo`) foi validada na API do GitHub para o usuário `andrerfcampos-max`; nenhuma cópia em texto puro (`~/.git-credentials` inexistente, sem `~/.gitconfig` global).
+- **Nova regra 10 no `GEMINI.md`:** "Segurança de Credenciais do GitHub (Git Credential Manager)", com a regra de ouro, verificação antes de push, procedimento de troca/revogação e conduta ao encontrar token exposto.

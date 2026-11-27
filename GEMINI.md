@@ -106,6 +106,17 @@ Você atua como Engenheiro de Software e Arquitetos neste projeto. Nosso método
      - Quando o usuário pedir para refazer/forçar: o agente anexa `--force`.
    - **Pipeline Git e Retorno:**
      - O agente cuida de todo o ciclo de fila (`TASK-QUEUE`), build (`npm run build`), commit e `git push origin main`, respondendo ao usuário em português com o resumo das fotos salvas.
+10. **Segurança de Credenciais do GitHub (Git Credential Manager):**
+   - **Regra de ouro:** NUNCA gravar token/senha do GitHub na URL do remote (`https://usuario:token@github.com/...`), no `.git/config`, em scripts, `.md`, `workflow.json`, `task_queue.json`, commits ou mensagens de chat. O remote deve ser sempre `https://github.com/andrerfcampos-max/netuno.git`.
+   - **Autenticação:** feita pelo Git Credential Manager do Windows (`credential.helper = manager`, já configurado no gitconfig do sistema pelo Git for Windows). O token (escopo `repo`) fica guardado no Gerenciador de Credenciais do Windows (Credenciais do Windows > `git:https://github.com`).
+   - **Verificação rápida antes de push (sem push):**
+     - `git remote get-url origin` (deve vir sem token);
+     - `Select-String -Path .git\config -Pattern 'ghp_'` (não deve retornar nada);
+     - `git config --show-origin --get-all credential.helper` (deve mostrar `manager`).
+   - **Se o push pedir login:** digitar usuário `andrerfcampos-max` e o token como senha uma única vez (ou concluir o login pelo navegador do GCM); o gerenciador guarda automaticamente. Nunca "consertar" colando o token na URL.
+   - **Troca/revogação do token:** gerar novo em github.com/settings/tokens, remover a credencial antiga no Gerenciador de Credenciais do Windows (ou `git credential-manager erase` / `cmdkey /delete:git:https://github.com`) e, no próximo push, informar o novo token.
+   - **Token encontrado em texto puro:** se algum agente/script encontrar token exposto, remover imediatamente com `git remote set-url origin https://github.com/andrerfcampos-max/netuno.git`, avisar o usuário e recomendar a revogação caso o arquivo tenha sido compartilhado/sincronizado (a pasta do projeto está no OneDrive).
+   - **Arquivos de ambiente:** `.env` / `.env.local` continuam fora do Git (`.gitignore`) e nunca devem ser commitados.
 
 *Sempre siga essa metodologia para evitar assimetria entre código humano e gerado pelo pipeline de IA.*
 
