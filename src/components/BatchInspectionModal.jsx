@@ -9,26 +9,86 @@ import {
 const MAX_SIDE = 1600;
 const MAX_TOTAL_BYTES = 3.6 * 1024 * 1024; // margem abaixo do limite de 4,5MB da Vercel
 
-/** Comprime imagem no celular: lado máximo 1600px, JPEG ~0.8 (reduz qualidade se necessário). */
-const compressImage = (file, quality = 0.8) => new Promise((resolve, reject) => {
+const MAX_RAW_BYTES = 1.5 * 1024 * 1024; // fallback: envia o arquivo original se a compressão falhar
+
+const readAsDataUrl = (blob) => new Promise((resolve, reject) => {
   const reader = new FileReader();
   reader.onerror = () => reject(new Error('Falha ao ler imagem'));
-  reader.onload = () => {
-    const img = new Image();
-    img.onerror = () => reject(new Error('Imagem inválida'));
-    img.onload = () => {
-      const scale = Math.min(1, MAX_SIDE / Math.max(img.width, img.height));
-      const canvas = document.createElement('canvas');
-      canvas.width = Math.round(img.width * scale);
-      canvas.height = Math.round(img.height * scale);
-      canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
-      const dataUrl = canvas.toDataURL('image/jpeg', quality);
-      resolve({ name: file.name, dataUrl, bytes: Math.round((dataUrl.length - 23) * 0.75) });
-    };
-    img.src = reader.result;
-  };
-  reader.readAsDataURL(file);
+  reader.onload = () => resolve(reader.result);
+  reader.readAsDataURL(blob);
 });
+
+const dataUrlBytes = (dataUrl) => Math.round((dataUrl.length - dataUrl.indexOf(',') - 1) * 0.75);
+
+/** Decodifica a imagem: createImageBitmap (mais confiável no Android) ou <img> via object URL. */
+const decodeImage = async (file) => {
+  if (typeof createImageBitmap === 'function') {
+    try { return await createImageBitmap(file); } catch { /* fallback abaixo */ }
+  }
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    img.decoding = 'async';
+    img.src = url;
+    await (img.decode ? img.decode() : new Promise((res, rej) => { img.onload = res; img.onerror = rej; }));
+    return img;
+  } catch {
+    throw new Error('Imagem inválida');
+  } finally {
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+};
+
+/** Detecta canvas "em branco" (todo preto ou cor única) — falha silenciosa de GPU/memória no celular. */
+const isBlankCanvas = (canvas) => {
+  try {
+    const s = document.createElement('canvas');
+    s.width = 32; s.height = 32;
+    const ctx = s.getContext('2d');
+    ctx.drawImage(canvas, 0, 0, 32, 32);
+    const d = ctx.getImageData(0, 0, 32, 32).data;
+    let min = 255, max = 0;
+    for (let i = 0; i < d.length; i += 4) {
+      const v = (d[i] + d[i + 1] + d[i + 2]) / 3;
+      if (v < min) min = v;
+      if (v > max) max = v;
+    }
+    return max - min < 4;
+  } catch {
+    return false;
+  }
+};
+
+/** Comprime imagem no celular: lado máximo 1600px, JPEG ~0.8. Se o resultado sair em branco, usa o original. */
+const compressImage = async (file, quality = 0.8) => {
+  const rawFallback = async () => {
+    const mimeType = /^image\/(jpeg|png|webp)$/.test(file.type) ? file.type : null;
+    if (!mimeType || file.size > MAX_RAW_BYTES) {
+      throw new Error(`Não foi possível processar "${file.name}" neste aparelho. Tente outro print ou cole o texto.`);
+    }
+    const dataUrl = await readAsDataUrl(file);
+    return { name: file.name, dataUrl, mimeType, bytes: dataUrlBytes(dataUrl) };
+  };
+
+  let src;
+  try { src = await decodeImage(file); } catch { return rawFallback(); }
+  const w = src.width, h = src.height;
+  if (!w || !h) return rawFallback();
+  const scale = Math.min(1, MAX_SIDE / Math.max(w, h));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(w * scale));
+  canvas.height = Math.max(1, Math.round(h * scale));
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#ffffff'; // PNG com transparência não vira preto no JPEG
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(src, 0, 0, canvas.width, canvas.height);
+  if (typeof src.close === 'function') src.close();
+
+  if (isBlankCanvas(canvas)) return rawFallback();
+  const dataUrl = canvas.toDataURL('image/jpeg', quality);
+  if (!dataUrl.startsWith('data:image/jpeg')) return rawFallback();
+  return { name: file.name, dataUrl, mimeType: 'image/jpeg', bytes: dataUrlBytes(dataUrl) };
+};
 
 const alertStyle = {
   error: 'bg-red-950/50 border-red-500/40 text-red-300',
@@ -73,7 +133,7 @@ export default function BatchInspectionModal({ isOpen, onClose, hidrantes = [], 
     for (const f of files) {
       try {
         let c = await compressImage(f, 0.8);
-        if (c.bytes > 900 * 1024) c = await compressImage(f, 0.6);
+        if (c.mimeType === 'image/jpeg' && c.bytes > 900 * 1024) c = await compressImage(f, 0.6);
         out.push(c);
       } catch (e) { setError(e.message); }
     }
@@ -94,12 +154,16 @@ export default function BatchInspectionModal({ isOpen, onClose, hidrantes = [], 
       const resp = await fetch('/api/vistorias/interpretar', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'x-netuno-matricula': String(currentUser?.matricula || '') },
-        body: JSON.stringify({ text, images: images.map(i => ({ mimeType: 'image/jpeg', data: i.dataUrl })) })
+        body: JSON.stringify({ text, images: images.map(i => ({ mimeType: i.mimeType || 'image/jpeg', data: i.dataUrl })) })
       });
       const data = await resp.json().catch(() => ({}));
       if (!resp.ok) throw new Error(data.error || `Erro HTTP ${resp.status}`);
       const built = buildReviewItems(data.extraction, hidrantes);
-      if (built.length === 0) throw new Error('Nenhuma vistoria identificada no conteúdo enviado.');
+      if (built.length === 0) {
+        throw new Error(!text.trim() && images.length > 0
+          ? 'Nenhuma vistoria identificada nas imagens. Confira se a miniatura mostra o print legível, ou cole o texto do WhatsApp.'
+          : 'Nenhuma vistoria identificada no conteúdo enviado.');
+      }
       setItems(built);
       setAvisosIA(data.extraction?.avisos || '');
       setStep('review');

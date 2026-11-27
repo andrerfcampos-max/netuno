@@ -2674,6 +2674,119 @@
       "createdAt": "2026-10-29T19:48:21.944Z",
       "startedAt": "2026-10-29T19:48:25.798Z",
       "completedAt": "2026-10-29T19:53:39.893Z"
+    },
+    {
+      "id": "TASK-266",
+      "seq": 266,
+      "conversationId": "1eb6ee8c-ddff-4787-bbf7-4fb26cf8d7fa",
+      "description": "Corrigir limpeza prematura do PDF apos upload na extensao SEI",
+      "status": "completed",
+      "createdAt": "2026-10-29T20:51:00.059Z",
+      "startedAt": "2026-10-29T20:51:14.284Z",
+      "completedAt": "2026-10-29T21:11:56.587Z"
+    },
+    {
+      "id": "TASK-267",
+      "seq": 267,
+      "conversationId": "35c74c85-2c56-434c-98ce-9080ad495586",
+      "description": "Cadastrar vistorias em lote Sgt Honorato TAG",
+      "status": "completed",
+      "createdAt": "2026-11-25T17:30:17.728Z",
+      "startedAt": "2026-11-25T17:30:20.479Z",
+      "completedAt": "2026-11-25T17:34:02.676Z"
+    },
+    {
+      "id": "TASK-268",
+      "seq": 268,
+      "conversationId": "35c74c85-2c56-434c-98ce-9080ad495586",
+      "description": "Cadastrar vistorias em lote Sgt Honorato TAG 05/11/2026",
+      "status": "completed",
+      "createdAt": "2026-11-25T17:34:19.764Z",
+      "startedAt": "2026-11-25T17:34:28.289Z",
+      "completedAt": "2026-11-25T17:35:25.308Z"
+    },
+    {
+      "id": "TASK-269",
+      "seq": 269,
+      "conversationId": "35c74c85-2c56-434c-98ce-9080ad495586",
+      "description": "Etapas 109/110 - Vistorias em Lote via IA no app (admin)",
+      "status": "timed_out",
+      "createdAt": "2026-11-25T17:46:57.300Z",
+      "startedAt": "2026-11-25T17:47:01.505Z",
+      "completedAt": "2026-11-27T16:07:57.543Z"
+    },
+    {
+      "id": "TASK-270",
+      "seq": 270,
+      "conversationId": "859cbb07-5cb3-4360-8dbf-25414b1c89b3",
+      "description": "PDF rascunho missao: preencher vistorias ja concluidas na coluna esquerda",
+      "status": "failed",
+      "createdAt": "2026-11-25T17:50:08.708Z",
+      "startedAt": null,
+      "completedAt": "2026-11-27T16:07:57.544Z",
+      "error": "Expirou na fila (> 2h sem execução)"
+    },
+    {
+      "id": "TASK-271",
+      "seq": 271,
+      "conversationId": "35c74c85-2c56-434c-98ce-9080ad495586",
+      "description": "Etapas 109/110 - Vistorias em Lote via IA no app (admin) [retomada]",
+      "status": "completed",
+      "createdAt": "2026-11-27T16:08:02.800Z",
+      "startedAt": "2026-11-27T16:08:02.907Z",
+      "completedAt": "2026-11-27T16:11:09.279Z"
+    },
+    {
+      "id": "TASK-272",
+      "seq": 272,
+      "conversationId": "859cbb07-5cb3-4360-8dbf-25414b1c89b3",
+      "description": "PDF rascunho missao: preencher vistorias ja concluidas",
+      "status": "completed",
+      "createdAt": "2026-11-27T16:09:15.576Z",
+      "startedAt": "2026-11-27T16:11:11.318Z",
+      "completedAt": "2026-11-27T16:11:52.788Z"
+    },
+    {
+      "id": "TASK-273",
+      "seq": 273,
+      "conversationId": "29a94c83-f59b-4319-8b35-3d759b65182a",
+      "description": "Salvar 20 fotos de perfil de Sobradinho",
+      "status": "completed",
+      "createdAt": "2026-11-27T16:11:11.685Z",
+      "startedAt": "2026-11-27T16:11:56.225Z",
+      "completedAt": "2026-11-27T16:27:29.488Z"
+    },
+    {
+      "id": "TASK-274",
+      "seq": 274,
+      "conversationId": "claude-netuno",
+      "description": "Docs: regra 10 seguranca de credenciais GitHub",
+      "status": "failed",
+      "createdAt": "2026-11-27T16:39:47.115Z",
+      "startedAt": "2026-11-27T16:39:54.358Z",
+      "completedAt": "2026-11-27T16:40:20.247Z",
+      "error": "commit d5f353b feito localmente; push para main bloqueado pelo modo de permissao do Claude Code - aguardando usuario"
+    },
+    {
+      "id": "TASK-275",
+      "seq": 275,
+      "conversationId": "claude-netuno",
+      "description": "Push d5f353b docs regra 10",
+      "status": "failed",
+      "createdAt": "2026-11-27T16:41:15.894Z",
+      "startedAt": "2026-11-27T16:41:22.028Z",
+      "completedAt": "2026-11-27T16:41:35.957Z",
+      "error": "push para main bloqueado pelo classificador do auto mode do Claude Code; commit d5f353b segue apenas local"
+    },
+    {
+      "id": "TASK-276",
+      "seq": 276,
+      "conversationId": "claude-netuno",
+      "description": "Push d5f353b docs regra 10 (autorizado pelo usuario)",
+      "status": "completed",
+      "createdAt": "2026-11-27T16:43:40.652Z",
+      "startedAt": "2026-11-27T16:43:46.793Z",
+      "completedAt": "2026-11-27T16:44:01.481Z"
     }
   ]
 }
