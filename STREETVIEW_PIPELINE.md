@@ -5,6 +5,47 @@
 
 ---
 
+## 0. MODELO OFICIAL ATUAL: Sniper V9 — Mosaico 2x2 (desde 01/12/2026)
+**Script:** `scripts/extract_hydrants_sniper.cjs`. É o único modelo de salvamento de fotos em uso; as seções 1 e 6 descrevem a evolução histórica (V4–V8).
+
+### Como funciona
+1. **Filtros grátis (sem IA):** metadados do Street View (gratuitos). Rejeita sem gastar chamada: sem cobertura, panorama a mais de **60 m** do GPS (ex.: condomínio fechado, foto 360 de usuário mal georreferenciada) e hidrantes "removido/não encontrado". **Não** filtrar soterrados/tampa concretada (decisão do usuário).
+2. **Etapa 1 — Mosaico da posição inicial:** baixa 4 vistas 640x480 do mesmo ponto — frente para o GPS (FOV 65°), 180° calçada oposta (FOV 65°), +25° e -25° (FOV 60°) — e monta um mosaico 2x2 (1288x968, faixas brancas de 8 px). **Uma chamada** ao `gemini-3.8-flash` (raciocínio normal, prompt pericial do CBMDF) responde quadro, `centro_x`, confiança (mínimo 70), descrição, referência ou causa da rejeição.
+3. **Etapa 2 — Contorno:** só para os não achados, até 2 posições a ~15 m na via (mesma lógica de passos do V8), cada uma com seu mosaico, **numa única chamada** com as 2 imagens (A e B).
+4. **Foto final sem nova IA:** ângulo = direção da vista do quadro + (`centro_x` − 0,5) × FOV. Salva FOV 50° em 800x600 (`[ID].jpeg`) e 1200x900 (`[ID]_hd.jpeg`).
+5. **Modo `--lote`:** os pedidos de cada etapa vão pela **API Batch** do Gemini (50% mais barata, até 18 MB por lote, aguarda com polling; o que não voltar é refeito no modo síncrono).
+6. **Retomada:** no modo lote, o estado (opções, posições dos carros, ângulos, lotes enviados e respostas já recebidas) é gravado em `.sniper_estado/<ra>_<data>.json`. Com `--nao-esperar` o script envia e sai; o PC pode ser desligado. `--retomar` busca as respostas no Google e segue até salvar as fotos. Os mosaicos não ficam no estado: se for preciso refazer um pedido, o mosaico é remontado a partir das posições salvas. A planilha é relida na hora de gravar, para não sobrescrever alterações feitas por outras tarefas no intervalo.
+
+### Por que é mais barato
+O Gemini 3.8 cobra cada imagem por ~**1.100 tokens fixos**, independentemente do tamanho: um mosaico com 4 vistas custa o mesmo que 1 foto. O V8 fazia uma chamada por ângulo (até 12 por hidrante + 1 de diagnóstico).
+
+### Validação (gabarito de Sobradinho, 65 hidrantes com Street View)
+| | V8 | V9 Mosaico |
+|---|---|---|
+| Hidrantes conhecidos encontrados | 47 | 45 de 49 (+7 que o V8 perdia, conferidos visualmente) |
+| Chamadas de IA por hidrante | ~7 | **1,31** |
+| Tokens de entrada por hidrante | ~9.100 | ~2.240 |
+| Tokens de saída + raciocínio por hidrante | ~1.870 | ~1.260 |
+| Custo estimado por hidrante | ~R$ 0,08 | ~R$ 0,04 (síncrono) / ~R$ 0,02 (`--lote`) |
+
+**Lição do teste econômico (não repetir):** desligar o raciocínio do 3.8 Flash ou trocar a confirmação por modelos gratuitos (3.5 Flash Lite / Gemma) derrubou o acerto para 66%. O raciocínio normal é necessário. A cota gratuita (500/dia no Flash Lite, 20/dia no 3.8 Flash) não dá conta do DF.
+
+### Comandos
+```bash
+node scripts/extract_hydrants_sniper.cjs --ra=gama --limit=30          # lote pequeno, síncrono
+node scripts/extract_hydrants_sniper.cjs --ra=ceilandia --lote         # cidade inteira, 50% mais barato
+node scripts/extract_hydrants_sniper.cjs --ra=ceilandia --lote --nao-esperar   # envia e sai (PC pode desligar)
+node scripts/extract_hydrants_sniper.cjs --retomar                     # continua o lote pendente mais recente
+node scripts/extract_hydrants_sniper.cjs --ra=gama --skip-audited --report=relatorio_auditoria_sniper_lote2.json
+node scripts/extract_hydrants_sniper.cjs --ra=gama --limit=5 --sem-gravar --debug-dir=<pasta>   # teste
+```
+O relatório (`public/hidrantes/[ra]/relatorio_auditoria_sniper*.json`) traz aprovados, rejeitados com causa, distância carro→GPS, data do panorama e o **consumo** (chamadas, tokens, imagens do Street View).
+
+### Custos fora do Gemini
+Cada hidrante baixa 4 imagens (8 se precisar da etapa 2) + 2 fotos finais do Street View Static, cobradas na conta do **Google Maps Platform** (separada do saldo do Gemini).
+
+---
+
 ## 1. O Problema Resolvido: Autocentralização Sniper v4 (Smart Scan & Auto-Healing)
 1. **Problema dos Dados Legados:** O GPS cadastral dos hidrantes frequentemente aponta para o meio do lote, parede do imóvel, ou a visão está bloqueada por obstáculos (caminhões, tapumes). Além disso, o ângulo pode cortar o hidrante ou o GPS estar nas costas do carro do Street View.
 2. **Solução Definitiva (Modo Sniper v4):**
@@ -85,7 +126,7 @@ Ao executar extrações e atualizar as fotos no Netuno, o script ou agente **DEV
 
 ## 6. Tratamento de Rate Limit e Cota do Google AI Studio
 1. **Intervalo Anti-Rate-Limit:** Mínimo de 4.5s a 5s de respiro entre cada requisição.
-2. **Modelo Recomendado:** `gemini-3.5-flash-lite` (possui alta estabilidade e cotas liberadas para visão computacional). O `gemini-3.6-flash` pode ser usado como alternativa.
+2. **Modelo Oficial:** `gemini-3.8-flash` com raciocínio normal (Sniper V9, seção 0). *Histórico: o `gemini-3.5-flash-lite` foi usado até o V6 e não deve voltar a ser usado para confirmar hidrantes.*
 3. **Retry Inteligente com Captura de Tempo:**
    Caso o Google retorne erro `429 Quota exceeded` ou `High demand`, o script **não deve abortar nem pular o hidrante**. Ele deve capturar o tempo exato retornado na mensagem (`Please retry in Xs`), pausar os segundos necessários e retentar o mesmo hidrante automaticamente.
 4. **Segurança de Chaves de API (GitHub Push Protection):**
@@ -96,6 +137,7 @@ Ao executar extrações e atualizar as fotos no Netuno, o script ou agente **DEV
 ---
 
 ## 7. Scripts Existentes no Repositório
+- [`scripts/extract_hydrants_sniper.cjs`](scripts/extract_hydrants_sniper.cjs): **Sniper V9 Mosaico — modelo oficial** (ver seção 0).
 - [`scripts/extract_arniqueiras.cjs`](scripts/extract_arniqueiras.cjs): Script piloto executado com sucesso no MVP de Arniqueiras (4 hidrantes).
 - [`scripts/extract_aguas_claras.cjs`](scripts/extract_aguas_claras.cjs): Script de extração e autocentralização Sniper para os 40 hidrantes de Águas Claras (`ACL00001` a `ACL00049`).
 - [`scripts/poc_streetview_v3_sniper.cjs`](scripts/poc_streetview_v3_sniper.cjs): Script de testes do algoritmo Sniper.
@@ -110,6 +152,7 @@ Ao executar extrações e atualizar as fotos no Netuno, o script ou agente **DEV
 ---
 
 ## 9. Status Atual do Projeto
+- **01/12/2026 — Sniper V9 Mosaico adotado como modelo oficial** após validação no gabarito de Sobradinho (seção 0). Sobradinho concluído com V8 (47/74) e complementado com V9.
 - **Etapa 85 Concluída:** MVP de Arniqueiras (4 hidrantes) publicado.
 - **Águas Claras e POC v4 Smart Concluídos:** O lote de Águas Claras (49 hidrantes) serviu como base para desenvolvimento da **Arquitetura Sniper v4**. A nova inteligência de Step-Around resolveu oclusões severas (ônibus, tapumes) e lidou perfeitamente com hidrantes de diferentes cores, ignorando com sucesso falsos-positivos (hidrantes de recalque). Imagens em alta resolução HD também estão documentadas.
 - **Próxima Etapa:** Disparar a extração em massa (utilizando a nova lógica Sniper v4) para as demais cidades do DF (Taguatinga, Ceilândia, Brasília, etc.) em uma nova pipeline de conversa.

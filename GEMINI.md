@@ -81,26 +81,36 @@ Você atua como Engenheiro de Software e Arquitetos neste projeto. Nosso método
         - Para rodar a ingestão: `node scripts/import_honorato_inspections.cjs [caminho_do_arquivo_json]`
      7. **Pipeline Git e Deploy:**
         - Seguir estritamente o ciclo de Fila (`TASK-QUEUE`), validar o build (`npm run build`), versionar com `git commit` e efetuar o `git push origin main`.
-9. **Procedimento Padrão: Extração de Fotos de Perfil Street View Sniper V6 (`scripts/extract_hydrants_sniper.cjs`):**
+9. **Procedimento Padrão OFICIAL: Extração de Fotos de Perfil Street View — Sniper V9 Mosaico (`scripts/extract_hydrants_sniper.cjs`):**
+   - **Modelo oficial de salvamento de fotos desde 01/12/2026.** Toda extração de fotos de qualquer cidade, em qualquer conversa, usa o Sniper V9. As versões V6/V7/V8 estão aposentadas (ficam só no histórico do Git). Detalhes técnicos e números da validação: `STREETVIEW_PIPELINE.md`.
    - **Contexto Operacional (100% via Chat em Português):**
      - **O USUÁRIO NÃO UTILIZA O TERMINAL.** Todas as ordens de extração de fotos serão enviadas pelo usuário em **linguagem natural diretamente pelo chat** (ex: *"salve as fotos do Gama"*, *"extraia 30 hidrantes de Ceilândia"*, *"pegue fotos dos hidrantes que faltam no DF"*).
      - Cabe ao agente interpretar a RA, limites e hidrantes solicitados e disparar internamente o script `scripts/extract_hydrants_sniper.cjs`.
-   - **Arquitetura Sniper V6:**
-     - **Tiro Direto Amplo (FOV 85°, pitch -8°):** Mira calculada diretamente do carro para o GPS do hidrante (`calculateBearing`). Acerta em >80% dos casos em 1 único tiro.
-     - **Micro-Ajuste Tático:** Apenas ±22° se o tiro frontal for inconclusivo (elimina giros de 120°/180° desnecessários).
-     - **Token Saver:** Imagens de análise redimensionadas para 480x480 (50% menos tokens de visão). A foto final é salva em 800x600 e 1200x900 HD para uso dos militares.
+   - **Arquitetura Sniper V9 (Mosaico 2x2):**
+     - **Mosaico:** as 4 vistas de uma posição do carro (frente para o GPS, 180° calçada oposta, +25° e -25°) são juntadas numa única imagem 2x2 e analisadas em **1 chamada** do `gemini-3.8-flash` (raciocínio normal, prompt pericial completo). O Gemini cobra a imagem por ~1.100 tokens fixos: 4 vistas pelo preço de 1.
+     - **Etapa 2 (contorno):** só para os não achados, as duas posições a ~15 m na via vão numa única chamada com 2 mosaicos.
+     - **Foto final sem IA extra:** o ângulo sai do quadro + `centro_x` informados pela IA; foto em zoom tático FOV 50° (800x600 e 1200x900 HD).
+     - **Filtros grátis antes da IA:** sem cobertura Street View, panorama a mais de 60 m do GPS e hidrantes "removido/não encontrado" são rejeitados sem gastar chamada. **NÃO** filtrar hidrantes marcados como soterrados ou com tampa concretada (decisão do usuário).
+     - **Validação (gabarito de Sobradinho, 65 hidrantes):** achou 45 dos 49 hidrantes conhecidos e mais 7 que o V8 perdia, com **1,31 chamada por hidrante** (V8: ~7) e ~2.200 tokens de entrada por hidrante (V8: ~9.100).
+     - **Custo:** ~R$ 0,04 por hidrante no modo síncrono, ~R$ 0,02 com `--lote`. O saldo pré-pago fica em Google AI Studio > Faturamento (projeto "Projeto do Gemini", chave "Netuno - Sniper Hidrantes Oficial"); recarga automática desligada.
      - **Pool de Chaves:** Suporte a múltiplas chaves no `.env` separadas por vírgula (`GEMINI_API_KEY=key1,key2`).
    - **Estrutura de Armazenamento:**
      - As fotos são salvas em `public/hidrantes/[ra]/[NOM_HIDRANTE].jpeg` e `[NOM_HIDRANTE]_hd.jpeg`.
-     - Gravação síncrona na planilha `public/base-de-dados.xlsx` e `base-de-dados.xlsx` (campo `fotoPerfil`).
+     - Gravação na planilha `public/base-de-dados.xlsx` e `base-de-dados.xlsx` (campo `fotoPerfil`).
      - Atualização automática dos arquivos oficiais `public/hidrantes_df_oficial.json` e `.csv` via `export_clean_database.cjs`.
+     - Relatório pericial em `public/hidrantes/[ra]/relatorio_auditoria_sniper*.json`, com consumo de chamadas e tokens.
    - **Mapeamento Interno das Intenções do Usuário (Executado pelo Agente via Terminal):**
-     - Quando o usuário pedir por Região Administrativa: o agente roda internamente `node scripts/extract_hydrants_sniper.cjs --ra=[nome_da_ra]` (ex: `--ra=gama`, `--ra=ceilandia`, `--ra=sudoeste`).
-     - Quando o usuário pedir faltantes no DF inteiro: o agente roda `node scripts/extract_hydrants_sniper.cjs --missing`.
-     - Quando o usuário estipular quantidade/lote: o agente anexa `--limit=N` (ex: `--limit=40`).
-     - Quando o usuário pedir para refazer/forçar: o agente anexa `--force`.
+     - Por Região Administrativa: `node scripts/extract_hydrants_sniper.cjs --ra=[nome_da_ra]` (ex: `--ra=gama`, `--ra=ceilandia`, `--ra=sudoeste`).
+     - Faltantes no DF inteiro: `node scripts/extract_hydrants_sniper.cjs --missing`.
+     - Quantidade/lote: anexar `--limit=N`. Refazer/forçar: anexar `--force`.
+     - **Cidade inteira ou lotes grandes (>50): anexar `--lote`** (API Batch, 50% mais barata; as respostas podem levar de minutos a horas, então rode em segundo plano).
+     - **Retomada do lote (PC pode ser desligado):** o estado de cada lote fica em `.sniper_estado/` (fora do Git). Para enviar e sair na hora: `--lote --nao-esperar`. Para continuar depois, em qualquer conversa (ex.: *"continue o lote de fotos de Ceilândia"*): `node scripts/extract_hydrants_sniper.cjs --retomar` (pega o lote pendente mais recente) ou `--retomar=<arquivo.json>`. Retomar em até 1-2 dias (o Google guarda as respostas por tempo limitado).
+     - **Fila durante o lote:** quem envia com `--nao-esperar` libera a fila (`complete`) logo após o envio, pois nada foi gravado na base. A retomada é uma nova tarefa na fila (`enqueue`/`wait`), porque é nela que fotos, planilhas e JSON são gravados.
+     - Não repetir hidrantes já auditados em relatórios anteriores da RA: `--skip-audited`. Relatório com outro nome (sem sobrescrever o anterior): `--report=relatorio_auditoria_sniper_loteN.json`.
+     - Teste sem gravar fotos nem base: `--sem-gravar` (com `--debug-dir=<pasta>` para guardar os mosaicos rejeitados).
+   - **Conferência obrigatória:** antes do commit, abra algumas fotos aprovadas (e mosaicos rejeitados, se houver `--debug-dir`) para confirmar que mostram hidrante real.
    - **Pipeline Git e Retorno:**
-     - O agente cuida de todo o ciclo de fila (`TASK-QUEUE`), build (`npm run build`), commit e `git push origin main`, respondendo ao usuário em português com o resumo das fotos salvas.
+     - O agente cuida de todo o ciclo de fila (`TASK-QUEUE`, com `heartbeat` a cada ~10 min em extrações longas), build (`npm run build`), commit e `git push origin main`, respondendo ao usuário em português com o resumo das fotos salvas e o consumo (chamadas/tokens) do relatório.
 10. **Segurança de Credenciais do GitHub (Git Credential Manager):**
    - **Regra de ouro:** NUNCA gravar token/senha do GitHub na URL do remote (`https://usuario:token@github.com/...`), no `.git/config`, em scripts, `.md`, `workflow.json`, `task_queue.json`, commits ou mensagens de chat. O remote deve ser sempre `https://github.com/andrerfcampos-max/netuno.git`.
    - **Autenticação:** feita pelo Git Credential Manager do Windows (`credential.helper = manager`, já configurado no gitconfig do sistema pelo Git for Windows). O token (escopo `repo`) fica guardado no Gerenciador de Credenciais do Windows (Credenciais do Windows > `git:https://github.com`).

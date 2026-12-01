@@ -2,7 +2,7 @@
 
 ## Regra 0 — As diretrizes do projeto estão no `GEMINI.md`
 Antes de qualquer tarefa, leia e siga **todas** as regras de `GEMINI.md` (fonte da verdade, workflow, deploy contínuo,
-abastecimento da base, lotes do Sgt Honorato, Sniper V6, credenciais do GitHub). Este arquivo existe porque o Claude Code
+abastecimento da base, lotes do Sgt Honorato, Sniper V9, credenciais do GitHub). Este arquivo existe porque o Claude Code
 só carrega `CLAUDE.md` automaticamente; o `GEMINI.md` continua sendo a referência principal e as duas devem ficar em sincronia.
 Responda ao usuário sempre em português.
 
@@ -44,3 +44,10 @@ node scripts/task_queue.cjs status
   que você não escreveu): **pare e pergunte ao usuário**. Não commite junto, não reverta, não use `git stash`,
   `git checkout -- <arquivo>` nem `git reset` em alterações alheias.
 - Um assunto por commit, feito logo ao terminar a tarefa; nada fica pela metade na pasta principal esperando outra conversa.
+
+## Fotos de perfil dos hidrantes — modelo oficial: Sniper V9 (mosaico)
+Toda extração de fotos de hidrantes, de qualquer cidade e em qualquer conversa, usa **`scripts/extract_hydrants_sniper.cjs` (Sniper V9)**.
+Leia a regra 9 do `GEMINI.md` e o `STREETVIEW_PIPELINE.md` antes de rodar. Resumo: `--ra=<cidade>` (+ `--limit=N`), `--lote` para
+cidades inteiras (50% mais barato, rode em segundo plano; `--nao-esperar` envia e sai, `--retomar` continua depois, mesmo após
+desligar o PC — estado em `.sniper_estado/`), `--skip-audited` para não repetir auditados, `--sem-gravar` para teste.
+Não filtrar hidrantes soterrados/tampa concretada. Confira algumas fotos aprovadas antes do commit.

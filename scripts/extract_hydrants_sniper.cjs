@@ -1,45 +1,63 @@
+/**
+ * SNIPER V9 — MOSAICO (modelo oficial de salvamento de fotos de perfil de hidrantes)
+ *
+ * Em vez de uma chamada de IA por angulo (V8: ~7 chamadas por hidrante), o V9 junta as 4 vistas de uma
+ * posicao do carro (frente, 180°, +25°, -25°) num MOSAICO 2x2 e faz UMA chamada. O Gemini cobra a imagem
+ * por um numero quase fixo de tokens (~1.100), entao 4 vistas custam o preco de 1.
+ *   Etapa 1: mosaico da posicao inicial (1 chamada).
+ *   Etapa 2: so para os nao achados, os mosaicos das duas posicoes a ~15 m numa unica chamada.
+ *   Foto final: o angulo sai do quadro + centro_x informados pela IA (sem nova chamada).
+ * Validado no gabarito de Sobradinho: 45/49 hidrantes + 7 que o V8 perdia, com 1,31 chamada por hidrante.
+ *
+ * Uso:
+ *   node scripts/extract_hydrants_sniper.cjs --ra=gama [--limit=30] [--missing|--force] [--skip-audited]
+ *        [--lote [--nao-esperar]] [--sem-gravar] [--report=nome.json] [--debug-dir=pasta]
+ *   node scripts/extract_hydrants_sniper.cjs --retomar[=arquivo.json] [--nao-esperar]
+ *   --lote         usa a API Batch do Gemini (50% mais barata; respostas podem levar minutos/horas).
+ *                  O estado fica em .sniper_estado/ : o PC pode ser desligado e o trabalho retomado depois.
+ *   --nao-esperar  envia o lote e sai na hora (retome depois com --retomar)
+ *   --retomar      busca as respostas de um lote pendente e segue ate salvar as fotos
+ *   --sem-gravar   roda a analise sem salvar fotos nem alterar a base (teste)
+ */
 const fs = require('fs');
 const path = require('path');
-const https = require('https');
 const xlsx = require('xlsx');
+const jpeg = require('jpeg-js');
 
-// 1. Carregar variáveis de ambiente do .env
-const envPath = path.join(__dirname, '..', '.env');
+const ROOT = path.join(__dirname, '..');
+const envPath = path.join(ROOT, '.env');
 if (fs.existsSync(envPath)) {
-  const envContent = fs.readFileSync(envPath, 'utf8');
-  envContent.split('\n').forEach(line => {
-    const match = line.match(/^\s*([\w.-]+)\s*=\s*(.*)?\s*$/);
-    if (match) {
-      process.env[match[1]] = (match[2] || '').trim().replace(/^['"]|['"]$/g, '');
-    }
+  fs.readFileSync(envPath, 'utf8').split('\n').forEach(line => {
+    const m = line.match(/^\s*([\w.-]+)\s*=\s*(.*)?\s*$/);
+    if (m) process.env[m[1]] = (m[2] || '').trim().replace(/^['"]|['"]$/g, '');
   });
 }
 
 const GOOGLE_MAPS_API_KEY = (process.env.GOOGLE_MAPS_API_KEY || '').trim();
-const RAW_GEMINI_KEYS = (process.env.GEMINI_API_KEY || '').trim();
-
-if (!GOOGLE_MAPS_API_KEY || !RAW_GEMINI_KEYS) {
+const GEMINI_KEYS = (process.env.GEMINI_API_KEY || '').split(',').map(k => k.trim()).filter(Boolean);
+if (!GOOGLE_MAPS_API_KEY || !GEMINI_KEYS.length) {
   console.error('❌ ERRO: Chaves GOOGLE_MAPS_API_KEY ou GEMINI_API_KEY não encontradas no .env!');
   process.exit(1);
 }
+let keyIdx = 0;
+const nextKey = () => GEMINI_KEYS[keyIdx++ % GEMINI_KEYS.length];
 
-// Suporte a pool de múltiplas chaves separadas por vírgula
-const GEMINI_KEYS = RAW_GEMINI_KEYS.split(',').map(k => k.trim()).filter(Boolean);
-let currentKeyIndex = 0;
+const MODEL = 'gemini-3.8-flash';
+const API = 'https://generativelanguage.googleapis.com/v1beta';
+const DB_PATH_PUBLIC = path.join(ROOT, 'public', 'base-de-dados.xlsx');
+const DB_PATH_ROOT = path.join(ROOT, 'base-de-dados.xlsx');
+const MIN_CONFIANCA = 70;
+const MAX_DIST_PANORAMA_M = 60;
+const CONCORRENCIA_SYNC = 4;
+const LOTE_MAX_BYTES = 18 * 1024 * 1024; // limite de requisicao inline da API Batch e 20 MB
+const VIEWS = [['frente', 0, 65], ['180', 180, 65], ['+25', 25, 60], ['-25', -25, 60]];
 
-function getNextGeminiKey() {
-  const key = GEMINI_KEYS[currentKeyIndex];
-  currentKeyIndex = (currentKeyIndex + 1) % GEMINI_KEYS.length;
-  return key;
-}
-
-const DB_PATH_PUBLIC = path.join(__dirname, '..', 'public', 'base-de-dados.xlsx');
-const DB_PATH_ROOT = path.join(__dirname, '..', 'base-de-dados.xlsx');
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const toRad = v => (v * Math.PI) / 180;
 
 function resolveFolderForHydrant(h) {
   const nom = (h.nomHidrante || '').toUpperCase();
   const dsc = (h.dscLocalidade || h.cidade || '').toUpperCase();
-
   if (nom.startsWith('OCT') || nom.startsWith('SUD') || dsc.includes('SUDOESTE') || dsc.includes('OCTOGONAL')) return 'sudoeste';
   if (nom.startsWith('CEI') || nom.startsWith('CEL') || dsc.includes('CEIL')) return 'ceilandia';
   if (nom.startsWith('TAG') || dsc.includes('TAGUAT')) return 'taguatinga';
@@ -57,556 +75,536 @@ function resolveFolderForHydrant(h) {
   if (nom.startsWith('ACL') || dsc.includes('AGUAS CLARAS')) return 'aguas_claras';
   if (nom.startsWith('ARN') || dsc.includes('ARNIQUEIRA')) return 'arniqueira';
   if (nom.startsWith('CDG') || dsc.includes('CANDANGO')) return 'candangolandia';
-
   return 'geral';
 }
 
-function distanceMeters(lat1, lng1, lat2, lng2) {
-  const R = 6371000;
-  const toRad = (v) => (v * Math.PI) / 180;
-  const dLat = toRad(lat2 - lat1);
-  const dLng = toRad(lng2 - lng1);
-  const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
-  return Math.round(2 * R * Math.asin(Math.sqrt(a)));
+function bearing(lat1, lng1, lat2, lng2) {
+  const y = Math.sin(toRad(lng2 - lng1)) * Math.cos(toRad(lat2));
+  const x = Math.cos(toRad(lat1)) * Math.sin(toRad(lat2)) - Math.sin(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.cos(toRad(lng2 - lng1));
+  return ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
 }
 
-function calculateBearing(lat1, lng1, lat2, lng2) {
-  const toRad = (val) => (val * Math.PI) / 180;
-  const toDeg = (val) => (val * 180) / Math.PI;
-  const dLng = toRad(lng2 - lng1);
-  const radLat1 = toRad(lat1);
-  const radLat2 = toRad(lat2);
-  const y = Math.sin(dLng) * Math.cos(radLat2);
-  const x = Math.cos(radLat1) * Math.sin(radLat2) - Math.sin(radLat1) * Math.cos(dLng);
-  let brng = Math.atan2(y, x);
-  return (toDeg(brng) + 360) % 360;
+function distanceMeters(lat1, lng1, lat2, lng2) {
+  const a = Math.sin(toRad(lat2 - lat1) / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(toRad(lng2 - lng1) / 2) ** 2;
+  return Math.round(2 * 6371000 * Math.asin(Math.sqrt(a)));
 }
+
+const stats = { imagensStreetView: 0, chamadasIA: 0, tokensEntrada: 0, tokensSaida: 0, tokensRaciocinio: 0 };
 
 async function fetchMetadata(lat, lng) {
-  let metaUrl = `https://maps.googleapis.com/maps/api/streetview/metadata?location=${lat},${lng}&radius=50&source=outdoor&key=${GOOGLE_MAPS_API_KEY}`;
-  try {
-    let res = await (await fetch(metaUrl)).json();
-    if (res && res.status === 'OK') return res;
-  } catch (err) {}
-
-  metaUrl = `https://maps.googleapis.com/maps/api/streetview/metadata?location=${lat},${lng}&radius=50&key=${GOOGLE_MAPS_API_KEY}`;
-  try {
-    let res = await (await fetch(metaUrl)).json();
-    return res;
-  } catch (err) {
-    return null;
-  }
-}
-
-/**
- * Busca múltiplos pontos ao longo da via (frente e trás) para contornar obstruções (árvores, carros, caminhões)
- */
-async function findStepPanoramas(baseLat, baseLng, initialPanoId) {
-  const stepOffsets = [
-    { label: "15m Norte (+Passo)", dLat: 0.00014, dLng: 0 },
-    { label: "15m Sul (-Passo)", dLat: -0.00014, dLng: 0 },
-    { label: "15m Leste (+Passo)", dLat: 0, dLng: 0.00014 },
-    { label: "15m Oeste (-Passo)", dLat: 0, dLng: -0.00014 },
-    { label: "25m Norte (+Avanço)", dLat: 0.00023, dLng: 0 },
-    { label: "25m Sul (-Recuo)", dLat: -0.00023, dLng: 0 }
-  ];
-
-  const validPanos = [];
-  const seenPanos = new Set([initialPanoId]);
-
-  for (const off of stepOffsets) {
-    const testLat = baseLat + off.dLat;
-    const testLng = baseLng + off.dLng;
-    const meta = await fetchMetadata(testLat, testLng);
-    if (meta && meta.status === 'OK' && !seenPanos.has(meta.pano_id)) {
-      seenPanos.add(meta.pano_id);
-      validPanos.push({
-        label: off.label,
-        carLat: meta.location.lat,
-        carLng: meta.location.lng,
-        panoId: meta.pano_id
-      });
-      if (validPanos.length >= 2) break;
-    }
-  }
-  return validPanos;
-}
-
-async function downloadStreetView(carLat, carLng, heading, fov = 65, width = 800, height = 600, pitch = -10) {
-  const url = `https://maps.googleapis.com/maps/api/streetview?size=${width}x${height}&location=${carLat},${carLng}&heading=${heading}&pitch=${pitch}&fov=${fov}&key=${GOOGLE_MAPS_API_KEY}`;
-  return new Promise((resolve, reject) => {
-    https.get(url, (res) => {
-      const chunks = [];
-      res.on('data', c => chunks.push(c));
-      res.on('end', () => {
-        const buffer = Buffer.concat(chunks);
-        resolve({ buffer, base64: buffer.toString('base64') });
-      });
-    }).on('error', reject);
-  });
-}
-
-/**
- * Análise de Visão Computacional com Gemini 3.8 Flash (Detecção Rigorosa de Hidrante de Coluna)
- */
-async function locateHydrantWithGemini(base64Image) {
-  const prompt = `Você é um perito em combate a incêndio do Corpo de Bombeiros Militar do DF (CBMDF).
-Avalie com rigor técnico absoluto esta imagem capturada por Street View:
-1. Existe um HIDRANTE DE COLUNA (cilíndrico metálico amarelo ou vermelho, na calçada, meio-fio ou canteiro) visível?
-2. NÃO confunda hidrante com: sacos de lixo, lixeiras metálicas, postes, caixas de luz, cones ou carros.
-3. Se encontrado, indique o centro horizontal aproximado (centro_x entre 0.0 e 1.0), nota de confiança de 0 a 100, uma descrição concisa do hidrante e sua referência no cenário (ex: "em frente ao muro branco, à esquerda do portão verde").
-4. Se NÃO houver hidrante nítido, marque estritamente encontrado: false.
-
-Retorne ESTRITAMENTE um JSON neste formato:
-{"encontrado": boolean, "confianca": number, "centro_x": float, "descricao": string, "referencia": string}`;
-
-  const payload = JSON.stringify({
-    contents: [{
-      parts: [
-        { text: prompt },
-        { inline_data: { mime_type: "image/jpeg", data: base64Image } }
-      ]
-    }],
-    generationConfig: { response_mime_type: "application/json", temperature: 0.1 }
-  });
-
-  let retryCount = 0;
-  while (true) {
-    const activeKey = getNextGeminiKey();
+  for (const src of ['&source=outdoor', '']) {
     try {
-      const result = await new Promise((resolve, reject) => {
-        const options = {
-          hostname: 'generativelanguage.googleapis.com',
-          path: `/v1beta/models/gemini-3.8-flash:generateContent?key=${activeKey}`,
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload) }
-        };
-
-        const req = https.request(options, (res) => {
-          let data = '';
-          res.on('data', chunk => { data += chunk; });
-          res.on('end', () => {
-            try {
-              const json = JSON.parse(data);
-              if (json.error) return reject(new Error(json.error.message));
-              const text = json.candidates[0].content.parts[0].text;
-              const parsed = JSON.parse(text);
-              if (parsed.confianca !== undefined && parsed.confianca <= 1.0) {
-                parsed.confianca = Math.round(parsed.confianca * 100);
-              }
-              resolve(parsed);
-            } catch (e) {
-              reject(new Error("Erro ao parsear JSON retornado pelo Gemini: " + e.message));
-            }
-          });
-        });
-        req.on('error', e => reject(e));
-        req.write(payload);
-        req.end();
-      });
-
-      return result;
-    } catch (err) {
-      if (err.message && err.message.includes('429')) {
-        const match = err.message.match(/try again in ([0-9.]+)s/);
-        const waitSec = match ? Math.ceil(parseFloat(match[1])) + 2 : 20;
-        console.log(`   ⏳ Cota por minuto atingida. Aguardando ${waitSec}s para retomar...`);
-        await new Promise(r => setTimeout(r, waitSec * 1000));
-        continue;
-      }
-      retryCount++;
-      if (retryCount <= 2) {
-        await new Promise(r => setTimeout(r, 2000));
-        continue;
-      }
-      return { encontrado: false, confianca: 0, justificativa: err.message };
-    }
+      const r = await (await fetch(`https://maps.googleapis.com/maps/api/streetview/metadata?location=${lat},${lng}&radius=50${src}&key=${GOOGLE_MAPS_API_KEY}`)).json();
+      if (r && r.status === 'OK') return r;
+    } catch (e) {}
   }
+  return null;
 }
 
-/**
- * Análise Pericial de Diagnóstico de Rejeição (Explica o PORQUÊ do hidrante não estar visível)
- */
-async function diagnoseRejectionReason(base64Image) {
-  const prompt = `Você é um perito do Corpo de Bombeiros Militar do DF (CBMDF).
-Nesta coordenada de Street View deveria haver um hidrante de combate a incêndio, porém nenhum hidrante nítido foi localizado.
-Examine o cenário e descreva tecnicamente a razão pelo qual o hidrante não é visível ou identificável.
-Classifique em uma das causas:
-- 'OBSTRUCAO_VEICULO' (carro, caminhão ou ônibus bloqueando a visão da calçada)
-- 'OBSTRUCAO_VEGETACAO' (árvores densas, galhos ou mato alto cobrindo a calçada)
-- 'CALCADA_LIMPA_SEM_EQUIPAMENTO' (calçada ou muro totalmente visíveis, mas sem hidrante instalado no trecho)
-- 'MURO_OU_CONSTRUCAO' (muro contínuo, tapume de obra ou edificação cobrindo o local)
-- 'ANGULO_OU_DISTANCIA' (carro do Google muito distante ou ângulo visual desfavorável)
+async function findStepPanoramas(lat, lng, initialPanoId) {
+  const offsets = [[0.00014, 0], [-0.00014, 0], [0, 0.00014], [0, -0.00014], [0.00023, 0], [-0.00023, 0]];
+  const seen = new Set([initialPanoId]);
+  const out = [];
+  for (const [dLat, dLng] of offsets) {
+    const m = await fetchMetadata(lat + dLat, lng + dLng);
+    if (m && !seen.has(m.pano_id)) {
+      seen.add(m.pano_id);
+      out.push(m);
+      if (out.length >= 2) break;
+    }
+  }
+  return out;
+}
 
-Retorne ESTRITAMENTE em JSON:
-{
-  "causa_principal": string,
-  "motivo_curto": "resumo de 1 frase para o relatório do CBMDF",
-  "descricao_cenario": "descrição concisa do que há no local"
-}`;
+async function downloadStreetView(lat, lng, heading, fov, width, height) {
+  const url = `https://maps.googleapis.com/maps/api/streetview?size=${width}x${height}&location=${lat},${lng}&heading=${Math.round(heading)}&pitch=-10&fov=${fov}&key=${GOOGLE_MAPS_API_KEY}`;
+  for (let t = 0; t < 3; t++) {
+    try {
+      const res = await fetch(url);
+      if (res.ok) { stats.imagensStreetView++; return Buffer.from(await res.arrayBuffer()); }
+    } catch (e) {}
+    await sleep(1500);
+  }
+  throw new Error('Falha ao baixar imagem do Street View');
+}
 
-  const payload = JSON.stringify({
-    contents: [{
-      parts: [
-        { text: prompt },
-        { inline_data: { mime_type: "image/jpeg", data: base64Image } }
-      ]
-    }],
-    generationConfig: { response_mime_type: "application/json", temperature: 0.1 }
+/** Mosaico 2x2 (1288x968) com faixa branca de 8 px entre as 4 vistas. */
+function composeMosaic(buffers) {
+  const W = 640, H = 480, G = 8, MW = W * 2 + G, MH = H * 2 + G;
+  const out = Buffer.alloc(MW * MH * 4, 255);
+  buffers.forEach((b, i) => {
+    const img = jpeg.decode(b, { useTArray: true, formatAsRGBA: true });
+    const ox = (i % 2) * (W + G), oy = Math.floor(i / 2) * (H + G);
+    for (let y = 0; y < Math.min(H, img.height); y++) {
+      const src = y * img.width * 4;
+      out.set(img.data.subarray(src, src + Math.min(W, img.width) * 4), ((oy + y) * MW + ox) * 4);
+    }
   });
-
-  try {
-    const activeKey = getNextGeminiKey();
-    const result = await new Promise((resolve, reject) => {
-      const options = {
-        hostname: 'generativelanguage.googleapis.com',
-        path: `/v1beta/models/gemini-3.8-flash:generateContent?key=${activeKey}`,
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload) }
-      };
-      const req = https.request(options, (res) => {
-        let data = '';
-        res.on('data', chunk => { data += chunk; });
-        res.on('end', () => {
-          try {
-            const json = JSON.parse(data);
-            const text = json.candidates[0].content.parts[0].text;
-            resolve(JSON.parse(text));
-          } catch (e) {
-            resolve({ causa_principal: 'NAO_IDENTIFICADO', motivo_curto: 'Hidrante não identificado na imagem', descricao_cenario: '' });
-          }
-        });
-      });
-      req.on('error', () => resolve({ causa_principal: 'ERRO_CONEXAO', motivo_curto: 'Falha de requisição', descricao_cenario: '' }));
-      req.write(payload);
-      req.end();
-    });
-    return result;
-  } catch (e) {
-    return { causa_principal: 'ERRO_ANALISE', motivo_curto: 'Não foi possível analisar o cenário', descricao_cenario: '' };
-  }
+  return Buffer.from(jpeg.encode({ data: out, width: MW, height: MH }, 85).data);
 }
 
-/**
- * SNIPER V8 (MIRA MULTI-ÂNGULO COM RASTREAMENTO):
- */
-async function smartScanSniperV8(carLat, carLng, gpsLat, gpsLng, prefixLog) {
-  const baseHeading = calculateBearing(carLat, carLng, gpsLat, gpsLng);
+/** Mosaico a partir dos dados da posicao do carro (permite refazer o mosaico depois de uma retomada). */
+async function mosaicFromMeta(meta) {
+  const bufs = [];
+  for (const [, off, fov] of VIEWS) bufs.push(await downloadStreetView(meta.carLat, meta.carLng, (meta.base + off + 360) % 360, fov, 640, 480));
+  return composeMosaic(bufs);
+}
 
-  const sweepAngles = [
-    { heading: baseHeading, label: "Tiro Frontal GPS", fov: 65 },
-    { heading: (baseHeading + 25) % 360, label: "+25° Direita", fov: 60 },
-    { heading: (baseHeading - 25 + 360) % 360, label: "-25° Esquerda", fov: 60 },
-    { heading: (baseHeading + 180) % 360, label: "180° Reverso (Calçada Oposta)", fov: 65 }
-  ];
+function mosaicMeta(pano, gpsLat, gpsLng) {
+  const carLat = pano.location.lat, carLng = pano.location.lng;
+  return { carLat, carLng, base: bearing(carLat, carLng, gpsLat, gpsLng) };
+}
 
-  let sampleBase64 = null;
+const CRITERIOS = `Voce e um perito em combate a incendio do Corpo de Bombeiros Militar do DF (CBMDF).
+Procure com rigor tecnico um HIDRANTE DE COLUNA (cilindrico metalico amarelo ou vermelho, na calcada, meio-fio ou canteiro).
+NAO confunda hidrante com: sacos de lixo, lixeiras metalicas, postes, caixas de luz, cones ou carros.`;
+const CAUSAS = 'OBSTRUCAO_VEICULO, OBSTRUCAO_VEGETACAO, CALCADA_LIMPA_SEM_EQUIPAMENTO, MURO_OU_CONSTRUCAO, ANGULO_OU_DISTANCIA';
+const QUADROS = 'quadro 1 = superior esquerdo, quadro 2 = superior direito, quadro 3 = inferior esquerdo, quadro 4 = inferior direito.';
 
-  for (const sweep of sweepAngles) {
-    const scan = await downloadStreetView(carLat, carLng, sweep.heading, sweep.fov, 640, 480, -10);
-    if (!sampleBase64) sampleBase64 = scan.base64;
-    const res = await locateHydrantWithGemini(scan.base64);
+const PROMPT_1 = `${CRITERIOS}
+A imagem e um MOSAICO 2x2 de quatro vistas de Street View feitas do mesmo ponto, separadas por faixas brancas:
+${QUADROS}
+Se houver hidrante nitido em algum quadro, informe o quadro onde ele aparece MAIOR, o centro horizontal dentro desse quadro (0.0 = borda esquerda do quadro, 1.0 = borda direita), a confianca de 0 a 100, uma descricao curta e a referencia no cenario.
+Se NAO houver hidrante nitido, marque encontrado: false e classifique a causa em: ${CAUSAS}.
+Retorne ESTRITAMENTE JSON: {"encontrado": boolean, "quadro": int, "centro_x": float, "confianca": int, "descricao": string, "referencia": string, "causa": string}`;
 
-    if (res.encontrado && res.confianca >= 70) {
-      let finalHeading = sweep.heading;
-      if (res.centro_x !== undefined && res.centro_x !== null) {
-        const offset = (res.centro_x - 0.5) * sweep.fov;
-        finalHeading = (sweep.heading + offset + 360) % 360;
+const PROMPT_2 = `${CRITERIOS}
+Sao DUAS imagens (A e B, nesta ordem), cada uma um MOSAICO 2x2 de quatro vistas de Street View feitas de um ponto da via, separadas por faixas brancas:
+${QUADROS}
+Se houver hidrante nitido, informe o mosaico (A ou B) e o quadro onde ele aparece MAIOR, o centro horizontal dentro do quadro (0.0 a 1.0), a confianca de 0 a 100, descricao curta e referencia.
+Se NAO houver hidrante nitido em nenhuma, marque encontrado: false e classifique a causa em: ${CAUSAS}.
+Retorne ESTRITAMENTE JSON: {"encontrado": boolean, "mosaico": "A" ou "B", "quadro": int, "centro_x": float, "confianca": int, "descricao": string, "referencia": string, "causa": string}`;
+
+function makeRequest(prompt, jpgs) {
+  return {
+    contents: [{ parts: [{ text: prompt }, ...jpgs.map(j => ({ inline_data: { mime_type: 'image/jpeg', data: j.toString('base64') } }))] }],
+    generationConfig: { responseMimeType: 'application/json', temperature: 0.1 }
+  };
+}
+
+function parseResponse(resp) {
+  const u = resp.usageMetadata || {};
+  stats.chamadasIA++;
+  stats.tokensEntrada += u.promptTokenCount || 0;
+  stats.tokensSaida += u.candidatesTokenCount || 0;
+  stats.tokensRaciocinio += u.thoughtsTokenCount || 0;
+  const txt = (resp.candidates?.[0]?.content?.parts || []).filter(p => !p.thought).map(p => p.text || '').join('').replace(/```json|```/g, '').trim();
+  const r = JSON.parse(txt);
+  if (r.confianca > 0 && r.confianca <= 1) r.confianca = Math.round(r.confianca * 100);
+  return r;
+}
+
+/** Modo sincrono: chama a API normal com retry inteligente (429 -> espera o tempo pedido). */
+async function askSync(request) {
+  const body = JSON.stringify(request);
+  for (let t = 0; t < 10; t++) {
+    try {
+      const j = await (await fetch(`${API}/models/${MODEL}:generateContent?key=${nextKey()}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body })).json();
+      if (j.error) {
+        const msg = j.error.message || '';
+        const m = msg.match(/retry in ([0-9.]+)s/i);
+        const wait = m ? Math.ceil(+m[1]) + 2 : 10;
+        console.log(`   ⏳ Gemini: ${msg.slice(0, 90)} — aguardando ${wait}s`);
+        await sleep(wait * 1000);
+        continue;
       }
-      console.log(`${prefixLog} 🎯 Encontrado (${sweep.label})! Confiança: ${res.confianca}% | Mira: ${Math.round(finalHeading)}°`);
-      if (res.descricao) console.log(`${prefixLog}    📝 ${res.descricao}`);
-      if (res.referencia) console.log(`${prefixLog}    📍 Ref: ${res.referencia}`);
-      return { success: true, finalHeading, carLat, carLng, aiData: res, sampleBase64, sweepLabel: sweep.label };
+      return parseResponse(j);
+    } catch (e) {
+      await sleep(3000);
     }
   }
-
-  return { success: false, baseHeading, sampleBase64 };
+  return { encontrado: false, causa: 'ERRO_IA' };
 }
 
-function saveDatabaseProgress(allRows, sheetName) {
-  try {
-    const newSheet = xlsx.utils.json_to_sheet(allRows);
-    const newWorkbook = xlsx.utils.book_new();
-    xlsx.utils.book_append_sheet(newWorkbook, newSheet, sheetName);
-    xlsx.writeFile(newWorkbook, DB_PATH_PUBLIC);
-    xlsx.writeFile(newWorkbook, DB_PATH_ROOT);
-  } catch (err) {
-    console.error('❌ Erro ao salvar checkpoint do banco de dados:', err.message);
+/** Modo lote: envia os pedidos pela API Batch (50% mais barata) e aguarda as respostas. */
+// ===================== API Batch (modo --lote) com retomada =====================
+
+function chunkItems(items) {
+  const chunks = [];
+  let cur = [], size = 0;
+  for (const it of items) {
+    const s = JSON.stringify(it.request).length;
+    if (cur.length && size + s > LOTE_MAX_BYTES) { chunks.push(cur); cur = []; size = 0; }
+    cur.push(it); size += s;
   }
+  if (cur.length) chunks.push(cur);
+  return chunks;
 }
 
-async function run() {
-  console.log("==========================================================");
-  console.log("🎯 SUPER SNIPER V8 - EXTRAÇÃO MULTI-PASSO E AUDITORIA");
-  console.log("==========================================================");
+/** Envia os pedidos ao Google e devolve as referencias dos lotes (gravadas no arquivo de estado). */
+async function submitBatch(items, label) {
+  const refs = [];
+  const chunks = chunkItems(items);
+  for (const [ci, chunk] of chunks.entries()) {
+    const body = JSON.stringify({
+      batch: {
+        display_name: `sniper-v9-${label}-${Date.now()}-${ci}`,
+        input_config: { requests: { requests: chunk.map(it => ({ request: it.request, metadata: { key: it.key } })) } }
+      }
+    });
+    let op;
+    for (let t = 0; t < 5; t++) {
+      op = await (await fetch(`${API}/models/${MODEL}:batchGenerateContent?key=${GEMINI_KEYS[0]}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body })).json();
+      if (!op.error) break;
+      console.log(`   ⏳ Envio do lote falhou: ${op.error.message.slice(0, 90)} — nova tentativa em 30s`);
+      await sleep(30000);
+    }
+    if (op.error) throw new Error('Lote recusado: ' + op.error.message);
+    console.log(`   📦 Lote ${ci + 1}/${chunks.length} enviado ao Google (${chunk.length} pedidos): ${op.name}`);
+    refs.push({ name: op.name, keys: chunk.map(it => it.key) });
+  }
+  return refs;
+}
 
-  const args = process.argv.slice(2);
-  const raArg = args.find(a => a.startsWith('--ra='));
-  const targetRA = raArg ? raArg.split('=')[1].toLowerCase().trim() : null;
-  const isMissingOnly = args.includes('--missing');
-  const forceRefetch = args.includes('--force');
-  const limitArg = args.find(a => a.startsWith('--limit='));
-  const limit = limitArg ? parseInt(limitArg.split('=')[1], 10) : Infinity;
-  // --skip-audited: ignora hidrantes ja presentes em relatorios anteriores da RA (aprovados ou rejeitados)
-  const skipAudited = args.includes('--skip-audited');
-  // --report=nome.json: grava o relatorio com outro nome (nao sobrescreve o anterior)
-  const reportArg = args.find(a => a.startsWith('--report='));
-  const reportFileName = reportArg ? reportArg.split('=')[1].trim() : 'relatorio_auditoria_sniper.json';
-  // --debug-dir=pasta: salva as imagens de varredura dos rejeitados para analise humana
-  const debugArg = args.find(a => a.startsWith('--debug-dir='));
-  const debugDir = debugArg ? debugArg.split('=').slice(1).join('=') : null;
-  if (debugDir && !fs.existsSync(debugDir)) fs.mkdirSync(debugDir, { recursive: true });
+/** Busca as respostas dos lotes. Com esperar=false, devolve null se algum ainda estiver processando. */
+async function collectBatch(refs, esperar) {
+  const results = {};
+  for (const ref of refs) {
+    let job, waited = 0;
+    while (true) {
+      job = await (await fetch(`${API}/${ref.name}?key=${GEMINI_KEYS[0]}`)).json();
+      if (job.error) throw new Error(`Consulta do lote ${ref.name} falhou: ${job.error.message}`);
+      const state = job.metadata?.state || job.state || '';
+      if (/SUCCEEDED/.test(state)) break;
+      if (/FAILED|CANCELLED|EXPIRED/.test(state)) throw new Error(`Lote ${ref.name} terminou com estado ${state}`);
+      if (!esperar) { console.log(`   ⏳ Lote ${ref.name} ainda em processamento no Google (${state}).`); return null; }
+      if (waited % 300 === 0) console.log(`   ⏳ Lote ${ref.name}: ${state || 'processando'} (${Math.round(waited / 60)} min)`);
+      const step = waited < 300 ? 15 : 60;
+      await sleep(step * 1000);
+      waited += step;
+    }
+    const out = job.response?.inlinedResponses?.inlinedResponses
+      || job.metadata?.output?.inlinedResponses?.inlinedResponses
+      || job.output?.inlinedResponses?.inlinedResponses || [];
+    out.forEach((entry, i) => {
+      const key = entry.metadata?.key || ref.keys[i];
+      try {
+        results[key] = entry.error ? null : parseResponse(entry.response);
+      } catch (e) {
+        results[key] = null;
+      }
+    });
+    console.log(`   ✅ Lote ${ref.name} concluído (${out.length} respostas).`);
+  }
+  return results;
+}
 
-  console.log(`Chaves Gemini ativas: ${GEMINI_KEYS.length}`);
-  console.log(`Filtro RA: ${targetRA || 'TODAS'}`);
-  console.log(`Modo: ${forceRefetch ? 'REFAZER TUDO (--force)' : isMissingOnly ? 'APENAS FALTANTES (--missing)' : 'PADRÃO'}`);
-  console.log(`Limite configurado: ${limit === Infinity ? 'Sem limite' : limit}`);
-  console.log("==========================================================\n");
+async function runSync(items) {
+  const results = {};
+  let idx = 0;
+  const worker = async () => {
+    while (idx < items.length) {
+      const it = items[idx++];
+      results[it.key] = await askSync(it.request);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(CONCORRENCIA_SYNC, items.length) }, worker));
+  return results;
+}
 
+function headingFrom(meta, r) {
+  const q = Math.min(Math.max(parseInt(r.quadro, 10) || 1, 1), 4);
+  const [vista, off, fov] = VIEWS[q - 1];
+  const cx = typeof r.centro_x === 'number' && r.centro_x >= 0 && r.centro_x <= 1 ? r.centro_x : 0.5;
+  return { vista, heading: (meta.base + off + (cx - 0.5) * fov + 720) % 360 };
+}
+
+// ===================== Estado persistente (retomada) =====================
+
+const STATE_DIR = path.join(ROOT, '.sniper_estado');
+
+function saveState(st) {
+  if (!st.file) return;
+  st.stats = { ...stats };
+  st.atualizado_em = new Date().toISOString();
+  fs.mkdirSync(STATE_DIR, { recursive: true });
+  fs.writeFileSync(st.file, JSON.stringify(st, null, 2), 'utf8');
+}
+
+function loadState(which) {
+  let file = which && which !== 'true' ? (path.isAbsolute(which) ? which : path.join(STATE_DIR, which)) : null;
+  if (!file) {
+    const open = fs.existsSync(STATE_DIR)
+      ? fs.readdirSync(STATE_DIR).filter(f => f.endsWith('.json')).map(f => path.join(STATE_DIR, f))
+        .filter(f => JSON.parse(fs.readFileSync(f, 'utf8')).fase !== 'concluido')
+        .sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs)
+      : [];
+    if (!open.length) throw new Error('Nenhum lote pendente para retomar em .sniper_estado/');
+    file = open[0];
+  }
+  const st = JSON.parse(fs.readFileSync(file, 'utf8'));
+  st.file = file;
+  Object.assign(stats, st.stats || {});
+  return st;
+}
+
+function printResumeHint(st) {
+  console.log('\n   💡 Pode desligar o PC: o Google continua processando o lote.');
+  console.log(`   💡 Para continuar depois: node scripts/extract_hydrants_sniper.cjs --retomar=${path.basename(st.file)}`);
+  console.log('      (ou só --retomar para pegar o lote pendente mais recente). O Google guarda as respostas por tempo limitado: retome em até 1-2 dias.\n');
+}
+
+// ===================== Etapas =====================
+
+async function prepare(opts) {
   const workbook = xlsx.readFile(DB_PATH_PUBLIC);
-  const sheetName = workbook.SheetNames[0];
-  const allRows = xlsx.utils.sheet_to_json(workbook.Sheets[sheetName]);
+  const allRows = xlsx.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]]);
 
-  const updatedPhotosMap = {};
-
-  const auditedSet = new Set();
-  if (skipAudited && targetRA) {
-    const raDir = path.join(__dirname, '..', 'public', 'hidrantes', targetRA);
+  const audited = new Set();
+  if (opts.skipAudited && opts.targetRA) {
+    const raDir = path.join(ROOT, 'public', 'hidrantes', opts.targetRA);
     if (fs.existsSync(raDir)) {
       for (const f of fs.readdirSync(raDir).filter(f => /^relatorio_auditoria_sniper.*\.json$/.test(f))) {
         try {
           const rep = JSON.parse(fs.readFileSync(path.join(raDir, f), 'utf8'));
-          [...(rep.aprovados || []), ...(rep.rejeitados || [])].forEach(a => auditedSet.add(a.nom));
+          [...(rep.aprovados || []), ...(rep.rejeitados || [])].forEach(a => audited.add(a.nom));
         } catch (e) {}
       }
     }
-    console.log(`Hidrantes ja auditados ignorados (--skip-audited): ${auditedSet.size}`);
+    console.log(`Já auditados ignorados (--skip-audited): ${audited.size}`);
   }
 
   const targets = allRows.filter(h => {
     if (!h.codHidrante && !h.nomHidrante) return false;
-    const folder = resolveFolderForHydrant(h);
-    if (targetRA && folder !== targetRA) return false;
-    if (auditedSet.has(h.nomHidrante)) return false;
+    if (opts.targetRA && resolveFolderForHydrant(h) !== opts.targetRA) return false;
+    if (audited.has(h.nomHidrante)) return false;
     // Regra 8 do STREETVIEW_PIPELINE.md: nao capturar hidrantes removidos/nao encontrados
     if (/removido|n[aã]o encontrado/i.test(String(h.problemasHidrante || ''))) return false;
+    if (opts.forceRefetch) return true;
+    return !h.fotoPerfil || String(h.fotoPerfil).trim() === '';
+  }).slice(0, opts.limit);
+  console.log(`📊 Hidrantes selecionados: ${targets.length}\n`);
 
-    if (forceRefetch) return true;
-    if (isMissingOnly) {
-      return !h.fotoPerfil || h.fotoPerfil.trim() === '';
-    }
-    return !h.fotoPerfil;
-  }).slice(0, limit);
-
-  console.log(`📊 Total de hidrantes selecionados para processar: ${targets.length}\n`);
-
-  const approvedHydrants = [];
-  const rejectedHydrants = [];
-  let countUpdated = 0;
-
-  for (let i = 0; i < targets.length; i++) {
-    const h = targets[i];
-    const nom = h.nomHidrante;
-    const gpsLat = parseFloat(h.numLatitude);
-    const gpsLng = parseFloat(h.numLongitude);
-    const folderName = resolveFolderForHydrant(h);
-
-    const dirOutput = path.join(__dirname, '..', 'public', 'hidrantes', folderName);
-    if (!fs.existsSync(dirOutput)) fs.mkdirSync(dirOutput, { recursive: true });
-
-    const fileBase = path.join(dirOutput, nom);
-    const relativeUrl = `/hidrantes/${folderName}/${nom}.jpeg`;
-
-    console.log(`\n🔹 [${i + 1}/${targets.length}] ${nom} (${h.dscEndereco || folderName})`);
-
-    if (!gpsLat || !gpsLng) {
-      console.log(`   ⚠️ Coordenadas GPS inválidas ou ausentes.`);
-      rejectedHydrants.push({
-        nom,
-        codHidrante: h.codHidrante,
-        folderName,
-        endereco: h.dscEndereco,
-        gps: null,
-        causa_principal: 'GPS_INVALIDO',
-        motivo: 'Coordenadas GPS ausentes ou inválidas',
-        detalhes: 'Não possui latitude e longitude registradas.'
-      });
+  const st = { versao: 'Sniper V9', fase: 'preparado', criado_em: new Date().toISOString(), opts, total: targets.length, rejeitadosPrevios: [], ctx: [] };
+  console.log('🛰️  Etapa 1: metadados do Street View e mosaicos da posição inicial...');
+  for (const [i, h] of targets.entries()) {
+    const c = { nom: h.nomHidrante, cod: h.codHidrante, endereco: h.dscEndereco, folder: resolveFolderForHydrant(h), lat: parseFloat(h.numLatitude), lng: parseFloat(h.numLongitude) };
+    c.gps = c.lat && c.lng ? `${c.lat}, ${c.lng}` : null;
+    const rej = (causa, motivo, extra = {}) => st.rejeitadosPrevios.push({ ...c, causa, motivo, ...extra });
+    if (!c.lat || !c.lng) { rej('GPS_INVALIDO', 'Coordenadas GPS ausentes ou inválidas'); continue; }
+    const m0 = await fetchMetadata(c.lat, c.lng);
+    if (!m0) { rej('SEM_COBERTURA_STREETVIEW', 'Rua ou localidade sem cobertura do Google Street View'); continue; }
+    c.pano0 = { lat: m0.location.lat, lng: m0.location.lng, pano_id: m0.pano_id };
+    c.dist = distanceMeters(m0.location.lat, m0.location.lng, c.lat, c.lng);
+    c.panoDate = m0.date || null;
+    if (c.dist > MAX_DIST_PANORAMA_M) {
+      rej('SEM_COBERTURA_STREETVIEW', `Panorama mais próximo está a ${c.dist} m do GPS cadastrado`, { detalhes: 'Provável área interna ou condomínio fechado.' });
       continue;
     }
-
-    const metaRes = await fetchMetadata(gpsLat, gpsLng);
-    if (!metaRes || metaRes.status !== 'OK') {
-      console.log(`   ⚠️ Sem cobertura Street View para coordenadas [${gpsLat}, ${gpsLng}].`);
-      rejectedHydrants.push({
-        nom,
-        codHidrante: h.codHidrante,
-        folderName,
-        endereco: h.dscEndereco,
-        gps: `${gpsLat}, ${gpsLng}`,
-        causa_principal: 'SEM_COBERTURA_STREETVIEW',
-        motivo: 'Rua ou localidade sem cobertura do Google Street View',
-        detalhes: 'O carro do Google não passou por esta via ou trata-se de área interna.'
-      });
-      continue;
-    }
-
-    const initialPanoId = metaRes.pano_id;
-    let carLat = metaRes.location.lat;
-    let carLng = metaRes.location.lng;
-    const distCarroGps = distanceMeters(carLat, carLng, gpsLat, gpsLng);
-    const panoDate = metaRes.date || null;
-    console.log(`   📏 Carro do Street View a ${distCarroGps} m do GPS | panorama de ${panoDate || '?'}`);
-    // Panorama longe demais (ex.: foto 360 de usuario mal georreferenciada): nao e o local do hidrante
-    if (distCarroGps > 60) {
-      console.log(`   ⚠️ Panorama a ${distCarroGps} m do GPS - fora do local do hidrante. Rejeitando sem gastar IA.`);
-      rejectedHydrants.push({
-        nom,
-        codHidrante: h.codHidrante,
-        folderName,
-        endereco: h.dscEndereco,
-        gps: `${gpsLat}, ${gpsLng}`,
-        causa_principal: 'SEM_COBERTURA_STREETVIEW',
-        motivo: `Panorama mais proximo esta a ${distCarroGps} m do GPS cadastrado`,
-        detalhes: 'Street View nao cobre o ponto (provavel area interna ou condominio fechado).',
-        dist_carro_gps_m: distCarroGps,
-        data_panorama: panoDate
-      });
-      continue;
-    }
-    let etapa = 'posicao_inicial';
-
-    // Passo 1: Posição Inicial da Via (Tiro Frontal, Laterais e Oposto)
-    let result = await smartScanSniperV8(carLat, carLng, gpsLat, gpsLng, "   ");
-    let sampleForDiag = result.sampleBase64;
-
-    // Passo 2: Se falhar (obstruído por carro ou árvore), o carro anda passos para frente e para trás
-    if (!result.success) {
-      console.log(`   🚗 Hidrante não visível no ponto exato. Andando com o carro pela via para contornar obstruções...`);
-      const stepPanos = await findStepPanoramas(carLat, carLng, initialPanoId);
-      
-      for (const step of stepPanos) {
-        console.log(`      🔄 Testando deslocamento: ${step.label}...`);
-        const stepResult = await smartScanSniperV8(step.carLat, step.carLng, gpsLat, gpsLng, "         ");
-        if (stepResult.success) {
-          result = stepResult;
-          etapa = step.label;
-          break;
-        }
-        if (!sampleForDiag && stepResult.sampleBase64) sampleForDiag = stepResult.sampleBase64;
-      }
-    }
-
-    // REGRA DE OURO: SE NÃO ACHOU COM NITIDEZ, DIAGNOSTICA O MOTIVO E REJEITA
-    if (!result.success) {
-      console.log(`   ❌ Hidrante não localizado com nitidez visual.`);
-      if (fs.existsSync(`${fileBase}.jpeg`)) fs.unlinkSync(`${fileBase}.jpeg`);
-      if (fs.existsSync(`${fileBase}_hd.jpeg`)) fs.unlinkSync(`${fileBase}_hd.jpeg`);
-      h.fotoPerfil = '';
-
-      let diag = { causa_principal: 'NAO_LOCALIZADO', motivo_curto: 'Não localizado com nitidez visual', descricao_cenario: '' };
-      if (sampleForDiag) {
-        diag = await diagnoseRejectionReason(sampleForDiag);
-      }
-      if (debugDir && sampleForDiag) {
-        fs.writeFileSync(path.join(debugDir, `${nom}_rejeitado_frontal.jpeg`), Buffer.from(sampleForDiag, 'base64'));
-      }
-      console.log(`      📋 Motivo Pericial: [${diag.causa_principal}] ${diag.motivo_curto}`);
-      if (diag.descricao_cenario) console.log(`      🔎 Cenário: ${diag.descricao_cenario}`);
-
-      rejectedHydrants.push({
-        nom,
-        codHidrante: h.codHidrante,
-        folderName,
-        endereco: h.dscEndereco,
-        gps: `${gpsLat}, ${gpsLng}`,
-        causa_principal: diag.causa_principal,
-        motivo: diag.motivo_curto,
-        detalhes: diag.descricao_cenario,
-        dist_carro_gps_m: distCarroGps,
-        data_panorama: panoDate,
-        data_auditoria: new Date().toISOString()
-      });
-      continue;
-    }
-
-    // Download das fotos finais com FOV focado (50° Zoom Tático Centralizado)
-    console.log(`   📸 Baixando foto com Zoom Tático (FOV 50° calibrado em ${Math.round(result.finalHeading)}°)...`);
-    const finalImage = await downloadStreetView(result.carLat, result.carLng, result.finalHeading, 50, 800, 600, -10);
-    const finalImageHD = await downloadStreetView(result.carLat, result.carLng, result.finalHeading, 50, 1200, 900, -10);
-
-    fs.writeFileSync(`${fileBase}.jpeg`, finalImage.buffer);
-    fs.writeFileSync(`${fileBase}_hd.jpeg`, finalImageHD.buffer);
-
-    updatedPhotosMap[h.codHidrante] = relativeUrl;
-    updatedPhotosMap[nom] = relativeUrl;
-    h.fotoPerfil = relativeUrl;
-    countUpdated++;
-
-    approvedHydrants.push({
-      nom,
-      codHidrante: h.codHidrante,
-      folderName,
-      confianca: result.aiData.confianca,
-      descricao: result.aiData.descricao,
-      referencia: result.aiData.referencia,
-      etapa_encontrado: `${etapa} / ${result.sweepLabel}`,
-      dist_carro_gps_m: distCarroGps,
-      data_panorama: panoDate,
-      data_auditoria: new Date().toISOString()
-    });
-    console.log(`   ✨ Salvo e validado: ${relativeUrl}`);
-
-    // Salva progresso a cada 10 hidrantes
-    if ((i + 1) % 10 === 0) {
-      console.log(`   💾 [Checkpoint] Salvando progresso parcial na base...`);
-      saveDatabaseProgress(allRows, sheetName);
-    }
-
-    await new Promise(r => setTimeout(r, 200));
+    c.mos0 = mosaicMeta(m0, c.lat, c.lng);
+    st.ctx.push(c);
+    if ((i + 1) % 25 === 0) console.log(`   ... ${i + 1}/${targets.length}`);
   }
+  return st;
+}
 
-  // Sincronização final na planilha
-  console.log("\n📦 Salvando base de dados final...");
-  saveDatabaseProgress(allRows, sheetName);
-
-  // Clean export para JSON e CSV oficial
-  console.log("🚀 Atualizando hidrantes_df_oficial.json e .csv...");
-  try {
-    const { execSync } = require('child_process');
-    execSync('node scripts/export_clean_database.cjs', { stdio: 'inherit', cwd: path.join(__dirname, '..') });
-  } catch (err) {
-    console.error('Falha no export final:', err.message);
-  }
-
-  // 4. Salvar Relatório de Auditoria Persistente
-  const reportFolder = targetRA ? path.join(__dirname, '..', 'public', 'hidrantes', targetRA) : path.join(__dirname, '..', 'public', 'hidrantes');
-  const reportPath = path.join(reportFolder, reportFileName);
-  
-  const reportData = {
-    gerado_em: new Date().toISOString(),
-    filtro_ra: targetRA || 'todas',
-    total_processados: targets.length,
-    total_aprovados: approvedHydrants.length,
-    total_rejeitados: rejectedHydrants.length,
-    taxa_aproveitamento: targets.length > 0 ? `${((approvedHydrants.length / targets.length) * 100).toFixed(1)}%` : '0%',
-    taxa_assertividade_fotos_salvas: '100%',
-    aprovados: approvedHydrants,
-    rejeitados: rejectedHydrants
+/** Roda uma etapa de IA (sincrona ou em lote), com memoria dos mosaicos ja montados. */
+async function runStage(st, stage, list, buildItem, jpgMem) {
+  const key = `respostas${stage}`;
+  if (st[key]) return st[key];
+  if (!list.length) { st[key] = {}; saveState(st); return st[key]; }
+  const ensureJpg = async (id, meta) => {
+    if (!jpgMem.has(id)) jpgMem.set(id, await mosaicFromMeta(meta));
+    return jpgMem.get(id);
+  };
+  const makeItems = async () => {
+    const items = [];
+    for (const c of list) items.push({ key: c.nom, request: await buildItem(c, ensureJpg) });
+    return items;
   };
 
-  fs.writeFileSync(reportPath, JSON.stringify(reportData, null, 2), 'utf8');
-  console.log(`📄 Relatório pericial persistido em: ${reportPath}`);
+  let results;
+  if (st.opts.useBatch) {
+    const refKey = `lotes${stage}`;
+    if (!st[refKey]) {
+      const items = await makeItems();
+      st[refKey] = await submitBatch(items, `etapa${stage}`);
+      st.fase = `aguardando_etapa${stage}`;
+      saveState(st);
+      printResumeHint(st);
+      if (st.opts.naoEsperar) return null;
+    }
+    results = await collectBatch(st[refKey], !st.opts.naoEsperar);
+    if (!results) { printResumeHint(st); return null; }
+  } else {
+    results = await runSync(await makeItems());
+  }
+  // Pedidos sem resposta valida sao refeitos no modo sincrono (remontando o mosaico se preciso)
+  const missing = list.filter(c => !results[c.nom]);
+  if (missing.length) console.log(`   🔁 Refazendo ${missing.length} pedidos sem resposta no modo síncrono...`);
+  for (const c of missing) results[c.nom] = await askSync(await buildItem(c, ensureJpg));
+  st[key] = results;
+  saveState(st);
+  return results;
+}
 
-  console.log(`\n==========================================================`);
-  console.log(`🎉 EXTRAÇÃO E AUDITORIA CONCLUÍDAS!`);
-  console.log(`   ✅ Fotos Aprovadas com Hidrante Real: ${approvedHydrants.length}`);
-  console.log(`   ❌ Fotos Rejeitadas (Não poluem a base): ${rejectedHydrants.length}`);
-  console.log(`   🎯 TAXA DE ASSERTIVIDADE DE FOTOS SALVAS: 100%`);
-  console.log(`   📊 APROVEITAMENTO DE COBERTURA: ${reportData.taxa_aproveitamento}`);
-  console.log(`==========================================================\n`);
+async function finalize(st) {
+  const { opts } = st;
+  const r1 = st.respostas1 || {};
+  const r2 = st.respostas2 || {};
+  const approved = [];
+  const rejected = [];
+  const now = () => new Date().toISOString();
+  const rejectRow = (c, causa, motivo, extra = {}) => rejected.push({
+    nom: c.nom, codHidrante: c.cod, folderName: c.folder, endereco: c.endereco, gps: c.gps, causa_principal: causa, motivo,
+    dist_carro_gps_m: c.dist ?? null, data_panorama: c.panoDate ?? null, data_auditoria: now(), ...extra
+  });
+  st.rejeitadosPrevios.forEach(c => rejectRow(c, c.causa, c.motivo, c.detalhes ? { detalhes: c.detalhes } : {}));
+
+  const found = [];
+  for (const c of st.ctx) {
+    const a = r1[c.nom];
+    if (a && a.encontrado && a.confianca >= MIN_CONFIANCA) { found.push({ c, r: a, meta: c.mos0, etapa: 'posicao_inicial' }); continue; }
+    const b = r2[c.nom];
+    if (b && b.encontrado && b.confianca >= MIN_CONFIANCA && c.stepMos && c.stepMos.length) {
+      const useB = b.mosaico === 'B' && c.stepMos[1];
+      found.push({ c, r: b, meta: useB ? c.stepMos[1] : c.stepMos[0], etapa: useB ? 'passo_2' : 'passo_1' });
+      continue;
+    }
+    const causa = (b && b.causa) || (a && a.causa) || 'NAO_LOCALIZADO';
+    if (opts.debugDir) {
+      try { fs.writeFileSync(path.join(opts.debugDir, `${c.nom}_rejeitado_pos0.jpg`), await mosaicFromMeta(c.mos0)); } catch (e) {}
+    }
+    rejectRow(c, causa, 'Hidrante não localizado com nitidez nos mosaicos analisados');
+    console.log(`   ❌ ${c.nom}: ${causa}`);
+  }
+
+  console.log(`\n📸 Salvando ${found.length} fotos de perfil...`);
+  // Le a base de novo: entre o envio do lote e a retomada outras tarefas podem ter alterado a planilha
+  const workbook = xlsx.readFile(DB_PATH_PUBLIC);
+  const sheetName = workbook.SheetNames[0];
+  const allRows = xlsx.utils.sheet_to_json(workbook.Sheets[sheetName]);
+  const byNom = {};
+  allRows.forEach(row => { byNom[row.nomHidrante] = row; });
+  for (const { c, r, meta, etapa } of found) {
+    const { vista, heading } = headingFrom(meta, r);
+    const relativeUrl = `/hidrantes/${c.folder}/${c.nom}.jpeg`;
+    if (!opts.dryRun) {
+      const dir = path.join(ROOT, 'public', 'hidrantes', c.folder);
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(path.join(dir, `${c.nom}.jpeg`), await downloadStreetView(meta.carLat, meta.carLng, heading, 50, 800, 600));
+      fs.writeFileSync(path.join(dir, `${c.nom}_hd.jpeg`), await downloadStreetView(meta.carLat, meta.carLng, heading, 50, 1200, 900));
+      if (byNom[c.nom]) byNom[c.nom].fotoPerfil = relativeUrl;
+    }
+    approved.push({
+      nom: c.nom, codHidrante: c.cod, folderName: c.folder, confianca: r.confianca, descricao: r.descricao, referencia: r.referencia,
+      etapa_encontrado: `${etapa} / ${vista}`, dist_carro_gps_m: c.dist, data_panorama: c.panoDate, data_auditoria: now()
+    });
+    console.log(`   ✨ ${c.nom} (${r.confianca}% | ${etapa} / ${vista} | mira ${Math.round(heading)}°)${opts.dryRun ? ' [sem gravar]' : ''}`);
+  }
+
+  if (!opts.dryRun) {
+    console.log('\n📦 Salvando base de dados (xlsx raiz e public)...');
+    const wb = xlsx.utils.book_new();
+    xlsx.utils.book_append_sheet(wb, xlsx.utils.json_to_sheet(allRows), sheetName);
+    xlsx.writeFile(wb, DB_PATH_PUBLIC);
+    xlsx.writeFile(wb, DB_PATH_ROOT);
+    console.log('🚀 Atualizando hidrantes_df_oficial.json e .csv...');
+    try {
+      require('child_process').execSync('node scripts/export_clean_database.cjs', { stdio: 'inherit', cwd: ROOT });
+    } catch (err) {
+      console.error('Falha no export final:', err.message);
+    }
+  }
+
+  const reportFolder = opts.targetRA ? path.join(ROOT, 'public', 'hidrantes', opts.targetRA) : path.join(ROOT, 'public', 'hidrantes');
+  const reportPath = opts.dryRun ? path.join(opts.debugDir || reportFolder, `teste_${opts.reportFileName}`) : path.join(reportFolder, opts.reportFileName);
+  fs.mkdirSync(path.dirname(reportPath), { recursive: true });
+  const analisados = st.ctx.length;
+  const report = {
+    gerado_em: now(),
+    versao: 'Sniper V9 (mosaico 2x2)',
+    modo_ia: opts.useBatch ? 'batch' : 'sincrono',
+    filtro_ra: opts.targetRA || 'todas',
+    total_processados: st.total,
+    total_aprovados: approved.length,
+    total_rejeitados: rejected.length,
+    taxa_aproveitamento: st.total ? `${((approved.length / st.total) * 100).toFixed(1)}%` : '0%',
+    consumo: { ...stats, chamadas_por_hidrante_analisado: analisados ? +(stats.chamadasIA / analisados).toFixed(2) : 0 },
+    aprovados: approved,
+    rejeitados: rejected
+  };
+  fs.writeFileSync(reportPath, JSON.stringify(report, null, 2), 'utf8');
+  st.fase = 'concluido';
+  st.relatorio = reportPath;
+  saveState(st);
+
+  console.log('\n==========================================================');
+  console.log('🎉 SNIPER V9 CONCLUÍDO');
+  console.log(`   ✅ Aprovados: ${approved.length} | ❌ Rejeitados: ${rejected.length} | 📊 ${report.taxa_aproveitamento}`);
+  console.log(`   🤖 Chamadas de IA: ${stats.chamadasIA} (${report.consumo.chamadas_por_hidrante_analisado} por hidrante analisado)`);
+  console.log(`   🔢 Tokens: ${stats.tokensEntrada} entrada | ${stats.tokensSaida} saída | ${stats.tokensRaciocinio} raciocínio`);
+  console.log(`   🖼️  Imagens Street View: ${stats.imagensStreetView}`);
+  console.log(`   📄 Relatório: ${reportPath}`);
+  console.log('==========================================================\n');
+}
+
+async function run() {
+  const args = process.argv.slice(2);
+  const arg = (name) => { const a = args.find(x => x === `--${name}` || x.startsWith(`--${name}=`)); return a ? (a.includes('=') ? a.split('=').slice(1).join('=').trim() : 'true') : null; };
+
+  console.log('==========================================================');
+  console.log('🎯 SNIPER V9 — MOSAICO 2x2 (1 chamada de IA por posição)');
+  console.log('==========================================================');
+
+  let st;
+  const jpgMem = new Map();
+  if (arg('retomar')) {
+    st = loadState(arg('retomar'));
+    if (args.includes('--nao-esperar')) st.opts.naoEsperar = true; else st.opts.naoEsperar = false;
+    console.log(`🔄 Retomando ${path.basename(st.file)} (fase: ${st.fase}, RA: ${st.opts.targetRA || 'todas'}, ${st.ctx.length} hidrantes em análise)\n`);
+  } else {
+    const opts = {
+      targetRA: arg('ra') ? arg('ra').toLowerCase() : null,
+      forceRefetch: args.includes('--force'),
+      skipAudited: args.includes('--skip-audited'),
+      useBatch: args.includes('--lote'),
+      naoEsperar: args.includes('--nao-esperar'),
+      dryRun: args.includes('--sem-gravar'),
+      limit: arg('limit') ? parseInt(arg('limit'), 10) : Infinity,
+      reportFileName: arg('report') || 'relatorio_auditoria_sniper.json',
+      debugDir: arg('debug-dir')
+    };
+    console.log(`Filtro RA: ${opts.targetRA || 'TODAS'} | Modo: ${opts.forceRefetch ? 'REFAZER (--force)' : 'FALTANTES'}`);
+    console.log(`IA: ${MODEL} ${opts.useBatch ? 'via API Batch (--lote, 50% mais barata)' : 'síncrona'}${opts.dryRun ? ' | SEM GRAVAR (teste)' : ''}`);
+    console.log(`Limite: ${opts.limit === Infinity ? 'sem limite' : opts.limit}\n`);
+    st = await prepare(opts);
+    if (opts.useBatch) {
+      st.file = path.join(STATE_DIR, `${opts.targetRA || 'df'}_${new Date().toISOString().replace(/[:.]/g, '-')}.json`);
+      saveState(st);
+    }
+  }
+  if (st.opts.debugDir) fs.mkdirSync(st.opts.debugDir, { recursive: true });
+
+  // Etapa 1: um mosaico por hidrante
+  console.log(`\n🤖 Etapa 1: analisando ${st.ctx.length} mosaicos...`);
+  const r1 = await runStage(st, 1, st.ctx, async (c, ensureJpg) => makeRequest(PROMPT_1, [await ensureJpg(`${c.nom}#0`, c.mos0)]), jpgMem);
+  if (!r1) return;
+  const pending = st.ctx.filter(c => { const a = r1[c.nom]; return !(a && a.encontrado && a.confianca >= MIN_CONFIANCA); });
+  console.log(`   ✅ Achados na posição inicial: ${st.ctx.length - pending.length} | 🚗 Para contornar: ${pending.length}`);
+
+  // Etapa 2: duas posicoes a ~15 m numa unica chamada
+  if (!st.passosPreparados) {
+    for (const c of pending) {
+      const steps = await findStepPanoramas(c.pano0.lat, c.pano0.lng, c.pano0.pano_id);
+      c.stepMos = steps.map(p => mosaicMeta(p, c.lat, c.lng));
+    }
+    st.passosPreparados = true;
+    saveState(st);
+  }
+  const step2 = pending.filter(c => c.stepMos && c.stepMos.length);
+  console.log(`\n🤖 Etapa 2: analisando ${step2.length} hidrantes de outras posições da via...`);
+  const r2 = await runStage(st, 2, step2, async (c, ensureJpg) => {
+    const jpgs = [];
+    for (const [i, m] of c.stepMos.entries()) jpgs.push(await ensureJpg(`${c.nom}#s${i}`, m));
+    return makeRequest(jpgs.length === 2 ? PROMPT_2 : PROMPT_1, jpgs);
+  }, jpgMem);
+  if (!r2) return;
+
+  await finalize(st);
 }
 
 run().catch(err => {
-  console.error("❌ ERRO FATAL:", err);
+  console.error('❌ ERRO FATAL:', err);
   process.exit(1);
 });
