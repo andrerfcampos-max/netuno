@@ -147,3 +147,16 @@ export const isHidranteRemovido = (h) => {
 
   return false;
 };
+
+/**
+ * Verifica se o hidrante possui o defeito "Hidrante cercado/bloqueado".
+ * A CAESB não resolve esse problema, então o hidrante não deve constar no relatório CAESB.
+ */
+export const isHidranteCercadoBloqueado = (h) => {
+  if (!h || !h.problemasHidrante) return false;
+  const norm = (s) => String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  return norm(h.problemasHidrante).includes('cercado');
+};
+
+/** Hidrantes que ficam de fora do relatório CAESB (removido/não encontrado ou cercado/bloqueado). */
+export const isExcluidoRelatorioCaesb = (h) => isHidranteRemovido(h) || isHidranteCercadoBloqueado(h);

@@ -1,6 +1,6 @@
 import { fixEncoding } from './textUtils';
 import { normalizeRAName } from './raList';
-import { sanitizeProblem, isHidranteRemovido, extractProblemsList } from './problemUtils';
+import { sanitizeProblem, isHidranteRemovido, isExcluidoRelatorioCaesb, extractProblemsList } from './problemUtils';
 import { getHydrantPhoto } from './hydrantPhotoUtils';
 import { formatDateOnly, formatDateTimeDisplay } from './dateUtils';
 import { optimizeAllReportPhotos } from './imageCompressor';
@@ -1279,7 +1279,7 @@ export const generateCaesbReportHtml = ({
   const emissorMatricula = currentUser?.matricula ? `Matrícula: ${currentUser.matricula}` : '';
 
   // Regra institucional: hidrante com defeito de "removido ou não encontrado" não deve aparecer no relatório CAESB, apenas no relatório geral
-  const caesbData = currentData.filter(h => !isHidranteRemovido(h));
+  const caesbData = currentData.filter(h => !isExcluidoRelatorioCaesb(h));
 
   const rowsHtml = caesbData.length === 0 
     ? `<tr><td colspan="4" style="text-align:center; padding: 24px; font-weight: bold; color: #64748b;">Nenhum hidrante com pendência ou defeito registrado para o relatório CAESB.</td></tr>`

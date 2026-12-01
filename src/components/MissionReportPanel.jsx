@@ -1,6 +1,6 @@
 import React, { useMemo, useState, useRef, useEffect } from 'react';
 import { X, Maximize2, Minimize2, Printer, Copy, MessageCircle, Download, FileSpreadsheet, Building2, ShieldHalf, ArrowUp, ArrowDown, Share2, ChevronDown, Check, FileText, ExternalLink, Loader2 } from 'lucide-react';
-import { extractProblemsList, sanitizeProblem, isHidranteRemovido } from '../utils/problemUtils';
+import { extractProblemsList, sanitizeProblem, isHidranteRemovido, isExcluidoRelatorioCaesb } from '../utils/problemUtils';
 import { normalizeRAName, getRARoman } from '../utils/raList';
 import { fixEncoding } from '../utils/textUtils';
 import { printGeneralReport, printCaesbReport, generateCaesbReportHtml, generateDocHash, extractPhotos } from '../utils/officialPrintUtils';
@@ -115,7 +115,7 @@ const MissionReportPanel = ({ hidrantes, currentMission, onClose, currentUser, a
   const sortedHidrantesCaesb = useMemo(() => {
     return sortedHidrantesGeral.filter(h => {
       // Regra de Negócio: Hidrante com defeito de "removido ou não encontrado" não deve aparecer no relatório CAESB, apenas no relatório geral
-      if (isHidranteRemovido(h)) {
+      if (isExcluidoRelatorioCaesb(h)) {
         return false;
       }
       return !h.flgAtivo || (h.problemasHidrante && extractProblemsList(h.problemasHidrante).length > 0) || (h.dscObservacao && h.dscObservacao.trim().length > 0);
@@ -686,7 +686,7 @@ const MissionReportPanel = ({ hidrantes, currentMission, onClose, currentUser, a
   };
 
   const handleGetCaesbReportFile = () => {
-    const caesbData = sortedHidrantesCaesb.filter(h => !isHidranteRemovido(h));
+    const caesbData = sortedHidrantesCaesb.filter(h => !isExcluidoRelatorioCaesb(h));
     const caesbTotal = caesbData.length;
     const caesbOperantes = caesbData.filter(h => h.flgAtivo).length;
     const caesbInoperantes = caesbTotal - caesbOperantes;
