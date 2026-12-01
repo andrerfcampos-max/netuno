@@ -733,7 +733,8 @@ export const fetchAuditLogsFromCloud = async (limit = 250) => {
         .limit(limit),
       client
         .from('netuno_inspections')
-        .select('*')
+        // Colunas explícitas: evita baixar foto_url (fotos em base64, vários MB em 250 linhas)
+        .select('id, cod_hidrante, nom_hidrante, flg_ativo, problemas_hidrante, nom_vistoriador, num_matricula, data_hora_vistoria, observacao, latitude, longitude, created_at')
         .order('created_at', { ascending: false })
         .limit(limit)
     ]);

@@ -2476,14 +2476,18 @@ syncPreferences({ filters: filters });
       )}
 
       {isSystemHistoryOpen && (
-        <Suspense fallback={null}>
+        <Suspense fallback={
+          <div className="fixed inset-0 z-[150] flex items-center justify-center bg-slate-950/80 backdrop-blur-sm">
+            <div className="flex flex-col items-center gap-3 text-slate-300">
+              <div className="w-8 h-8 border-2 border-emerald-500 border-t-transparent rounded-full animate-spin" />
+              <span className="text-sm font-semibold">Carregando histórico...</span>
+            </div>
+          </div>
+        }>
           <SystemHistoryModal
             isOpen={isSystemHistoryOpen}
             onClose={() => setIsSystemHistoryOpen(false)}
-            onFocusLocation={(coords) => {
-              setActiveView('map');
-              setMapCenterPosition({ ...coords, _ts: Date.now() });
-            }}
+            onFocusLocation={(hydrant) => handleFocusHydrantOnMap(hydrant)}
             currentUser={currentUser}
             hidrantes={hidrantes}
             onEditInspection={handleEditInspection}

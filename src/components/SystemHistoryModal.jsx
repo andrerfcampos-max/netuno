@@ -32,6 +32,11 @@ import { fetchHydrantMutationsFromCloud, fetchAuditLogsFromCloud } from '../serv
 import { getHydrantAllIds } from '../utils/idMapping';
 import { parseDate, formatDateTimeDisplay, isToday, isWithinDays, formatDateOnly } from '../utils/dateUtils';
 
+// Quantidade de registros exibidos por página na timeline
+const PAGE_SIZE = 50;
+// Mesmo limite persistido pelo auditLogger (MAX_AUDIT_LOGS)
+const MAX_AUDIT_LOGS = 250;
+
 // Formatação padronizada e canônica de data e horário das ações (DD/MM/AAAA às HH:mm)
 const formatActionDateTime = (timestamp) => {
   if (!timestamp) return 'Sem registro';
@@ -58,6 +63,9 @@ export default function SystemHistoryModal({
   const [periodFilter, setPeriodFilter] = useState('all'); // 'all' | 'today' | '7days' | '30days'
   const [searchTerm, setSearchTerm] = useState('');
   const [expandedLogId, setExpandedLogId] = useState(null);
+  // Renderização paginada: a lista pode passar de 3.000 registros (um por hidrante vistoriado),
+  // e montar todos os cartões de uma vez travava a abertura do modal.
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
 
   // Mapeamento dinâmico de aliases para códigos canônicos de hidrantes
   const hydrantCodeMap = useMemo(() => {
@@ -94,16 +102,24 @@ export default function SystemHistoryModal({
     refreshLogs();
 
     // Sincroniza da nuvem em segundo plano para garantir o histórico multiusuário mais recente
+    // mergeAuditLogs persiste o resultado e dispara 'netuno_audit_updated' com a lista já
+    // consolidada; o listener abaixo aplica essa lista diretamente (um único render).
     if (isCloudConfigured() && navigator.onLine) {
       fetchAuditLogsFromCloud(250).then(cloudLogs => {
         if (Array.isArray(cloudLogs) && cloudLogs.length > 0) {
-          const merged = mergeAuditLogs(cloudLogs);
-          setLogs(merged);
+          mergeAuditLogs(cloudLogs);
         }
       }).catch(err => console.warn('Erro ao atualizar histórico da nuvem no modal:', err));
     }
 
-    const handleUpdate = () => refreshLogs();
+    // Usa a lista enviada no evento em vez de reler e re-deduplicar o localStorage
+    const handleUpdate = (e) => {
+      if (Array.isArray(e?.detail)) {
+        setLogs(e.detail.slice(0, MAX_AUDIT_LOGS));
+      } else {
+        refreshLogs();
+      }
+    };
     window.addEventListener('netuno_audit_updated', handleUpdate);
     return () => window.removeEventListener('netuno_audit_updated', handleUpdate);
   }, [isOpen]);
@@ -244,7 +260,18 @@ export default function SystemHistoryModal({
 
       return true;
     });
-  }, [logs, entityFilter, actionFilter, periodFilter, searchTerm, hydrantCodeMap]);
+  }, [effectiveLogs, entityFilter, actionFilter, periodFilter, searchTerm, hydrantCodeMap]);
+
+  // Volta para a primeira página sempre que os filtros mudam
+  useEffect(() => {
+    setVisibleCount(PAGE_SIZE);
+  }, [entityFilter, actionFilter, periodFilter, searchTerm]);
+
+  const visibleLogs = useMemo(
+    () => filteredLogs.slice(0, visibleCount),
+    [filteredLogs, visibleCount]
+  );
+  const remainingCount = filteredLogs.length - visibleLogs.length;
 
   if (!isOpen) return null;
 
@@ -254,11 +281,17 @@ export default function SystemHistoryModal({
   };
 
 
-  const handleFocusOnMap = (coords, e) => {
+  const handleFocusOnMap = (item, e) => {
     e.stopPropagation();
-    if (onFocusLocation && coords) {
-      onFocusLocation(coords);
+    if (!onFocusLocation) return;
+
+    // O mapa abre o card do objeto recebido: precisa ser o hidrante real, não só {lat, lng}
+    const targetHydrant = findHydrantForLog(item);
+    if (targetHydrant) {
+      onFocusLocation(targetHydrant);
       onClose();
+    } else {
+      alert(`Hidrante "${item.entityName || item.entityId || ''}" não foi localizado na base carregada. Verifique filtros/sincronização e tente novamente.`);
     }
   };
 
@@ -612,7 +645,7 @@ export default function SystemHistoryModal({
               </p>
             </div>
           ) : (
-            filteredLogs.map((item) => {
+            visibleLogs.map((item) => {
               const actionBadge = getActionBadge(item.action);
               const entityBadge = getEntityBadge(item.entityType);
               const isExpanded = expandedLogId === item.id;
@@ -660,10 +693,10 @@ export default function SystemHistoryModal({
                         {formatActionDateTime(item.timestamp)}
                       </span>
 
-                      {item.coords && (
+                      {(item.coords || ((item.entityType === 'vistoria' || item.entityType === 'hidrante') && item.action !== 'delete' && item.entityId && !String(item.entityId).startsWith('LOTE_'))) && (
                         <button
                           type="button"
-                          onClick={(e) => handleFocusOnMap(item.coords, e)}
+                          onClick={(e) => handleFocusOnMap(item, e)}
                           className="p-1 text-emerald-300 bg-emerald-950/60 hover:bg-emerald-900/80 border border-emerald-500/40 rounded transition-all active:scale-95 cursor-pointer"
                           title="Centralizar no Mapa Tático"
                         >
@@ -737,6 +770,16 @@ export default function SystemHistoryModal({
                 </div>
               );
             })
+          )}
+
+          {remainingCount > 0 && (
+            <button
+              type="button"
+              onClick={() => setVisibleCount(c => c + PAGE_SIZE)}
+              className="w-full py-2 text-xs font-semibold text-emerald-300 bg-slate-800/60 hover:bg-slate-800 border border-slate-700/60 hover:border-emerald-500/40 rounded-lg transition-all cursor-pointer"
+            >
+              Carregar mais {Math.min(PAGE_SIZE, remainingCount)} ({remainingCount} restante{remainingCount !== 1 ? 's' : ''})
+            </button>
           )}
         </div>
 
