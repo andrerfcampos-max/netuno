@@ -25,35 +25,30 @@ Você atua como Engenheiro de Software e Arquitetos neste projeto. Nosso método
        3. **Sanitização de Coordenadas e Status:** Normaliza latitude/longitude e booleano de `flgAtivo`.
        4. **Gravação Dupla:** Atualiza tanto `public/base-de-dados.xlsx` quanto a raiz `base-de-dados.xlsx`.
      - Após rodar a atualização, valide o build (`npm run build`), versione com `git commit` e envie via `git push origin main`.
-7. **Controle de Concorrência e Fila Ordenada entre Conversas/Chats (Task Queue):**
-   - **Objetivo Tático:** Evitar colisões, conflitos de concorrência no Git (`index.lock`), perda acidental de código e builds corrompidos quando o usuário enviar comandos em múltiplos chats/conversas simultaneamente.
-   - **Regra de Ouro (Execução Estritamente Sequencial / FIFO):**
-     - **TODA E QUALQUER tarefa enviada via chat deve aguardar sua vez na fila antes de alterar arquivos, rodar comandos ou fazer deploy.**
-     - Uma tarefa de uma conversa **só pode ser executada quando a tarefa ativa de outra conversa finalizar por completo**.
-     - As tarefas de diferentes conversas organizam suas esperas em uma **fila ordenada** de prioridade por ordem de chegada.
-   - **Ciclo Operacional Obrigatório em Toda Conversa:**
-     1. **Enfileirar (Enqueue):**
-        Logo ao receber o comando do usuário, antes de qualquer alteração, o agente DEVE registrar a tarefa na fila:
-        ```bash
-        node scripts/task_queue.cjs enqueue "<resumo_da_tarefa>" "<conversation_id>"
-        ```
-        Isso gera o ID da tarefa (ex: `TASK-1`, `TASK-2`, ...) e define o status como `queued`.
-     2. **Aguardar a Vez (Wait Turn):**
-        O agente DEVE verificar e aguardar até que a fila seja liberada e sua tarefa seja a próxima da vez:
-        ```bash
-        node scripts/task_queue.cjs wait <taskId>
-        ```
-        O script aguarda ativamente a liberação do lock. Se nenhuma outra conversa estiver em `running` e esta tarefa for a primeira da fila, o lock é adquirido imediatamente (`running`).
-     3. **Execução Segura:**
-        Com o lock garantido exclusivamente para a conversa atual, execute a alteração do código, compilação (`npm run build`) e testes necessários com total isolamento.
-     4. **Liberação Imediata da Fila (Release / Complete):**
-        Após o deploy bem-sucedido via `git push origin main`, o agente DEVE liberar imediatamente o lock para que a próxima conversa da fila assuma:
-        ```bash
-        node scripts/task_queue.cjs complete <taskId>
-        ```
-        *(Em caso de erro impeditivo, utilize `node scripts/task_queue.cjs fail <taskId> "<motivo>"` para não travar a fila de outras conversas).*
-     5. **Consulta Rápida de Status:**
-        Para inspecionar a fila a qualquer momento: `node scripts/task_queue.cjs status`.
+7. **Controle de Concorrência entre Conversas/Chats (Task Queue + Worktrees + Commit Isolado):**
+   - **Objetivo Tático:** Evitar colisões, conflitos no Git (`index.lock`), commits levando código de outra conversa, perda acidental de código e builds corrompidos quando o usuário enviar comandos em múltiplos chats/conversas simultaneamente (Gemini/Antigravity e Claude Code).
+   - **Arquivos de regras:** estas regras valem para todos os agentes. O Claude Code lê `CLAUDE.md` (que remete a este arquivo); ao alterar esta regra, mantenha o `CLAUDE.md` em sincronia.
+   - **7.1 Modo de trabalho (escolhido no início da tarefa):**
+     - **Modo A — Worktree (preferido para tarefas de código):** a conversa trabalha numa pasta/branch própria (`git worktree add ../netuno-<tarefa> -b <tarefa> origin/main`, ou sessão com worktree no app do Claude). Rodar `npm install` e copiar o `.env` da pasta principal. Edição livre sem lock; a fila só é obrigatória na **integração** (7.3).
+     - **Modo B — Pasta principal (`argosa 2-1`):** a fila vale para a **tarefa inteira**: nenhuma alteração de arquivo, comando de build ou deploy antes de obter o lock, que só é liberado após o push.
+   - **7.2 Ciclo da Fila (FIFO, uma conversa por vez):**
+     1. **Enfileirar:** `node scripts/task_queue.cjs enqueue "<resumo_da_tarefa>" "<conversation_id>"` → gera `TASK-N` (`queued`).
+     2. **Aguardar a vez:** `node scripts/task_queue.cjs wait <taskId>` → bloqueia até o lock ser adquirido (`running`).
+     3. **Heartbeat:** em tarefas longas, `node scripts/task_queue.cjs heartbeat <taskId>` a cada ~10 min. Lock sem heartbeat por **30 min** expira e passa à próxima conversa. Se o heartbeat informar que o lock foi perdido, **parar de alterar arquivos** e enfileirar de novo.
+     4. **Liberar:** após o push, `node scripts/task_queue.cjs complete <taskId>` (em erro impeditivo: `fail <taskId> "<motivo>"`). Nunca liberar a tarefa de outra conversa.
+     5. **Status:** `node scripts/task_queue.cjs status` (mostra também o caminho do arquivo da fila).
+     - **Armazenamento:** a fila fica em `.git/netuno_task_queue.json` (diretório Git comum, compartilhado por todas as worktrees e fora do versionamento). O antigo `task_queue.json` da raiz não é mais usado nem versionado. Gravações da fila são protegidas por trava entre processos.
+   - **7.3 Integração na `main` (com o lock na mão):**
+     1. Atualizar: `git pull --rebase origin main` (Modo B) ou `git fetch origin && git rebase origin/main` (Modo A).
+     2. `npm run build` deve passar.
+     3. Commit (7.4) e push: `git push origin main` (Modo B) ou `git push origin HEAD:main` (Modo A).
+     4. `complete <taskId>`; no Modo A, remover a worktree (`git worktree remove <pasta>`).
+   - **7.4 Commit isolado — somente o que a própria conversa alterou:**
+     - `git add <arquivos explícitos>`. **Proibido** `git add .`, `git add -A` e `git commit -a`.
+     - Conferir `git diff --cached` antes do commit: só trechos desta tarefa.
+     - Se um arquivo da tarefa contiver alterações de outra conversa: **parar e perguntar ao usuário**. Não commitar junto, não reverter, não usar `git stash`, `git checkout -- <arquivo>` ou `git reset` sobre alterações alheias.
+     - Um assunto por commit, feito logo ao concluir a tarefa.
+     - O orquestrador `run_automation.js` segue a mesma regra: aguarda o lock (`waitTurn`), renova com heartbeat e commita apenas os arquivos alterados pela etapa; se a etapa mexer em arquivo que já tinha alteração alheia, não commita e pausa para intervenção humana.
 8. **Procedimento Padrão: Vistorias em Lote do Militar Vistoriador Sgt Rrm Honorato (Via Chat):**
    - **Contexto Operacional:** O militar vistoriador **Sgt Rrm Honorato** (acompanhado da equipe de apoio Sgt Freitas e Sgt Santiago pttc) não utiliza diretamente o aplicativo móvel Netuno em campo. Suas vistorias são transcritas periodicamente em mensagens de texto (WhatsApp, relatórios de campo ou Google Docs compartilhados) e **serão lançadas em lote diretamente aqui pelos chats**.
    - **Fluxo Obrigatório de Processamento em Lote:**

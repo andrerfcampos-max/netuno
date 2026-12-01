@@ -1,8 +1,81 @@
 const fs = require('fs');
 const path = require('path');
+const { execSync } = require('child_process');
 
-const QUEUE_FILE = path.resolve(__dirname, '..', 'task_queue.json');
-const STALE_TIMEOUT_MS = 15 * 60 * 1000; // 15 minutos de timeout para processos abandonados
+const REPO_ROOT = path.resolve(__dirname, '..');
+const LEGACY_QUEUE_FILE = path.join(REPO_ROOT, 'task_queue.json');
+
+/**
+ * A fila fica no diretório Git COMUM (.git da pasta principal), e não na árvore de trabalho:
+ * - é compartilhada por todas as worktrees (cada conversa pode ter a sua pasta/branch);
+ * - não é versionada, então checkout/pull/commit nunca sobrescrevem o estado vivo da fila.
+ */
+function resolveQueueFile() {
+  try {
+    const commonDir = execSync('git rev-parse --path-format=absolute --git-common-dir', {
+      cwd: REPO_ROOT,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore']
+    }).trim();
+    if (commonDir) return path.join(commonDir, 'netuno_task_queue.json');
+  } catch (e) {
+    // Sem Git disponível: cai no arquivo legado
+  }
+  return LEGACY_QUEUE_FILE;
+}
+
+const QUEUE_FILE = resolveQueueFile();
+const MUTEX_DIR = `${QUEUE_FILE}.lock`;
+
+// Migração única: herda o histórico do task_queue.json antigo (versionado na raiz)
+if (QUEUE_FILE !== LEGACY_QUEUE_FILE && !fs.existsSync(QUEUE_FILE) && fs.existsSync(LEGACY_QUEUE_FILE)) {
+  try {
+    fs.copyFileSync(LEGACY_QUEUE_FILE, QUEUE_FILE);
+  } catch (e) {
+    console.warn('[TaskQueue] Não foi possível migrar task_queue.json legado:', e.message);
+  }
+}
+
+// Tarefa 'running' sem heartbeat por mais que isso é considerada abandonada.
+// Tarefas longas DEVEM chamar `heartbeat <taskId>` periodicamente (ex: a cada 10 min).
+const STALE_TIMEOUT_MS = 30 * 60 * 1000;
+const MUTEX_STALE_MS = 15 * 1000;
+
+function sleepSync(ms) {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+}
+
+/**
+ * Exclusão mútua entre processos para o ciclo ler-modificar-gravar da fila.
+ * mkdir é atômico no sistema de arquivos: só um processo consegue criar o diretório.
+ */
+function withQueueMutex(fn) {
+  const start = Date.now();
+  while (true) {
+    try {
+      fs.mkdirSync(MUTEX_DIR);
+      break;
+    } catch (err) {
+      if (err.code !== 'EEXIST') throw err;
+      try {
+        const age = Date.now() - fs.statSync(MUTEX_DIR).mtimeMs;
+        if (age > MUTEX_STALE_MS) {
+          fs.rmSync(MUTEX_DIR, { recursive: true, force: true });
+          continue;
+        }
+      } catch (e) { /* removido por outro processo */ }
+      if (Date.now() - start > 30 * 1000) {
+        throw new Error('Tempo esgotado aguardando a trava do arquivo da fila');
+      }
+      sleepSync(50);
+    }
+  }
+  try {
+    return fn();
+  } finally {
+    fs.rmSync(MUTEX_DIR, { recursive: true, force: true });
+  }
+}
 
 function readQueue() {
   if (!fs.existsSync(QUEUE_FILE)) {
@@ -18,7 +91,10 @@ function readQueue() {
 }
 
 function writeQueue(data) {
-  fs.writeFileSync(QUEUE_FILE, JSON.stringify(data, null, 2), 'utf8');
+  // Grava em arquivo temporário e renomeia: um leitor nunca vê JSON pela metade
+  const tmp = `${QUEUE_FILE}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(data, null, 2), 'utf8');
+  fs.renameSync(tmp, QUEUE_FILE);
 }
 
 function cleanStaleTasks(queueData) {
@@ -27,9 +103,10 @@ function cleanStaleTasks(queueData) {
 
   for (const item of queueData.queue) {
     if (item.status === 'running') {
-      const started = item.startedAt ? new Date(item.startedAt).getTime() : 0;
+      const lastSign = item.heartbeatAt || item.startedAt;
+      const started = lastSign ? new Date(lastSign).getTime() : 0;
       if (now - started > STALE_TIMEOUT_MS) {
-        console.warn(`[TaskQueue] ⚠️ Tarefa ${item.id} expirou por inatividade (> 15 min). Liberando vaga...`);
+        console.warn(`[TaskQueue] ⚠️ Tarefa ${item.id} expirou por inatividade (> ${STALE_TIMEOUT_MS / 60000} min sem heartbeat). Liberando vaga...`);
         item.status = 'timed_out';
         item.completedAt = new Date().toISOString();
         changed = true;
@@ -59,7 +136,7 @@ function cleanStaleTasks(queueData) {
   }
 }
 
-function enqueue(description, conversationId = 'default') {
+function enqueueUnsafe(description, conversationId = 'default') {
   const queueData = readQueue();
   cleanStaleTasks(queueData);
 
@@ -91,7 +168,7 @@ function getNextEligibleTask(queueData) {
   return pending.length > 0 ? pending[0] : null;
 }
 
-function acquire(taskId) {
+function acquireUnsafe(taskId) {
   const queueData = readQueue();
   cleanStaleTasks(queueData);
 
@@ -115,7 +192,7 @@ function acquire(taskId) {
   return { success: true };
 }
 
-function complete(taskId) {
+function completeUnsafe(taskId) {
   const queueData = readQueue();
   const item = queueData.queue.find(q => q.id === taskId);
   if (item) {
@@ -129,7 +206,7 @@ function complete(taskId) {
   console.log(`[TaskQueue] ✅ Tarefa ${taskId} concluída e vaga liberada na fila.`);
 }
 
-function fail(taskId, errorMsg = '') {
+function failUnsafe(taskId, errorMsg = '') {
   const queueData = readQueue();
   const item = queueData.queue.find(q => q.id === taskId);
   if (item) {
@@ -143,6 +220,27 @@ function fail(taskId, errorMsg = '') {
   writeQueue(queueData);
   console.log(`[TaskQueue] ❌ Tarefa ${taskId} marcada como falha. Fila liberada para o próximo.`);
 }
+
+function heartbeatUnsafe(taskId) {
+  const queueData = readQueue();
+  const item = queueData.queue.find(q => q.id === taskId);
+  if (!item || item.status !== 'running') {
+    console.error(`[TaskQueue] ❌ ${taskId} não está em execução (status: ${item ? item.status : 'inexistente'}). O lock foi perdido: NÃO continue alterando arquivos; enfileire de novo.`);
+    return false;
+  }
+  item.heartbeatAt = new Date().toISOString();
+  writeQueue(queueData);
+  console.log(`[TaskQueue] 💓 Heartbeat de ${taskId} registrado (lock renovado por ${STALE_TIMEOUT_MS / 60000} min).`);
+  return true;
+}
+
+// Versões públicas: todo ler-modificar-gravar da fila passa pela trava entre processos
+const enqueue = (...a) => withQueueMutex(() => enqueueUnsafe(...a));
+const acquire = (...a) => withQueueMutex(() => acquireUnsafe(...a));
+const complete = (...a) => withQueueMutex(() => completeUnsafe(...a));
+const fail = (...a) => withQueueMutex(() => failUnsafe(...a));
+const heartbeat = (...a) => withQueueMutex(() => heartbeatUnsafe(...a));
+const showStatus = (...a) => withQueueMutex(() => showStatusUnsafe(...a));
 
 async function waitTurn(taskId, maxWaitSeconds = 600) {
   const startTime = Date.now();
@@ -161,7 +259,7 @@ async function waitTurn(taskId, maxWaitSeconds = 600) {
   return false;
 }
 
-function showStatus() {
+function showStatusUnsafe() {
   const queueData = readQueue();
   cleanStaleTasks(queueData);
   console.log('\n================ STATUS DA FILA DE TAREFAS ================');
@@ -206,11 +304,16 @@ if (command === 'enqueue') {
   const taskId = args[1];
   const reason = args.slice(2).join(' ');
   fail(taskId, reason);
+} else if (command === 'heartbeat') {
+  const taskId = args[1];
+  if (!heartbeat(taskId)) process.exit(1);
 } else if (command === 'status') {
   showStatus();
+  console.log(`Arquivo da fila: ${QUEUE_FILE}`);
 }
 
 module.exports = {
+  QUEUE_FILE,
   readQueue,
   writeQueue,
   enqueue,
@@ -218,5 +321,6 @@ module.exports = {
   waitTurn,
   complete,
   fail,
+  heartbeat,
   showStatus
 };

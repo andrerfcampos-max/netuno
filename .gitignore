@@ -28,3 +28,6 @@ dist-ssr
 
 .vercel
 .env*
+
+# Fila de tarefas entre conversas: estado vivo fica em .git/netuno_task_queue.json (scripts/task_queue.cjs)
+task_queue.json
