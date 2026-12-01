@@ -120,42 +120,61 @@ export const optimizeRouteEuclidean = (hidrantes, startLat, startLng) => {
 
   // Fase 2: 2-Opt Global para desarmar laços cruzados e idas-e-voltas (zig-zag)
   // Roda sobre a rota euclidiana completa sem restrições
+  // Avalia cada inversão pelo delta das 2 arestas trocadas (O(1)) e inverte no lugar, com teto
+  // de tempo: a versão antiga copiava a rota e recalculava a distância total a cada candidato
+  // (O(n³) por passada) e travava o navegador por minutos em missões com centenas de hidrantes.
   if (route.length > 3) {
+    const n = route.length;
+    const lat = new Float64Array(n);
+    const lng = new Float64Array(n);
+    for (let i = 0; i < n; i++) {
+      lat[i] = route[i].numLatitude;
+      lng[i] = route[i].numLongitude;
+    }
+    const swap = (arr, a, b) => { const t = arr[a]; arr[a] = arr[b]; arr[b] = t; };
+    const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+    const MAX_2OPT_EUCLIDEAN_PASSES = 50;
+    const TIME_BUDGET_MS = 150;
+    const deadline = now() + TIME_BUDGET_MS;
+    // Até 200 pontos mantém a estratégia original (recomeça do início a cada melhoria, até 50 vezes),
+    // que gera exatamente as mesmas rotas de antes. Acima disso, passadas completas convergem melhor
+    // dentro do teto de tempo.
+    const restartOnImprove = n <= 200;
+
     let improved = true;
-    let iter = 0;
-    const MAX_2OPT_EUCLIDEAN_ITER = 50;
+    let pass = 0;
+    let outOfTime = false;
 
-    const calcEuclideanTotalDist = (list) => {
-      let d = calculateDistanceMeters(startLat, startLng, list[0].numLatitude, list[0].numLongitude);
-      for (let i = 0; i < list.length - 1; i++) {
-        d += calculateDistanceMeters(list[i].numLatitude, list[i].numLongitude, list[i + 1].numLatitude, list[i + 1].numLongitude);
-      }
-      return d;
-    };
-
-    let bestDist = calcEuclideanTotalDist(route);
-
-    while (improved && iter < MAX_2OPT_EUCLIDEAN_ITER) {
+    while (improved && !outOfTime && pass < MAX_2OPT_EUCLIDEAN_PASSES) {
       improved = false;
-      iter++;
+      pass++;
 
-      for (let i = 0; i < route.length - 1; i++) {
-        for (let k = i + 1; k < route.length; k++) {
-          // Inverte o subsegmento entre i e k
-          const candidate = [
-            ...route.slice(0, i),
-            ...route.slice(i, k + 1).reverse(),
-            ...route.slice(k + 1)
-          ];
-          const newDist = calcEuclideanTotalDist(candidate);
-          if (newDist + 2 < bestDist) { // Ganho mínimo de 2 metros
-            route = candidate;
-            bestDist = newDist;
+      for (let i = 0; i < n - 1 && !outOfTime; i++) {
+        const pLat = i === 0 ? startLat : lat[i - 1];
+        const pLng = i === 0 ? startLng : lng[i - 1];
+
+        for (let k = i + 1; k < n; k++) {
+          // Rota aberta (fim livre): inverter [i..k] troca a aresta de entrada e, se houver, a de saída.
+          const hasNext = k + 1 < n;
+          let oldCost = calculateDistanceMeters(pLat, pLng, lat[i], lng[i]);
+          let newCost = calculateDistanceMeters(pLat, pLng, lat[k], lng[k]);
+          if (hasNext) {
+            oldCost += calculateDistanceMeters(lat[k], lng[k], lat[k + 1], lng[k + 1]);
+            newCost += calculateDistanceMeters(lat[i], lng[i], lat[k + 1], lng[k + 1]);
+          }
+          if (newCost + 2 < oldCost) { // Ganho mínimo de 2 metros
+            for (let a = i, b = k; a < b; a++, b--) {
+              swap(route, a, b);
+              swap(lat, a, b);
+              swap(lng, a, b);
+            }
             improved = true;
-            break;
+            if (restartOnImprove) break;
           }
         }
-        if (improved) break;
+        if (improved && restartOnImprove) break;
+
+        if ((i & 15) === 0 && now() > deadline) outOfTime = true;
       }
     }
   }
