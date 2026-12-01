@@ -164,7 +164,7 @@ export const mapRelatoToAnswers = (relato, statusHint = null) => {
   if (/\binoperante\b|\bnao operante\b|\binativo\b/.test(t)) status = 'INOPERANTE';
   else if (/\boperante\b|\bativo\b|\bfuncionando\b/.test(t)) status = 'OPERANTE';
   else if (statusHint === 'OPERANTE' || statusHint === 'INOPERANTE') status = statusHint;
-  else if (/ok/.test(t)) status = 'OPERANTE'; // anotação de campo "45 - OK"
+  else if (/\bok\b/.test(t)) status = 'OPERANTE'; // anotação de campo "45 - OK"
 
   let q1 = 'SIM';
   if (take(/(falta(ndo)?|sem) (a )?luva|luva (faltando|ausente)|falta cabecote/)) q1 = 'NÃO, FALTA LUVA';
