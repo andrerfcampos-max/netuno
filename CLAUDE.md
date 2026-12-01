@@ -47,7 +47,9 @@ node scripts/task_queue.cjs status
 
 ## Fotos de perfil dos hidrantes — modelo oficial: Sniper V9 (mosaico)
 Toda extração de fotos de hidrantes, de qualquer cidade e em qualquer conversa, usa **`scripts/extract_hydrants_sniper.cjs` (Sniper V9)**.
-Leia a regra 9 do `GEMINI.md` e o `STREETVIEW_PIPELINE.md` antes de rodar. Resumo: `--ra=<cidade>` (+ `--limit=N`), `--lote` para
-cidades inteiras (50% mais barato, rode em segundo plano; `--nao-esperar` envia e sai, `--retomar` continua depois, mesmo após
-desligar o PC — estado em `.sniper_estado/`), `--skip-audited` para não repetir auditados, `--sem-gravar` para teste.
-Não filtrar hidrantes soterrados/tampa concretada. Confira algumas fotos aprovadas antes do commit.
+Leia a regra 9 do `GEMINI.md` e o `STREETVIEW_PIPELINE.md` antes de rodar. **Modo único, sempre em lote (o mais econômico):**
+não há modo a escolher. Use `--ra=<cidade>` (+ `--limit=N`) ou `--missing`; sem argumentos o script só termina lotes pendentes.
+Toda execução retoma sozinha os lotes que ficaram pendentes (PC desligado etc.), então rode em segundo plano. **Não entre na fila
+antes**: o script entra na fila só para gravar a base e deixa o lock com você para build/commit/push (`complete` depois).
+`--skip-audited` para não repetir auditados, `--sem-gravar` para teste. Não filtrar hidrantes soterrados/tampa concretada.
+Confira algumas fotos aprovadas antes do commit.

@@ -13,8 +13,10 @@
 2. **Etapa 1 — Mosaico da posição inicial:** baixa 4 vistas 640x480 do mesmo ponto — frente para o GPS (FOV 65°), 180° calçada oposta (FOV 65°), +25° e -25° (FOV 60°) — e monta um mosaico 2x2 (1288x968, faixas brancas de 8 px). **Uma chamada** ao `gemini-3.8-flash` (raciocínio normal, prompt pericial do CBMDF) responde quadro, `centro_x`, confiança (mínimo 70), descrição, referência ou causa da rejeição.
 3. **Etapa 2 — Contorno:** só para os não achados, até 2 posições a ~15 m na via (mesma lógica de passos do V8), cada uma com seu mosaico, **numa única chamada** com as 2 imagens (A e B).
 4. **Foto final sem nova IA:** ângulo = direção da vista do quadro + (`centro_x` − 0,5) × FOV. Salva FOV 50° em 800x600 (`[ID].jpeg`) e 1200x900 (`[ID]_hd.jpeg`).
-5. **Modo `--lote`:** os pedidos de cada etapa vão pela **API Batch** do Gemini (50% mais barata, até 18 MB por lote, aguarda com polling; o que não voltar é refeito no modo síncrono).
-6. **Retomada:** no modo lote, o estado (opções, posições dos carros, ângulos, lotes enviados e respostas já recebidas) é gravado em `.sniper_estado/<ra>_<data>.json`. Com `--nao-esperar` o script envia e sai; o PC pode ser desligado. `--retomar` busca as respostas no Google e segue até salvar as fotos. Os mosaicos não ficam no estado: se for preciso refazer um pedido, o mosaico é remontado a partir das posições salvas. A planilha é relida na hora de gravar, para não sobrescrever alterações feitas por outras tarefas no intervalo.
+5. **Modo único, sempre em lote:** os pedidos de cada etapa vão pela **API Batch** do Gemini (50% mais barata, até 18 MB por envio, aguarda com polling). Não há opção síncrona a escolher.
+6. **Retomada automática:** o estado (opções, posições dos carros, ângulos, lotes enviados e respostas recebidas) fica em `.sniper_estado/<ra>_<data>.json`. **Toda execução começa terminando os lotes pendentes** (mais antigos primeiro) e só depois faz o trabalho novo; sem argumentos, o script apenas termina os pendentes. Os mosaicos não ficam no estado: quando preciso, são remontados a partir das posições salvas.
+7. **Proteções:** lote vencido, com falha ou não encontrado é reenviado 1 vez; se falhar de novo, a etapa é feita no modo síncrono (preço cheio, sem perder o trabalho). Pedido sem resposta válida é refeito individualmente.
+8. **Fila de tarefas:** as fotos (arquivos novos da pasta da RA) são baixadas fora da fila; o script entra na fila (`task_queue.cjs`) só para gravar planilhas e JSON/CSV, relendo a planilha antes para não sobrescrever alterações de outras conversas, e mantém o lock para o agente fazer build/commit/push.
 
 ### Por que é mais barato
 O Gemini 3.8 cobra cada imagem por ~**1.100 tokens fixos**, independentemente do tamanho: um mosaico com 4 vistas custa o mesmo que 1 foto. O V8 fazia uma chamada por ângulo (até 12 por hidrante + 1 de diagnóstico).
@@ -26,16 +28,16 @@ O Gemini 3.8 cobra cada imagem por ~**1.100 tokens fixos**, independentemente do
 | Chamadas de IA por hidrante | ~7 | **1,31** |
 | Tokens de entrada por hidrante | ~9.100 | ~2.240 |
 | Tokens de saída + raciocínio por hidrante | ~1.870 | ~1.260 |
-| Custo estimado por hidrante | ~R$ 0,08 | ~R$ 0,04 (síncrono) / ~R$ 0,02 (`--lote`) |
+| Custo estimado por hidrante | ~R$ 0,08 | ~R$ 0,02 (sempre em lote) |
 
 **Lição do teste econômico (não repetir):** desligar o raciocínio do 3.8 Flash ou trocar a confirmação por modelos gratuitos (3.5 Flash Lite / Gemma) derrubou o acerto para 66%. O raciocínio normal é necessário. A cota gratuita (500/dia no Flash Lite, 20/dia no 3.8 Flash) não dá conta do DF.
 
 ### Comandos
 ```bash
-node scripts/extract_hydrants_sniper.cjs --ra=gama --limit=30          # lote pequeno, síncrono
-node scripts/extract_hydrants_sniper.cjs --ra=ceilandia --lote         # cidade inteira, 50% mais barato
-node scripts/extract_hydrants_sniper.cjs --ra=ceilandia --lote --nao-esperar   # envia e sai (PC pode desligar)
-node scripts/extract_hydrants_sniper.cjs --retomar                     # continua o lote pendente mais recente
+node scripts/extract_hydrants_sniper.cjs --ra=gama --limit=30          # 30 faltantes do Gama
+node scripts/extract_hydrants_sniper.cjs --ra=ceilandia                # Ceilândia inteira
+node scripts/extract_hydrants_sniper.cjs --missing                     # faltantes do DF inteiro
+node scripts/extract_hydrants_sniper.cjs                               # só termina lotes pendentes
 node scripts/extract_hydrants_sniper.cjs --ra=gama --skip-audited --report=relatorio_auditoria_sniper_lote2.json
 node scripts/extract_hydrants_sniper.cjs --ra=gama --limit=5 --sem-gravar --debug-dir=<pasta>   # teste
 ```

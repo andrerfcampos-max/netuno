@@ -92,7 +92,7 @@ Você atua como Engenheiro de Software e Arquitetos neste projeto. Nosso método
      - **Foto final sem IA extra:** o ângulo sai do quadro + `centro_x` informados pela IA; foto em zoom tático FOV 50° (800x600 e 1200x900 HD).
      - **Filtros grátis antes da IA:** sem cobertura Street View, panorama a mais de 60 m do GPS e hidrantes "removido/não encontrado" são rejeitados sem gastar chamada. **NÃO** filtrar hidrantes marcados como soterrados ou com tampa concretada (decisão do usuário).
      - **Validação (gabarito de Sobradinho, 65 hidrantes):** achou 45 dos 49 hidrantes conhecidos e mais 7 que o V8 perdia, com **1,31 chamada por hidrante** (V8: ~7) e ~2.200 tokens de entrada por hidrante (V8: ~9.100).
-     - **Custo:** ~R$ 0,04 por hidrante no modo síncrono, ~R$ 0,02 com `--lote`. O saldo pré-pago fica em Google AI Studio > Faturamento (projeto "Projeto do Gemini", chave "Netuno - Sniper Hidrantes Oficial"); recarga automática desligada.
+     - **Modo único, sempre em LOTE (o mais econômico):** todo pedido vai pela API Batch do Gemini (50% mais barata). Não existe modo a escolher. Custo ~R$ 0,02 por hidrante. O saldo pré-pago fica em Google AI Studio > Faturamento (projeto "Projeto do Gemini", chave "Netuno - Sniper Hidrantes Oficial"); recarga automática desligada.
      - **Pool de Chaves:** Suporte a múltiplas chaves no `.env` separadas por vírgula (`GEMINI_API_KEY=key1,key2`).
    - **Estrutura de Armazenamento:**
      - As fotos são salvas em `public/hidrantes/[ra]/[NOM_HIDRANTE].jpeg` e `[NOM_HIDRANTE]_hd.jpeg`.
@@ -102,10 +102,10 @@ Você atua como Engenheiro de Software e Arquitetos neste projeto. Nosso método
    - **Mapeamento Interno das Intenções do Usuário (Executado pelo Agente via Terminal):**
      - Por Região Administrativa: `node scripts/extract_hydrants_sniper.cjs --ra=[nome_da_ra]` (ex: `--ra=gama`, `--ra=ceilandia`, `--ra=sudoeste`).
      - Faltantes no DF inteiro: `node scripts/extract_hydrants_sniper.cjs --missing`.
-     - Quantidade/lote: anexar `--limit=N`. Refazer/forçar: anexar `--force`.
-     - **Cidade inteira ou lotes grandes (>50): anexar `--lote`** (API Batch, 50% mais barata; as respostas podem levar de minutos a horas, então rode em segundo plano).
-     - **Retomada do lote (PC pode ser desligado):** o estado de cada lote fica em `.sniper_estado/` (fora do Git). Para enviar e sair na hora: `--lote --nao-esperar`. Para continuar depois, em qualquer conversa (ex.: *"continue o lote de fotos de Ceilândia"*): `node scripts/extract_hydrants_sniper.cjs --retomar` (pega o lote pendente mais recente) ou `--retomar=<arquivo.json>`. Retomar em até 1-2 dias (o Google guarda as respostas por tempo limitado).
-     - **Fila durante o lote:** quem envia com `--nao-esperar` libera a fila (`complete`) logo após o envio, pois nada foi gravado na base. A retomada é uma nova tarefa na fila (`enqueue`/`wait`), porque é nela que fotos, planilhas e JSON são gravados.
+     - Quantidade: anexar `--limit=N`. Refazer/forçar: anexar `--force`.
+     - **Retomada automática:** toda execução do Sniper primeiro termina sozinha os lotes que ficaram pendentes (PC desligado, sessão fechada, queda de internet) e só depois começa o trabalho novo. O estado fica em `.sniper_estado/` (fora do Git). Se o usuário disser *"continue as fotos"* sem cidade nova, rode o script sem argumentos (só termina os pendentes). Lote vencido ou com falha é reenviado sozinho 1 vez; se falhar de novo, aquela etapa é feita no modo síncrono (preço cheio, sem perder o trabalho).
+     - **Tempo:** o Google devolve o lote em minutos ou horas (até 24 h). Rode o script em segundo plano e avise o usuário que ele pode deixar o PC ligado ou desligar; se desligar, o próximo pedido de fotos retoma.
+     - **Fila de tarefas:** NÃO entre na fila antes de rodar o Sniper (a espera do Google pode levar horas e travaria as outras conversas). O próprio script entra na fila (`enqueue`/`wait`) só na hora de gravar planilhas e JSON/CSV e **mantém o lock** ao terminar: o agente faz `npm run build`, commit e push e depois `node scripts/task_queue.cjs complete <TASK>` (o ID aparece no final da saída). Se a conversa já tiver um lock por outro motivo, passe `--task=TASK-N`.
      - Não repetir hidrantes já auditados em relatórios anteriores da RA: `--skip-audited`. Relatório com outro nome (sem sobrescrever o anterior): `--report=relatorio_auditoria_sniper_loteN.json`.
      - Teste sem gravar fotos nem base: `--sem-gravar` (com `--debug-dir=<pasta>` para guardar os mosaicos rejeitados).
    - **Conferência obrigatória:** antes do commit, abra algumas fotos aprovadas (e mosaicos rejeitados, se houver `--debug-dir`) para confirmar que mostram hidrante real.

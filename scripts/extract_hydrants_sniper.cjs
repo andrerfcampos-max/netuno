@@ -9,15 +9,18 @@
  *   Foto final: o angulo sai do quadro + centro_x informados pela IA (sem nova chamada).
  * Validado no gabarito de Sobradinho: 45/49 hidrantes + 7 que o V8 perdia, com 1,31 chamada por hidrante.
  *
+ * MODO UNICO (o mais economico): SEMPRE API Batch do Gemini (50% mais barata), sem opcao a escolher.
+ *   - Estado de cada lote em .sniper_estado/ : se o PC desligar, nada se perde.
+ *   - Toda execucao primeiro RETOMA SOZINHA os lotes pendentes e so depois comeca o trabalho novo.
+ *   - Lote vencido/falho e reenviado 1 vez; se falhar de novo, a etapa e feita no modo sincrono.
+ *   - So entra na fila de tarefas (task_queue) na hora de gravar a base; o lock fica com a conversa
+ *     para build/commit/push (complete depois). --task=TASK-N reaproveita um lock ja obtido.
+ *
  * Uso:
- *   node scripts/extract_hydrants_sniper.cjs --ra=gama [--limit=30] [--missing|--force] [--skip-audited]
- *        [--lote [--nao-esperar]] [--sem-gravar] [--report=nome.json] [--debug-dir=pasta]
- *   node scripts/extract_hydrants_sniper.cjs --retomar[=arquivo.json] [--nao-esperar]
- *   --lote         usa a API Batch do Gemini (50% mais barata; respostas podem levar minutos/horas).
- *                  O estado fica em .sniper_estado/ : o PC pode ser desligado e o trabalho retomado depois.
- *   --nao-esperar  envia o lote e sai na hora (retome depois com --retomar)
- *   --retomar      busca as respostas de um lote pendente e segue ate salvar as fotos
- *   --sem-gravar   roda a analise sem salvar fotos nem alterar a base (teste)
+ *   node scripts/extract_hydrants_sniper.cjs --ra=gama [--limit=30] [--force] [--skip-audited] [--report=nome.json]
+ *   node scripts/extract_hydrants_sniper.cjs --missing          (faltantes do DF inteiro)
+ *   node scripts/extract_hydrants_sniper.cjs                    (so termina lotes pendentes)
+ *   --sem-gravar [--debug-dir=pasta]   teste: analisa sem salvar fotos nem alterar a base
  */
 const fs = require('fs');
 const path = require('path');
@@ -217,7 +220,7 @@ async function askSync(request) {
 }
 
 /** Modo lote: envia os pedidos pela API Batch (50% mais barata) e aguarda as respostas. */
-// ===================== API Batch (modo --lote) com retomada =====================
+// ===================== API Batch com retomada =====================
 
 function chunkItems(items) {
   const chunks = [];
@@ -338,10 +341,9 @@ function loadState(which) {
   return st;
 }
 
-function printResumeHint(st) {
-  console.log('\n   💡 Pode desligar o PC: o Google continua processando o lote.');
-  console.log(`   💡 Para continuar depois: node scripts/extract_hydrants_sniper.cjs --retomar=${path.basename(st.file)}`);
-  console.log('      (ou só --retomar para pegar o lote pendente mais recente). O Google guarda as respostas por tempo limitado: retome em até 1-2 dias.\n');
+function printResumeHint() {
+  console.log('\n   💡 Lote entregue ao Google. Se o PC desligar, nada se perde: a próxima execução do Sniper');
+  console.log('      (qualquer pedido de fotos) retoma este lote automaticamente antes do trabalho novo.\n');
 }
 
 // ===================== Etapas =====================
@@ -398,7 +400,13 @@ async function prepare(opts) {
   return st;
 }
 
-/** Roda uma etapa de IA (sincrona ou em lote), com memoria dos mosaicos ja montados. */
+/**
+ * Roda uma etapa de IA SEMPRE pela API Batch (50% mais barata), com protecoes:
+ *  - estado gravado logo apos o envio (PC pode desligar; a proxima execucao retoma sozinha);
+ *  - lote vencido/falho/sumido e reenviado 1 vez (mosaicos remontados das posicoes salvas);
+ *  - se o reenvio tambem falhar, a etapa e feita no modo sincrono (preco cheio, mas sem perder o trabalho);
+ *  - pedido sem resposta valida e refeito individualmente no modo sincrono.
+ */
 async function runStage(st, stage, list, buildItem, jpgMem) {
   const key = `respostas${stage}`;
   if (st[key]) return st[key];
@@ -413,21 +421,32 @@ async function runStage(st, stage, list, buildItem, jpgMem) {
     return items;
   };
 
-  let results;
-  if (st.opts.useBatch) {
-    const refKey = `lotes${stage}`;
-    if (!st[refKey]) {
-      const items = await makeItems();
-      st[refKey] = await submitBatch(items, `etapa${stage}`);
-      st.fase = `aguardando_etapa${stage}`;
-      saveState(st);
-      printResumeHint(st);
-      if (st.opts.naoEsperar) return null;
+  const refKey = `lotes${stage}`;
+  const retryKey = `reenvios${stage}`;
+  let results = null;
+  while (!results) {
+    try {
+      if (!st[refKey]) {
+        st[refKey] = await submitBatch(await makeItems(), `etapa${stage}`);
+        st.fase = `aguardando_etapa${stage}`;
+        saveState(st);
+        printResumeHint();
+        if (st.opts.naoEsperar) return null;
+      }
+      results = await collectBatch(st[refKey], !st.opts.naoEsperar);
+      if (!results) return null;
+    } catch (err) {
+      st[retryKey] = (st[retryKey] || 0) + 1;
+      console.log(`   ⚠️ Problema no lote da etapa ${stage}: ${err.message}`);
+      if (st[retryKey] <= 1) {
+        console.log('   🔁 Reenviando o lote ao Google...');
+        delete st[refKey];
+        saveState(st);
+        continue;
+      }
+      console.log('   🔁 Reenvio também falhou: fazendo esta etapa no modo síncrono (preço cheio, sem perder o trabalho).');
+      results = await runSync(await makeItems());
     }
-    results = await collectBatch(st[refKey], !st.opts.naoEsperar);
-    if (!results) { printResumeHint(st); return null; }
-  } else {
-    results = await runSync(await makeItems());
   }
   // Pedidos sem resposta valida sao refeitos no modo sincrono (remontando o mosaico se preciso)
   const missing = list.filter(c => !results[c.nom]);
@@ -470,21 +489,14 @@ async function finalize(st) {
   }
 
   console.log(`\n📸 Salvando ${found.length} fotos de perfil...`);
-  // Le a base de novo: entre o envio do lote e a retomada outras tarefas podem ter alterado a planilha
-  const workbook = xlsx.readFile(DB_PATH_PUBLIC);
-  const sheetName = workbook.SheetNames[0];
-  const allRows = xlsx.utils.sheet_to_json(workbook.Sheets[sheetName]);
-  const byNom = {};
-  allRows.forEach(row => { byNom[row.nomHidrante] = row; });
+  // As fotos sao arquivos novos da pasta da RA: podem ser baixadas antes de entrar na fila
   for (const { c, r, meta, etapa } of found) {
     const { vista, heading } = headingFrom(meta, r);
-    const relativeUrl = `/hidrantes/${c.folder}/${c.nom}.jpeg`;
     if (!opts.dryRun) {
       const dir = path.join(ROOT, 'public', 'hidrantes', c.folder);
       fs.mkdirSync(dir, { recursive: true });
       fs.writeFileSync(path.join(dir, `${c.nom}.jpeg`), await downloadStreetView(meta.carLat, meta.carLng, heading, 50, 800, 600));
       fs.writeFileSync(path.join(dir, `${c.nom}_hd.jpeg`), await downloadStreetView(meta.carLat, meta.carLng, heading, 50, 1200, 900));
-      if (byNom[c.nom]) byNom[c.nom].fotoPerfil = relativeUrl;
     }
     approved.push({
       nom: c.nom, codHidrante: c.cod, folderName: c.folder, confianca: r.confianca, descricao: r.descricao, referencia: r.referencia,
@@ -494,7 +506,16 @@ async function finalize(st) {
   }
 
   if (!opts.dryRun) {
+    // Planilhas e JSON/CSV oficiais sao compartilhados com outras conversas: so grava com o lock da fila
+    await acquireLock();
     console.log('\n📦 Salvando base de dados (xlsx raiz e public)...');
+    // Le a base de novo: entre o envio do lote e agora outras tarefas podem ter alterado a planilha
+    const workbook = xlsx.readFile(DB_PATH_PUBLIC);
+    const sheetName = workbook.SheetNames[0];
+    const allRows = xlsx.utils.sheet_to_json(workbook.Sheets[sheetName]);
+    const byNom = {};
+    allRows.forEach(row => { byNom[row.nomHidrante] = row; });
+    for (const { c } of found) if (byNom[c.nom]) byNom[c.nom].fotoPerfil = `/hidrantes/${c.folder}/${c.nom}.jpeg`;
     const wb = xlsx.utils.book_new();
     xlsx.utils.book_append_sheet(wb, xlsx.utils.json_to_sheet(allRows), sheetName);
     xlsx.writeFile(wb, DB_PATH_PUBLIC);
@@ -514,7 +535,8 @@ async function finalize(st) {
   const report = {
     gerado_em: now(),
     versao: 'Sniper V9 (mosaico 2x2)',
-    modo_ia: opts.useBatch ? 'batch' : 'sincrono',
+    modo_ia: 'batch',
+    reenvios_lote: (st.reenvios1 || 0) + (st.reenvios2 || 0),
     filtro_ra: opts.targetRA || 'todas',
     total_processados: st.total,
     total_aprovados: approved.length,
@@ -536,50 +558,93 @@ async function finalize(st) {
   console.log(`   🔢 Tokens: ${stats.tokensEntrada} entrada | ${stats.tokensSaida} saída | ${stats.tokensRaciocinio} raciocínio`);
   console.log(`   🖼️  Imagens Street View: ${stats.imagensStreetView}`);
   console.log(`   📄 Relatório: ${reportPath}`);
+  if (lockTask) console.log(`   🔒 Lock da fila mantido: ${lockTask} — faça build/commit/push e depois: node scripts/task_queue.cjs complete ${lockTask}`);
   console.log('==========================================================\n');
+}
+
+// ===================== Fila de tarefas (so na hora de gravar a base) =====================
+
+let lockTask = null;
+async function acquireLock() {
+  if (lockTask) return;
+  const queue = require('./task_queue.cjs');
+  const preset = process.argv.slice(2).find(a => a.startsWith('--task='));
+  if (preset) {
+    lockTask = preset.split('=')[1].trim();
+    console.log(`\n🔒 Usando o lock da fila já obtido pela conversa: ${lockTask}`);
+  } else {
+    const item = queue.enqueue('Sniper V9: gravar fotos de perfil na base', 'sniper-v9');
+    lockTask = item.id;
+    console.log(`\n🔒 Entrando na fila para gravar a base: ${lockTask}`);
+    if (!(await queue.waitTurn(lockTask, 4 * 3600))) {
+      throw new Error(`A fila não liberou ${lockTask} em 4 h. As respostas do Google ficaram salvas e serão gravadas na próxima execução.`);
+    }
+  }
+  queue.heartbeat(lockTask);
+  const timer = setInterval(() => { try { queue.heartbeat(lockTask); } catch (e) {} }, 10 * 60 * 1000);
+  timer.unref();
+}
+
+function pendingStateFiles() {
+  if (!fs.existsSync(STATE_DIR)) return [];
+  return fs.readdirSync(STATE_DIR).filter(f => f.endsWith('.json')).map(f => path.join(STATE_DIR, f))
+    .filter(f => { try { return JSON.parse(fs.readFileSync(f, 'utf8')).fase !== 'concluido'; } catch (e) { return false; } })
+    .sort((a, b) => fs.statSync(a).mtimeMs - fs.statSync(b).mtimeMs);
 }
 
 async function run() {
   const args = process.argv.slice(2);
   const arg = (name) => { const a = args.find(x => x === `--${name}` || x.startsWith(`--${name}=`)); return a ? (a.includes('=') ? a.split('=').slice(1).join('=').trim() : 'true') : null; };
+  const naoEsperar = args.includes('--nao-esperar'); // uso interno em testes
 
   console.log('==========================================================');
-  console.log('🎯 SNIPER V9 — MOSAICO 2x2 (1 chamada de IA por posição)');
+  console.log('🎯 SNIPER V9 — MOSAICO 2x2 EM LOTE (modo único, o mais econômico)');
   console.log('==========================================================');
 
-  let st;
-  const jpgMem = new Map();
-  if (arg('retomar')) {
-    st = loadState(arg('retomar'));
-    if (args.includes('--nao-esperar')) st.opts.naoEsperar = true; else st.opts.naoEsperar = false;
-    console.log(`🔄 Retomando ${path.basename(st.file)} (fase: ${st.fase}, RA: ${st.opts.targetRA || 'todas'}, ${st.ctx.length} hidrantes em análise)\n`);
-  } else {
-    const opts = {
-      targetRA: arg('ra') ? arg('ra').toLowerCase() : null,
-      forceRefetch: args.includes('--force'),
-      skipAudited: args.includes('--skip-audited'),
-      useBatch: args.includes('--lote'),
-      naoEsperar: args.includes('--nao-esperar'),
-      dryRun: args.includes('--sem-gravar'),
-      limit: arg('limit') ? parseInt(arg('limit'), 10) : Infinity,
-      reportFileName: arg('report') || 'relatorio_auditoria_sniper.json',
-      debugDir: arg('debug-dir')
-    };
-    console.log(`Filtro RA: ${opts.targetRA || 'TODAS'} | Modo: ${opts.forceRefetch ? 'REFAZER (--force)' : 'FALTANTES'}`);
-    console.log(`IA: ${MODEL} ${opts.useBatch ? 'via API Batch (--lote, 50% mais barata)' : 'síncrona'}${opts.dryRun ? ' | SEM GRAVAR (teste)' : ''}`);
-    console.log(`Limite: ${opts.limit === Infinity ? 'sem limite' : opts.limit}\n`);
-    st = await prepare(opts);
-    if (opts.useBatch) {
-      st.file = path.join(STATE_DIR, `${opts.targetRA || 'df'}_${new Date().toISOString().replace(/[:.]/g, '-')}.json`);
-      saveState(st);
-    }
+  // 1) Retomada automatica: antes de qualquer trabalho novo, termina os lotes que ficaram pendentes
+  //    (PC desligado, sessao fechada, queda de internet...). Mais antigos primeiro.
+  const pendentes = arg('retomar') && arg('retomar') !== 'true' ? [loadState(arg('retomar')).file] : pendingStateFiles();
+  for (const file of pendentes) {
+    for (const k of Object.keys(stats)) stats[k] = 0;
+    const pst = loadState(file);
+    pst.opts.naoEsperar = naoEsperar;
+    console.log(`\n🔄 Retomando lote pendente ${path.basename(pst.file)} (fase: ${pst.fase}, RA: ${pst.opts.targetRA || 'todas'}, ${pst.ctx.length} hidrantes)`);
+    if (!(await processState(pst))) return;
   }
+
+  // 2) Trabalho novo, se foi pedido: --ra=<cidade> (e/ou --limit, --force) ou --missing para o DF inteiro
+  const targetRA = arg('ra') ? arg('ra').toLowerCase() : null;
+  if (!targetRA && !args.includes('--missing') && !args.includes('--force')) {
+    console.log(pendentes.length ? '\n✅ Lotes pendentes concluídos. Nenhum pedido novo.' : '\nℹ️ Nenhum lote pendente e nenhum pedido novo (use --ra=<cidade> ou --missing).');
+    return;
+  }
+  for (const k of Object.keys(stats)) stats[k] = 0;
+  const opts = {
+    targetRA,
+    forceRefetch: args.includes('--force'),
+    skipAudited: args.includes('--skip-audited'),
+    naoEsperar,
+    dryRun: args.includes('--sem-gravar'),
+    limit: arg('limit') ? parseInt(arg('limit'), 10) : Infinity,
+    reportFileName: arg('report') || 'relatorio_auditoria_sniper.json',
+    debugDir: arg('debug-dir')
+  };
+  console.log(`\nFiltro RA: ${opts.targetRA || 'TODAS'} | Modo: ${opts.forceRefetch ? 'REFAZER (--force)' : 'FALTANTES'} | Limite: ${opts.limit === Infinity ? 'sem limite' : opts.limit}`);
+  console.log(`IA: ${MODEL} via API Batch (50% mais barata)${opts.dryRun ? ' | SEM GRAVAR (teste)' : ''}\n`);
+  const st = await prepare(opts);
+  st.file = path.join(STATE_DIR, `${opts.targetRA || 'df'}_${new Date().toISOString().replace(/[:.]/g, '-')}.json`);
+  saveState(st);
+  await processState(st);
+}
+
+async function processState(st) {
+  const jpgMem = new Map();
   if (st.opts.debugDir) fs.mkdirSync(st.opts.debugDir, { recursive: true });
 
   // Etapa 1: um mosaico por hidrante
   console.log(`\n🤖 Etapa 1: analisando ${st.ctx.length} mosaicos...`);
   const r1 = await runStage(st, 1, st.ctx, async (c, ensureJpg) => makeRequest(PROMPT_1, [await ensureJpg(`${c.nom}#0`, c.mos0)]), jpgMem);
-  if (!r1) return;
+  if (!r1) return false;
   const pending = st.ctx.filter(c => { const a = r1[c.nom]; return !(a && a.encontrado && a.confianca >= MIN_CONFIANCA); });
   console.log(`   ✅ Achados na posição inicial: ${st.ctx.length - pending.length} | 🚗 Para contornar: ${pending.length}`);
 
@@ -599,9 +664,10 @@ async function run() {
     for (const [i, m] of c.stepMos.entries()) jpgs.push(await ensureJpg(`${c.nom}#s${i}`, m));
     return makeRequest(jpgs.length === 2 ? PROMPT_2 : PROMPT_1, jpgs);
   }, jpgMem);
-  if (!r2) return;
+  if (!r2) return false;
 
   await finalize(st);
+  return true;
 }
 
 run().catch(err => {
