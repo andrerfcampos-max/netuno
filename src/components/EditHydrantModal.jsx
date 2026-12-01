@@ -961,11 +961,16 @@ const EditHydrantModal = ({ hidrante, onClose, onSave, onDeleteHydrant, currentU
                 <button
                   type="button"
                   onClick={() => {
-                    if (onDeleteHydrant) {
-                      onDeleteHydrant(hidrante);
+                    try {
+                      if (onDeleteHydrant) {
+                        onDeleteHydrant(hidrante);
+                      }
+                    } catch (err) {
+                      console.error('Erro ao excluir hidrante:', err);
+                    } finally {
+                      setShowConfirmDelete(false);
+                      onClose();
                     }
-                    setShowConfirmDelete(false);
-                    onClose();
                   }}
                   className="px-4 py-2 bg-red-600 hover:bg-red-500 text-white font-bold rounded-lg text-xs transition-colors shadow-lg shadow-red-950/50 flex items-center justify-center gap-1.5 cursor-pointer"
                 >

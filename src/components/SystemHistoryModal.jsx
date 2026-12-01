@@ -266,33 +266,75 @@ export default function SystemHistoryModal({
     e.stopPropagation();
     if (!onEditInspection) return;
 
-    // Tenta localizar o hidrante real correspondente na base
-    const targetHydrant = (hidrantes || []).find(h => {
-      const allIds = getHydrantAllIds(h);
-      if (item.entityId && allIds.includes(String(item.entityId))) return true;
-      if (item.entityName && allIds.includes(String(item.entityName))) return true;
-      if (item.entityId && String(h.codHidrante) === String(item.entityId)) return true;
-      if (item.entityName && String(h.nomHidrante) === String(item.entityName)) return true;
-      return false;
-    });
+    const targetHydrant = findHydrantForLog(item);
 
     if (targetHydrant) {
       onEditInspection(targetHydrant);
       onClose();
     } else {
-      // Fallback seguro com dados do log para abrir o modal de edição
-      const fallbackH = {
-        _internalId: item.entityId || `hist_${item.id}`,
-        codHidrante: item.entityId,
-        nomHidrante: item.entityName || item.entityId,
-        dscLocalidade: item.location || '',
-        numLatitude: item.coords?.lat,
-        numLongitude: item.coords?.lng,
-        _isEditing: true
-      };
-      onEditInspection(fallbackH);
-      onClose();
+      // Não abre card vazio: sem o hidrante real na base não há dados para exibir/editar
+      alert(`Hidrante "${item.entityName || item.entityId || ''}" não foi localizado na base carregada. Verifique filtros/sincronização e tente novamente.`);
     }
+  };
+
+  // Localiza o hidrante real correspondente a um registro do histórico,
+  // tolerando "CÓDIGO - endereço", variações de zeros/espaços e IDs legados
+  const findHydrantForLog = (item) => {
+    const list = hidrantes || [];
+    if (list.length === 0) return null;
+
+    const candidates = new Set();
+    const addCand = (v) => {
+      const s = String(v ?? '').trim();
+      if (!s) return;
+      candidates.add(s);
+      candidates.add(s.toUpperCase());
+      candidates.add(s.toUpperCase().replace(/[\s\-_]/g, ''));
+    };
+    addCand(item.entityId);
+    addCand(item.entityName);
+    addCand(String(item.entityName || '').split(' - ')[0]);
+    addCand(String(item.title || '').split(':').slice(1).join(':'));
+    const canonical = resolveHydrantKey(item);
+    addCand(canonical);
+
+    // 1) Correspondência por qualquer identificador conhecido do hidrante
+    const byId = list.find(h => {
+      const allIds = getHydrantAllIds(h);
+      return allIds.some(id => {
+        const s = String(id).trim().toUpperCase();
+        return candidates.has(s) || candidates.has(s.replace(/[\s\-_]/g, ''));
+      });
+    });
+    if (byId) return byId;
+
+    // 2) Correspondência pela chave canônica (mesmo mapa usado nos contadores)
+    if (canonical) {
+      const byCanonical = list.find(h =>
+        String(h.nomHidrante || h.codHidrante || h._internalId || '').trim().toUpperCase() === canonical
+      );
+      if (byCanonical) return byCanonical;
+    }
+
+    // 3) Último recurso: hidrante mais próximo das coordenadas registradas (até ~20 m)
+    const lat = Number(item.coords?.lat);
+    const lng = Number(item.coords?.lng);
+    if (Number.isFinite(lat) && Number.isFinite(lng)) {
+      let best = null;
+      let bestDist = Infinity;
+      list.forEach(h => {
+        const hLat = Number(h.numLatitude);
+        const hLng = Number(h.numLongitude);
+        if (!Number.isFinite(hLat) || !Number.isFinite(hLng)) return;
+        const dLat = (hLat - lat) * 111320;
+        const dLng = (hLng - lng) * 111320 * Math.cos(lat * Math.PI / 180);
+        const dist = Math.hypot(dLat, dLng);
+        if (dist < bestDist) { bestDist = dist; best = h; }
+      });
+      if (best && bestDist <= 20) return best;
+    }
+
+    return null;
   };
 
   // Helper para cores de badges de ação
@@ -629,7 +671,7 @@ export default function SystemHistoryModal({
                         </button>
                       )}
 
-                      {onEditInspection && (item.entityType === 'vistoria' || (item.title && item.title.toLowerCase().includes('vistoria'))) && (
+                      {onEditInspection && item.action !== 'delete' && !String(item.entityId || '').startsWith('LOTE_') && (item.entityType === 'vistoria' || (item.title && item.title.toLowerCase().includes('vistoria'))) && (
                         <button
                           type="button"
                           onClick={(e) => handleDirectEditInspection(item, e)}

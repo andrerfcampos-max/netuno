@@ -60,10 +60,31 @@ export const normalizeHydrantCode = (raw) => {
  * Retorna { iso: 'AAAA-MM-DD', display: 'DD/MM/AAAA', valid, issue }.
  * Datas com ano incompleto (ex: "19/11/202") retornam valid=false e issue preenchido.
  */
-export const parseBatchDate = (raw, { referenceYear = null } = {}) => {
+export const parseBatchDate = (raw, { referenceYear = null, referenceToday = null } = {}) => {
   const out = { raw: raw || '', iso: '', display: '', valid: false, issue: '' };
   if (!raw) { out.issue = 'Data não informada'; return out; }
   const s = String(raw).replace(/\s+/g, '');
+  // Anotações de campo costumam trazer só dia/mês ("09/11"): o ano é deduzido do referenceYear
+  // (ano anterior se a data cairia no futuro) e sinalizado em yearAssumed para o administrador conferir.
+  const short = s.match(/^(\d{1,2})[/\-.](\d{1,2})$/);
+  if (short && referenceYear) {
+    const day = parseInt(short[1], 10);
+    const month = parseInt(short[2], 10);
+    const todayIso = referenceToday || `${referenceYear}-12-31`;
+    let year = referenceYear;
+    const isoOf = (y) => `${y}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+    if (isoOf(year) > todayIso) year -= 1;
+    const d = new Date(Date.UTC(year, month - 1, day));
+    if (isNaN(d.getTime()) || d.getUTCDate() !== day || d.getUTCMonth() !== month - 1) {
+      out.issue = `Data inexistente: "${raw}"`;
+      return out;
+    }
+    out.iso = isoOf(year);
+    out.display = `${String(day).padStart(2, '0')}/${String(month).padStart(2, '0')}/${year}`;
+    out.valid = true;
+    out.yearAssumed = true;
+    return out;
+  }
   const m = s.match(/^(\d{1,2})[/\-.](\d{1,2})[/\-.](\d{1,4})$/);
   if (!m) { out.issue = `Data em formato não reconhecido: "${raw}"`; return out; }
   const day = parseInt(m[1], 10);
@@ -143,6 +164,7 @@ export const mapRelatoToAnswers = (relato, statusHint = null) => {
   if (/\binoperante\b|\bnao operante\b|\binativo\b/.test(t)) status = 'INOPERANTE';
   else if (/\boperante\b|\bativo\b|\bfuncionando\b/.test(t)) status = 'OPERANTE';
   else if (statusHint === 'OPERANTE' || statusHint === 'INOPERANTE') status = statusHint;
+  else if (/ok/.test(t)) status = 'OPERANTE'; // anotação de campo "45 - OK"
 
   let q1 = 'SIM';
   if (take(/(falta(ndo)?|sem) (a )?luva|luva (faltando|ausente)|falta cabecote/)) q1 = 'NÃO, FALTA LUVA';
@@ -231,6 +253,48 @@ export const buildHydrantIndex = (hidrantes = []) => {
   return { byCode, list: hidrantes };
 };
 
+/** true se o código veio só com número (anotação de campo sem prefixo de região, ex: "45", "013"). */
+export const isBareNumericCode = (raw) => /^\d{1,5}$/.test(String(raw || '').trim().replace(/[.,;:]/g, ''));
+
+/** Lista de regiões (prefixo de 3 letras) presentes na base, com a localidade predominante. */
+export const listRegionPrefixes = (hidrantes = []) => {
+  const map = new Map();
+  hidrantes.forEach(h => {
+    const m = String(h.nomHidrante || h.codHidrante || '').trim().toUpperCase().match(/^([A-Z]{3})\s*\d/);
+    if (!m) return;
+    const p = m[1];
+    if (!map.has(p)) map.set(p, { prefix: p, count: 0, locs: new Map() });
+    const e = map.get(p);
+    e.count += 1;
+    const loc = String(h.dscLocalidade || '').trim();
+    if (loc) e.locs.set(loc, (e.locs.get(loc) || 0) + 1);
+  });
+  return [...map.values()].map(e => {
+    const loc = [...e.locs.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || '';
+    return { prefix: e.prefix, localidade: loc, count: e.count };
+  }).sort((a, b) => a.localidade.localeCompare(b.localidade) || a.prefix.localeCompare(b.prefix));
+};
+
+// Nomes usados em campo que não batem 1:1 com a localidade da base (ex: "SUDOESTE E OCTOGONAL" tem SUD e OCT).
+const REGION_ALIASES = { sudoeste: 'SUD', octogonal: 'OCT' };
+
+/** Converte o nome da região escrito no lote ("Sudoeste", "SUD", "Taguatinga") no prefixo dos códigos. */
+export const resolveRegionPrefix = (regiao, hidrantes = []) => {
+  const t = norm(regiao);
+  if (!t) return '';
+  const regions = listRegionPrefixes(hidrantes);
+  const up = t.toUpperCase();
+  if (/^[A-Z]{3}$/.test(up) && regions.some(r => r.prefix === up)) return up;
+  for (const [alias, prefix] of Object.entries(REGION_ALIASES)) {
+    if (new RegExp(`\\b${alias}\\b`).test(t) && regions.some(r => r.prefix === prefix)) return prefix;
+  }
+  const candidates = regions.filter(r => {
+    const l = norm(r.localidade);
+    return l && (l === t || t.includes(l) || l.includes(t));
+  }).sort((a, b) => b.count - a.count);
+  return candidates[0]?.prefix || '';
+};
+
 const dateOnlyOf = (s) => {
   const m = String(s || '').match(/(\d{2})\/(\d{2})\/(\d{4})/);
   return m ? `${m[1]}/${m[2]}/${m[3]}` : '';
@@ -257,17 +321,24 @@ export const canonicalVistoriador = (name) => {
  * @param {Array} hidrantes - base atual
  * @param {{today?: string}} opts - today em ISO (AAAA-MM-DD) para validar datas futuras
  */
-export const buildReviewItems = (extraction, hidrantes, { today = null } = {}) => {
+export const buildReviewItems = (extraction, hidrantes, { today = null, regiaoPrefix = '' } = {}) => {
   const index = buildHydrantIndex(hidrantes);
   const items = [];
   const todayIso = today || new Date().toISOString().slice(0, 10);
   const refYear = parseInt(todayIso.slice(0, 4), 10);
+  const dateOpts = { referenceYear: refYear, referenceToday: todayIso };
+  const forcedPrefix = String(regiaoPrefix || '').trim().toUpperCase();
+  const globalPrefix = forcedPrefix || resolveRegionPrefix(extraction?.regiao, hidrantes);
 
   (extraction?.lotes || []).forEach((lote, loteIdx) => {
-    const declared = parseBatchDate(lote.data, { referenceYear: refYear });
-    const msgDate = parseBatchDate(lote.dataMensagens, { referenceYear: refYear });
+    const declared = parseBatchDate(lote.data, dateOpts);
+    const msgDate = parseBatchDate(lote.dataMensagens, dateOpts);
+    const lotePrefix = forcedPrefix || resolveRegionPrefix(lote.regiao, hidrantes) || globalPrefix;
     const loteAlerts = [];
     let chosen = declared;
+    if (declared.valid && declared.yearAssumed) {
+      loteAlerts.push({ level: 'warn', code: 'ano_assumido', msg: `Data anotada sem ano ("${declared.raw}"). Assumido ${declared.display} — confirme.` });
+    }
     if (!declared.valid) {
       if (msgDate.valid) {
         loteAlerts.push({ level: 'warn', code: 'data_corrigida', msg: `${declared.issue || 'Data do lote inválida'}. Sugerida a data das mensagens (${msgDate.display}) — confirme.` });
@@ -285,13 +356,19 @@ export const buildReviewItems = (extraction, hidrantes, { today = null } = {}) =
     }
 
     (lote.itens || []).forEach((it, itIdx) => {
-      const code = normalizeHydrantCode(it.codigo);
-      const idx = index.byCode.get(code);
+      // Código só com número: NUNCA casa direto com a base (era assim que "45" virava SAM00007);
+      // recebe o prefixo da região do lote ("Sudoeste" -> SUD00045) ou fica pendente.
+      const bare = isBareNumericCode(it.codigo);
+      const code = bare
+        ? (lotePrefix ? normalizeHydrantCode(`${lotePrefix}${String(it.codigo).trim()}`) : String(parseInt(it.codigo, 10)))
+        : normalizeHydrantCode(it.codigo);
+      const idx = bare && !lotePrefix ? undefined : index.byCode.get(code);
       const hydrant = idx !== undefined ? hidrantes[idx] : null;
       const ans = mapRelatoToAnswers(it.relato || '', (it.status || '').toUpperCase() || null);
       const alerts = [...loteAlerts];
 
-      if (!hydrant) alerts.push({ level: 'error', code: 'nao_encontrado', msg: `Hidrante ${code || it.codigo} não encontrado na base.` });
+      if (bare && !lotePrefix) alerts.push({ level: 'error', code: 'sem_regiao', msg: `Código "${it.codigo}" anotado só com número e sem região identificada. Escolha a região no topo da revisão.` });
+      else if (!hydrant) alerts.push({ level: 'error', code: 'nao_encontrado', msg: `Hidrante ${code || it.codigo} não encontrado na base.` });
       if (!ans.status) alerts.push({ level: 'error', code: 'sem_status', msg: 'Não foi possível identificar se está operante ou inoperante.' });
       if (ans.unmatched) alerts.push({ level: 'info', code: 'relato_parcial', msg: `Trecho não reconhecido: "${ans.unmatched}". Relato copiado para Observação — selecione o defeito oficial se houver.` });
       const iaStatus = (it.status || '').toUpperCase();
@@ -309,6 +386,7 @@ export const buildReviewItems = (extraction, hidrantes, { today = null } = {}) =
         hydrantIdx: idx,
         hydrantLabel: hydrant ? `${hydrant.nomHidrante || code} — ${hydrant.dscLocalidade || ''}`.trim() : '',
         relato: it.relato || '',
+        local: it.local || '',
         hora: it.horaMensagem || '',
         date: chosen.display,
         vistoriadorNome: canonicalVistoriador(lote.vistoriador),

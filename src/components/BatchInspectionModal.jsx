@@ -3,6 +3,7 @@ import { X, Sparkles, Loader2, ImagePlus, Trash2, CheckCircle2, AlertTriangle, I
 import { PROBLEMAS_OFICIAIS } from '../utils/problemUtils';
 import {
   buildReviewItems, validateItemForCommit, getMotivoInoperante, buildProblemList, hasInspectionOnDate,
+  listRegionPrefixes,
   Q1_OPTIONS, Q2_OPTIONS, Q3_OPTIONS, Q4_OPTIONS
 } from '../utils/batchInspectionCore';
 
@@ -10,6 +11,23 @@ const MAX_SIDE = 1600;
 const MAX_TOTAL_BYTES = 3.6 * 1024 * 1024; // margem abaixo do limite de 4,5MB da Vercel
 
 const MAX_RAW_BYTES = 1.5 * 1024 * 1024; // fallback: envia o arquivo original se a compressão falhar
+const REQUEST_TIMEOUT_MS = 70 * 1000; // o celular nunca fica "Interpretando..." para sempre
+const CONCURRENCY = 3;
+
+/** Executa as tarefas com no máximo `limit` simultâneas, preservando a ordem dos resultados. */
+const runPool = async (tasks, limit, onDone) => {
+  const results = new Array(tasks.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < tasks.length) {
+      const i = next++;
+      try { results[i] = { ok: true, value: await tasks[i]() }; } catch (e) { results[i] = { ok: false, error: e }; }
+      onDone?.();
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, tasks.length) }, worker));
+  return results;
+};
 
 const readAsDataUrl = (blob) => new Promise((resolve, reject) => {
   const reader = new FileReader();
@@ -115,6 +133,12 @@ export default function BatchInspectionModal({ isOpen, onClose, hidrantes = [], 
   const [items, setItems] = useState([]);
   const [avisosIA, setAvisosIA] = useState('');
   const [result, setResult] = useState(null);
+  const [extraction, setExtraction] = useState(null);
+  const [regiaoPrefix, setRegiaoPrefix] = useState(''); // '' = automático (cabeçalho/contexto)
+  const [progress, setProgress] = useState('');
+  const [partialFailures, setPartialFailures] = useState([]);
+
+  const regions = useMemo(() => listRegionPrefixes(hidrantes), [hidrantes]);
 
   const totalBytes = images.reduce((s, i) => s + i.bytes, 0);
 
@@ -152,33 +176,85 @@ export default function BatchInspectionModal({ isOpen, onClose, hidrantes = [], 
     setImages(merged);
   };
 
+  const callInterpret = async (payload) => {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), REQUEST_TIMEOUT_MS);
+    try {
+      const resp = await fetch('/api/vistorias/interpretar', {
+        method: 'POST',
+        signal: ctrl.signal,
+        headers: { 'Content-Type': 'application/json', 'x-netuno-matricula': String(currentUser?.matricula || '') },
+        body: JSON.stringify(payload)
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok) throw new Error(data.error || (resp.status === 504 ? 'Tempo esgotado no servidor (504)' : `Erro HTTP ${resp.status}`));
+      return data.extraction || { lotes: [] };
+    } catch (e) {
+      if (e?.name === 'AbortError') throw new Error('Tempo esgotado (sem resposta em 70s)');
+      throw e;
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+
+  const rebuild = (ext, prefix) => buildReviewItems(ext, hidrantes, { regiaoPrefix: prefix });
+
   const handleInterpret = async () => {
     setError('');
+    setPartialFailures([]);
     if (!text.trim() && images.length === 0) { setError('Cole o texto das vistorias ou anexe prints.'); return; }
     setLoading(true);
     try {
       try { localStorage.removeItem('netuno_batch_admin_code'); } catch { /* ignore */ }
-      const resp = await fetch('/api/vistorias/interpretar', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-netuno-matricula': String(currentUser?.matricula || '') },
-        body: JSON.stringify({ text, images: images.map(i => ({ mimeType: i.mimeType || 'image/jpeg', data: i.dataUrl })) })
+      // Uma requisição por foto: cada folha manuscrita leva ~20-40s na IA; juntas estouravam o limite (HTTP 504).
+      // O texto digitado vai como CONTEXTO de cada foto (região, vistoriador) e só é extraído à parte se tiver vistorias.
+      const jobs = [];
+      const textHasItems = /\d/.test(text);
+      if (text.trim() && (images.length === 0 || textHasItems)) jobs.push({ label: 'Texto', payload: { text, images: [] } });
+      images.forEach((img, i) => jobs.push({
+        label: `Foto ${i + 1}`,
+        payload: { text: '', contexto: text, images: [{ mimeType: img.mimeType || 'image/jpeg', data: img.dataUrl }] }
+      }));
+      let done = 0;
+      setProgress(`0/${jobs.length}`);
+      const results = await runPool(jobs.map(j => () => callInterpret(j.payload)), CONCURRENCY, () => { done += 1; setProgress(`${done}/${jobs.length}`); });
+
+      const merged = { lotes: [], avisos: '', regiao: '' };
+      const avisos = [];
+      const failures = [];
+      results.forEach((r, i) => {
+        const label = jobs[i].label;
+        if (!r.ok) { failures.push(`${label}: ${r.error.message}`); return; }
+        const ext = r.value;
+        (ext.lotes || []).forEach(l => merged.lotes.push({ ...l, origem: label, regiao: l.regiao || ext.regiao || '' }));
+        if (ext.regiao && !merged.regiao) merged.regiao = ext.regiao;
+        if (ext.avisos) avisos.push(jobs.length > 1 ? `${label}: ${ext.avisos}` : ext.avisos);
       });
-      const data = await resp.json().catch(() => ({}));
-      if (!resp.ok) throw new Error(data.error || `Erro HTTP ${resp.status}`);
-      const built = buildReviewItems(data.extraction, hidrantes);
+      merged.avisos = avisos.join('\n');
+      if (failures.length === jobs.length) throw new Error(failures.join(' · '));
+
+      const built = rebuild(merged, regiaoPrefix);
       if (built.length === 0) {
-        throw new Error(!text.trim() && images.length > 0
+        throw new Error(failures.length ? `Nada identificado. Falhas: ${failures.join(' · ')}` : (!text.trim() && images.length > 0
           ? 'Nenhuma vistoria identificada nas imagens. Confira se a miniatura mostra o print legível, ou cole o texto do WhatsApp.'
-          : 'Nenhuma vistoria identificada no conteúdo enviado.');
+          : 'Nenhuma vistoria identificada no conteúdo enviado.'));
       }
+      setExtraction(merged);
       setItems(built);
-      setAvisosIA(data.extraction?.avisos || '');
+      setAvisosIA(merged.avisos);
+      setPartialFailures(failures);
       setStep('review');
     } catch (e) {
       setError(e.message);
     } finally {
       setLoading(false);
+      setProgress('');
     }
+  };
+
+  const handleRegionChange = (prefix) => {
+    setRegiaoPrefix(prefix);
+    if (extraction) setItems(rebuild(extraction, prefix));
   };
 
   const updateItem = (key, patch) => setItems(prev => prev.map(it => {
@@ -216,7 +292,18 @@ export default function BatchInspectionModal({ isOpen, onClose, hidrantes = [], 
     }
   };
 
-  const reset = () => { setStep('input'); setText(''); setImages([]); setItems([]); setResult(null); setError(''); setAvisosIA(''); };
+  const reset = () => { setStep('input'); setText(''); setImages([]); setItems([]); setResult(null); setError(''); setAvisosIA(''); setExtraction(null); setPartialFailures([]); };
+
+  const regionSelect = (
+    <label className="flex flex-col gap-1 text-xs text-slate-400">
+      Região dos códigos anotados só com número (ex: "45" → SUD00045)
+      <select value={regiaoPrefix} onChange={e => handleRegionChange(e.target.value)}
+        className="bg-slate-800 border border-slate-600 rounded-lg px-2 py-2 text-sm text-slate-100">
+        <option value="">Automático (cabeçalho da folha / texto)</option>
+        {regions.map(r => <option key={r.prefix} value={r.prefix}>{r.prefix} — {r.localidade} ({r.count})</option>)}
+      </select>
+    </label>
+  );
 
   return (
     <div className="fixed inset-0 z-[9999] bg-black/80 backdrop-blur-sm flex items-stretch sm:items-center justify-center sm:p-4">
@@ -268,11 +355,19 @@ export default function BatchInspectionModal({ isOpen, onClose, hidrantes = [], 
                 )}
                 {images.length > 0 && <p className="text-[11px] text-slate-500">Tamanho total: {(totalBytes / 1024 / 1024).toFixed(2)} MB</p>}
               </div>
+              {regionSelect}
             </>
           )}
 
           {step === 'review' && (
             <>
+              {regionSelect}
+              {partialFailures.length > 0 && (
+                <div className={`flex gap-2 text-xs p-2.5 rounded-lg border ${alertStyle.error}`}>
+                  <XCircle size={14} className="shrink-0 mt-0.5" />
+                  <span>Não foi possível ler: {partialFailures.join(' · ')}. Volte e reenvie só essa(s) foto(s).</span>
+                </div>
+              )}
               {summary.duplicates > 0 && (
                 <div className={`flex gap-2 text-xs p-2.5 rounded-lg border ${alertStyle.warn}`}>
                   <AlertTriangle size={14} className="shrink-0 mt-0.5" />
@@ -281,7 +376,7 @@ export default function BatchInspectionModal({ isOpen, onClose, hidrantes = [], 
                     : `${summary.duplicates} de ${summary.total} vistoria(s) já estão cadastradas nessa data e foram desmarcadas.`}
                 </div>
               )}
-              {avisosIA && <div className="flex gap-2 text-xs p-2.5 rounded-lg border bg-sky-950/40 border-sky-500/30 text-sky-300"><Info size={14} className="shrink-0 mt-0.5" />IA: {avisosIA}</div>}
+              {avisosIA && <div className="flex gap-2 text-xs p-2.5 rounded-lg border bg-sky-950/40 border-sky-500/30 text-sky-300 whitespace-pre-line"><Info size={14} className="shrink-0 mt-0.5" />IA: {avisosIA}</div>}
               {items.map(it => {
                 const errs = it.include ? validateItemForCommit(it) : [];
                 const motivo = getMotivoInoperante(it);
@@ -291,7 +386,7 @@ export default function BatchInspectionModal({ isOpen, onClose, hidrantes = [], 
                       <input type="checkbox" checked={it.include} onChange={e => updateItem(it.key, { include: e.target.checked })} className="w-4 h-4 accent-violet-500" />
                       <div className="flex-1 min-w-0">
                         <div className="font-bold text-sm">{it.code || it.codigoOriginal}</div>
-                        <div className="text-[11px] text-slate-400 truncate">{it.hydrantLabel || 'Fora da base'} · “{it.relato}”</div>
+                        <div className="text-[11px] text-slate-400 truncate">{it.hydrantLabel || 'Fora da base'}{it.local ? ` · ${it.local}` : ''} · “{it.relato}”</div>
                       </div>
                       <div className="flex rounded-lg overflow-hidden border border-slate-600 text-[11px] font-bold">
                         <button type="button" disabled={Boolean(motivo)} onClick={() => updateItem(it.key, { status: 'OPERANTE' })}
@@ -370,7 +465,7 @@ export default function BatchInspectionModal({ isOpen, onClose, hidrantes = [], 
           {step === 'input' && (
             <button type="button" onClick={handleInterpret} disabled={loading}
               className="flex-1 flex items-center justify-center gap-2 py-3 rounded-xl bg-violet-600 hover:bg-violet-500 disabled:opacity-60 font-bold text-sm">
-              {loading ? <Loader2 size={16} className="animate-spin" /> : <Sparkles size={16} />} {loading ? 'Interpretando...' : 'Interpretar com IA'}
+              {loading ? <Loader2 size={16} className="animate-spin" /> : <Sparkles size={16} />} {loading ? `Interpretando${progress ? ` ${progress}` : ''}...` : 'Interpretar com IA'}
             </button>
           )}
           {step === 'review' && (

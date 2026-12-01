@@ -2787,6 +2787,16 @@
       "createdAt": "2026-11-27T16:43:40.652Z",
       "startedAt": "2026-11-27T16:43:46.793Z",
       "completedAt": "2026-11-27T16:44:01.481Z"
+    },
+    {
+      "id": "TASK-277",
+      "seq": 277,
+      "conversationId": "f0b26410-7eda-47a5-af53-9c20d0a5177b",
+      "description": "Commit/push fotos Sobradinho lotes 2-3 e melhorias sniper",
+      "status": "completed",
+      "createdAt": "2026-11-27T18:33:58.331Z",
+      "startedAt": "2026-11-27T18:34:02.774Z",
+      "completedAt": "2026-11-27T18:34:52.383Z"
     }
   ]
 }

@@ -21,8 +21,11 @@ const GEMINI_MODEL = process.env.NETUNO_BATCH_GEMINI_MODEL || 'gemini-3.8-flash'
 const MAX_IMAGES = 10;
 const MAX_TEXT_CHARS = 30000;
 const RATE_LIMIT_WINDOW_MS = 60 * 1000;
-const RATE_LIMIT_MAX = 8;
-const RATE_LIMIT_MATRICULA_MAX = 12;
+// O app envia 1 requisição por foto (até 10 + texto), então o limite comporta um lote completo.
+const RATE_LIMIT_MAX = 24;
+const RATE_LIMIT_MATRICULA_MAX = 30;
+// Abaixo do maxDuration (60s): devolve erro claro em vez do 504 genérico da Vercel.
+const GEMINI_TIMEOUT_MS = 52 * 1000;
 const rateBuckets = new Map();
 
 // Mesmos padrões de src/services/supabase.js (URL e chave publicável já são públicas no app).
@@ -46,7 +49,8 @@ const RESPONSE_SCHEMA = {
       items: {
         type: 'OBJECT',
         properties: {
-          data: { type: 'STRING', description: 'Data da vistoria declarada no texto (linha "Data ..."), copiada literalmente, ex: "23/ 11/2026" ou "19/11/202". Vazio se não houver.' },
+          data: { type: 'STRING', description: 'Data da vistoria declarada no texto (linha "Data ...") ou no cabeçalho da folha manuscrita, copiada literalmente, ex: "23/ 11/2026", "19/11/202" ou "09/11". Vazio se não houver.' },
+          regiao: { type: 'STRING', description: 'Região/cidade do lote como escrita no cabeçalho ou informada no contexto, ex: "Sudoeste", "Taguatinga". Vazio se não houver.' },
           dataMensagens: { type: 'STRING', description: 'Data dos carimbos das mensagens do WhatsApp deste lote no formato DD/MM/AAAA. Vazio se não houver.' },
           vistoriador: { type: 'STRING', description: 'Militar vistoriador principal (primeiro nome da linha da equipe), ex: "Sgt Honorato".' },
           equipe: { type: 'STRING', description: 'Demais militares da equipe separados por vírgula, ex: "Sgt Freitas, Sgt Santiago (pttc)".' },
@@ -56,6 +60,7 @@ const RESPONSE_SCHEMA = {
               type: 'OBJECT',
               properties: {
                 codigo: { type: 'STRING', description: 'Código do hidrante exatamente como escrito, ex: "TAG 00135", "TAG 000150", "SAM 0082".' },
+                local: { type: 'STRING', description: 'Quadra/agrupador anotado ao lado do item (ex: "101", "QN 304", "CSW 2", "RSW 7"). NÃO é código de hidrante. Vazio se não houver.' },
                 relato: { type: 'STRING', description: 'Texto literal após o código descrevendo a situação, ex: "operante falta luva". Não resuma nem corrija.' },
                 status: { type: 'STRING', enum: ['OPERANTE', 'INOPERANTE', 'INDEFINIDO'], description: 'OPERANTE ou INOPERANTE se explícito no relato; INDEFINIDO se não for possível afirmar.' },
                 horaMensagem: { type: 'STRING', description: 'Hora HH:MM do carimbo da mensagem, se houver.' }
@@ -67,6 +72,7 @@ const RESPONSE_SCHEMA = {
         required: ['itens']
       }
     },
+    regiao: { type: 'STRING', description: 'Região geral informada pelo usuário no contexto, ex: "Sudoeste". Vazio se não houver.' },
     avisos: { type: 'STRING', description: 'Qualquer trecho ilegível ou ambíguo que o administrador deva conferir.' }
   },
   required: ['lotes']
@@ -80,6 +86,10 @@ REGRAS:
 - Copie o código e o relato LITERALMENTE. Não normalize códigos, não corrija datas, não invente defeitos, não traduza termos.
 - A data declarada vai em "data" exatamente como escrita (mesmo se parecer errada, ex: "19/11/202"). A data dos carimbos [hh:mm, dd/mm/aaaa] vai em "dataMensagens".
 - Se a mesma vistoria aparecer repetida (mesmo código e mesmo relato no mesmo lote), mantenha apenas uma.
+- FOLHAS MANUSCRITAS: cada folha com cabeçalho de data (ex: "Sudoeste 09/11") é um lote. Os itens são "número - relato" (ex: "45 - OK", "9 - Tampa quebrada"). O código é SÓ o número, copiado como escrito (ex: "013", "45"); não invente prefixo de letras.
+- Números que agrupam itens com chave/colchete ou ficam na margem (ex: "101", "304", "QN 304", "CSW 5 e 6", "RSW 7") são quadras/locais, NÃO hidrantes: vão no campo "local" dos itens do grupo.
+- Itens riscados/cancelados não entram. Um número sem relato entra com relato vazio.
+- Extraia SOMENTE o que está neste conteúdo.
 - Nunca omita itens. Se algo estiver ilegível, registre em "avisos".`;
 
 const getClientIp = (req) => String(req.headers['x-forwarded-for'] || req.socket?.remoteAddress || 'unknown').split(',')[0].trim();
@@ -167,13 +177,16 @@ export default async function handler(req, res) {
     try { body = JSON.parse(body); } catch { return res.status(400).json({ error: 'JSON inválido.' }); }
   }
   const text = String(body?.text || '').slice(0, MAX_TEXT_CHARS);
+  // Contexto digitado pelo usuário (região, vistoriador), enviado junto de cada foto — não contém vistorias.
+  const contexto = String(body?.contexto || '').slice(0, 2000);
   const images = Array.isArray(body?.images) ? body.images.slice(0, MAX_IMAGES) : [];
 
   if (!text.trim() && images.length === 0) {
     return res.status(400).json({ error: 'Envie o texto das vistorias e/ou ao menos uma imagem.' });
   }
 
-  const parts = [{ text: `${SYSTEM_PROMPT}\n\nData de hoje (referência): ${new Date().toISOString().slice(0, 10)}\n\n=== CONTEÚDO ENVIADO ===\n${text || '(somente imagens)'}` }];
+  const ctxBlock = contexto.trim() ? `\n\n=== CONTEXTO INFORMADO PELO USUÁRIO (use para região, vistoriador e equipe; NÃO extraia itens daqui) ===\n${contexto}` : '';
+  const parts = [{ text: `${SYSTEM_PROMPT}\n\nData de hoje (referência): ${new Date().toISOString().slice(0, 10)}${ctxBlock}\n\n=== CONTEÚDO ENVIADO ===\n${text || '(somente imagens)'}` }];
   for (const img of images) {
     const mime = String(img?.mimeType || 'image/jpeg');
     const data = String(img?.data || '').replace(/^data:[^;]+;base64,/, '');
@@ -181,9 +194,12 @@ export default async function handler(req, res) {
     parts.push({ inlineData: { mimeType: mime, data } });
   }
 
+  const abort = new AbortController();
+  const timer = setTimeout(() => abort.abort(), GEMINI_TIMEOUT_MS);
   try {
     const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`, {
       method: 'POST',
+      signal: abort.signal,
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
       body: JSON.stringify({
         contents: [{ role: 'user', parts }],
@@ -216,6 +232,11 @@ export default async function handler(req, res) {
 
     return res.status(200).json({ ok: true, model: GEMINI_MODEL, extraction });
   } catch (err) {
+    if (err?.name === 'AbortError') {
+      return res.status(504).json({ error: 'A IA demorou demais para ler este conteúdo. Tente de novo ou envie uma foto mais nítida/recortada.' });
+    }
     return res.status(500).json({ error: `Erro ao interpretar: ${err.message}` });
+  } finally {
+    clearTimeout(timer);
   }
 }

@@ -2076,7 +2076,7 @@ syncPreferences({ filters: filters });
     if (selectedHydrant && candidateKeys.some(ck => areIdsEquivalent(selectedHydrant.codHidrante || selectedHydrant._internalId || selectedHydrant.nomHidrante, ck))) {
       setSelectedHydrant(null);
     }
-    if (inspectingHidrante && candidateKeys.some(ck => areIdsEquivalent(inspectingHydrante.codHidrante || inspectingHydrant._internalId || inspectingHydrant.nomHidrante, ck))) {
+    if (inspectingHidrante && candidateKeys.some(ck => areIdsEquivalent(inspectingHidrante.codHidrante || inspectingHidrante._internalId || inspectingHidrante.nomHidrante, ck))) {
       setInspectingHidrante(null);
     }
     if (editingHydrante && candidateKeys.some(ck => areIdsEquivalent(editingHydrante.codHidrante || editingHydrante._internalId || editingHydrante.nomHidrante, ck))) {
