@@ -24,6 +24,8 @@ export const calculateDistanceMeters = (lat1, lon1, lat2, lon2) => {
 // Penalidade tática para manobra de retorno / 180° (em segundos)
 // Permite que o algoritmo priorize a continuidade da via no mesmo sentido e evite manobras desnecessárias de viatura
 export const U_TURN_PENALTY_SECONDS = 40;
+// Penalidade de retorno em metros na ordenação em linha reta (antes 40s × 8,33 m/s ≈ 333 m)
+export const U_TURN_PENALTY_METERS = 50;
 
 // Azimute de navegação entre dois pontos em graus (0 a 359)
 export const calculateBearing = (lat1, lon1, lat2, lon2) => {
@@ -98,7 +100,7 @@ export const optimizeRouteEuclidean = (hidrantes, startLat, startLng) => {
           const angle = calculateTurnAngle(bIn, bOut);
           if (angle >= 115) {
             const penaltyRatio = angle >= 140 ? 1 : (angle - 115) / (140 - 115);
-            penaltyMeters = Math.round(U_TURN_PENALTY_SECONDS * 8.33 * penaltyRatio);
+            penaltyMeters = Math.round(U_TURN_PENALTY_METERS * penaltyRatio);
           }
         }
       }
