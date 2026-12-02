@@ -16,7 +16,7 @@
 5. **Modo único, sempre em lote:** os pedidos de cada etapa vão pela **API Batch** do Gemini (50% mais barata, até 18 MB por envio, aguarda com polling). Não há opção síncrona a escolher.
 6. **Retomada automática:** o estado (opções, posições dos carros, ângulos, lotes enviados e respostas recebidas) fica em `.sniper_estado/<ra>_<data>.json`. **Toda execução começa terminando os lotes pendentes** (mais antigos primeiro) e só depois faz o trabalho novo; sem argumentos, o script apenas termina os pendentes. Os mosaicos não ficam no estado: quando preciso, são remontados a partir das posições salvas.
 7. **Proteções:** lote vencido, com falha ou não encontrado é reenviado 1 vez; se falhar de novo, a etapa é feita no modo síncrono (preço cheio, sem perder o trabalho). Pedido sem resposta válida é refeito individualmente.
-8. **Fila de tarefas:** as fotos (arquivos novos da pasta da RA) são baixadas fora da fila; o script entra na fila (`task_queue.cjs`) só para gravar planilhas e JSON/CSV, relendo a planilha antes para não sobrescrever alterações de outras conversas, e mantém o lock para o agente fazer build/commit/push.
+8. **Fila de tarefas:** as fotos (arquivos novos da pasta da RA) são baixadas fora da fila; o script entra na fila (`task_queue.cjs`) só para gravar planilhas e JSON/CSV, relendo a planilha antes para não sobrescrever alterações de outras conversas, e com o lock faz sozinho build, commit dos arquivos do lote, push e complete. Sem lock válido, não grava a base.
 
 ### Por que é mais barato
 O Gemini 3.8 cobra cada imagem por ~**1.100 tokens fixos**, independentemente do tamanho: um mosaico com 4 vistas custa o mesmo que 1 foto. O V8 fazia uma chamada por ângulo (até 12 por hidrante + 1 de diagnóstico).

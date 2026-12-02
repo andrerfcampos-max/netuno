@@ -50,6 +50,8 @@ Toda extração de fotos de hidrantes, de qualquer cidade e em qualquer conversa
 Leia a regra 9 do `GEMINI.md` e o `STREETVIEW_PIPELINE.md` antes de rodar. **Modo único, sempre em lote (o mais econômico):**
 não há modo a escolher. Use `--ra=<cidade>` (+ `--limit=N`) ou `--missing`; sem argumentos o script só termina lotes pendentes.
 Toda execução retoma sozinha os lotes que ficaram pendentes (PC desligado etc.), então rode em segundo plano. **Não entre na fila
-antes**: o script entra na fila só para gravar a base e deixa o lock com você para build/commit/push (`complete` depois).
+antes**: o script entra na fila só para gravar a base e faz sozinho build/commit/push/`complete` (lock liberado em minutos).
 `--skip-audited` para não repetir auditados, `--sem-gravar` para teste. Não filtrar hidrantes soterrados/tampa concretada.
-Confira algumas fotos aprovadas antes do commit.
+Confira algumas fotos aprovadas depois que o script terminar (foto ruim: commit novo, pela fila).
+**Sniper rodando não bloqueia nada:** não espere ele acabar para desenvolver outras coisas; enquanto o Google processa, ele só
+cria fotos novas (não versionadas) em `public/hidrantes/<ra>/`. Nunca inclua essas fotos/relatórios nos commits de outra tarefa.

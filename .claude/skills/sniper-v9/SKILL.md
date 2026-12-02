@@ -17,8 +17,9 @@ Não pergunte ao usuário qual modo usar.
 ## Antes de rodar (obrigatório)
 1. Leia `STREETVIEW_PIPELINE.md` (seção 0) e a regra 9 do `GEMINI.md`. Esta skill é só um atalho; a fonte da verdade é esse documento.
 2. **Não entre na fila antes de rodar.** O Google leva de minutos a horas para devolver o lote e a fila travaria as outras
-   conversas. O próprio script entra na fila (`task_queue.cjs`) só na hora de gravar planilhas e JSON/CSV e **mantém o lock**
-   ao terminar (o ID `TASK-N` aparece no fim da saída). Se a conversa já tiver um lock por outro motivo, passe `--task=TASK-N`.
+   conversas. O próprio script entra na fila (`task_queue.cjs`) só na hora de gravar planilhas e JSON/CSV e **faz sozinho**
+   build, commit dos arquivos do lote, push e `complete`. Se a conversa já tiver um lock por outro motivo, passe `--task=TASK-N`
+   (aí a integração fica com a conversa). Outras conversas não esperam o Sniper: seguem a fila normalmente.
 3. As chaves `GOOGLE_MAPS_API_KEY` e `GEMINI_API_KEY` vêm do `.env` (não versionado). Nunca coloque chaves no código.
 
 ## Comandos (sempre em segundo plano)
@@ -40,8 +41,8 @@ node scripts/extract_hydrants_sniper.cjs --ra=gama --limit=5 --sem-gravar --debu
 - Fotos finais: `[ID].jpeg` (800x600) e `[ID]_hd.jpeg` (1200x900), em `public/hidrantes/<ra>/`.
 - Custo: ~R$ 0,02 por hidrante no Gemini, mais o Street View Static na conta do Google Maps Platform.
 
-## Depois da extração (com o lock que o script deixou)
+## Depois da extração (o script já fez build, commit, push e complete)
 1. Confira o relatório `public/hidrantes/<ra>/relatorio_auditoria_sniper*.json` (aprovados, rejeitados com causa, consumo).
-2. **Olhe algumas fotos aprovadas** antes do commit.
-3. O script já gravou as duas planilhas e rodou `export_clean_database.cjs` (JSON/CSV oficiais).
-4. `npm run build`, commit só dos arquivos da tarefa, `git push origin main` e `node scripts/task_queue.cjs complete <TASK-N>`.
+2. **Olhe algumas fotos aprovadas.** Foto ruim: corrija num commit novo, pela fila.
+3. Se a saída disser que a integração falhou, o lock `TASK-N` ficou com você: termine build/commit (só os arquivos do lote)/push e `complete`.
+4. Se disser que o lock foi perdido, a base não foi gravada: rode o script de novo (as respostas do Google estão salvas).

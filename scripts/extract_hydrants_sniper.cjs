@@ -13,8 +13,8 @@
  *   - Estado de cada lote em .sniper_estado/ : se o PC desligar, nada se perde.
  *   - Toda execucao primeiro RETOMA SOZINHA os lotes pendentes e so depois comeca o trabalho novo.
  *   - Lote vencido/falho e reenviado 1 vez; se falhar de novo, a etapa e feita no modo sincrono.
- *   - So entra na fila de tarefas (task_queue) na hora de gravar a base; o lock fica com a conversa
- *     para build/commit/push (complete depois). --task=TASK-N reaproveita um lock ja obtido.
+ *   - So entra na fila de tarefas (task_queue) na hora de gravar a base e ja faz build/commit/push/complete
+ *     sozinho, liberando o lock em minutos. --task=TASK-N usa o lock da conversa e deixa a integracao com ela.
  *
  * Uso:
  *   node scripts/extract_hydrants_sniper.cjs --ra=gama [--limit=30] [--force] [--skip-audited] [--report=nome.json]
@@ -561,19 +561,53 @@ async function finalize(st) {
   console.log(`   🔢 Tokens: ${stats.tokensEntrada} entrada | ${stats.tokensSaida} saída | ${stats.tokensRaciocinio} raciocínio`);
   console.log(`   🖼️  Imagens Street View: ${stats.imagensStreetView}`);
   console.log(`   📄 Relatório: ${reportPath}`);
-  if (lockTask) console.log(`   🔒 Lock da fila mantido: ${lockTask} — faça build/commit/push e depois: node scripts/task_queue.cjs complete ${lockTask}`);
   console.log('==========================================================\n');
+  if (!opts.dryRun) integrate(found, reportPath, opts.targetRA);
+}
+
+// Build/commit/push so dos arquivos deste lote e libera o lock: a pasta principal nao fica suja esperando a conversa
+function integrate(found, reportPath, ra) {
+  if (!lockTask) return;
+  if (lockFromArgs) {
+    console.log(`🔒 Lock ${lockTask} é da conversa: ela faz build/commit/push e o complete.`);
+    return;
+  }
+  const { execSync, execFileSync } = require('child_process');
+  const git = (...a) => execFileSync('git', a, { cwd: ROOT, stdio: 'inherit' });
+  const files = [DB_PATH_PUBLIC, DB_PATH_ROOT, reportPath,
+    path.join(ROOT, 'public', 'hidrantes_df_oficial.json'), path.join(ROOT, 'public', 'hidrantes_df_oficial.csv')];
+  for (const { c } of found) {
+    files.push(path.join(ROOT, 'public', 'hidrantes', c.folder, `${c.nom}.jpeg`), path.join(ROOT, 'public', 'hidrantes', c.folder, `${c.nom}_hd.jpeg`));
+  }
+  try {
+    console.log('\n🏗️  Integrando na main (build, commit, push)...');
+    execSync('npm run build', { cwd: ROOT, stdio: 'inherit' });
+    git('add', '--', ...files);
+    git('commit', '-m', `feat(fotos): Sniper V9 salva fotos de ${ra || 'varias RAs'} (${found.length} hidrantes)`, '--', ...files);
+    git('pull', '--rebase', 'origin', 'main');
+    git('push', 'origin', 'main');
+    require('./task_queue.cjs').complete(lockTask);
+    console.log(`✅ Fotos publicadas e lock ${lockTask} liberado.`);
+    clearInterval(lockTimer);
+    lockTask = null; // o proximo lote pendente deste processo entra na fila de novo
+  } catch (e) {
+    console.error(`❌ Integração automática falhou (${e.message}). Lock ${lockTask} mantido: termine build/commit/push e rode node scripts/task_queue.cjs complete ${lockTask}`);
+    process.exitCode = 1;
+  }
 }
 
 // ===================== Fila de tarefas (so na hora de gravar a base) =====================
 
 let lockTask = null;
+let lockFromArgs = false;
+let lockTimer = null;
 async function acquireLock() {
   if (lockTask) return;
   const queue = require('./task_queue.cjs');
   const preset = process.argv.slice(2).find(a => a.startsWith('--task='));
   if (preset) {
     lockTask = preset.split('=')[1].trim();
+    lockFromArgs = true;
     console.log(`\n🔒 Usando o lock da fila já obtido pela conversa: ${lockTask}`);
   } else {
     const item = queue.enqueue('Sniper V9: gravar fotos de perfil na base', 'sniper-v9');
@@ -583,9 +617,14 @@ async function acquireLock() {
       throw new Error(`A fila não liberou ${lockTask} em 4 h. As respostas do Google ficaram salvas e serão gravadas na próxima execução.`);
     }
   }
-  queue.heartbeat(lockTask);
-  const timer = setInterval(() => { try { queue.heartbeat(lockTask); } catch (e) {} }, 10 * 60 * 1000);
-  timer.unref();
+  // Sem lock valido nao grava: foi assim que Taguatinga gravou a base no meio da tarefa de outra conversa
+  if (!queue.heartbeat(lockTask)) {
+    const lost = lockTask;
+    lockTask = null;
+    throw new Error(`Lock ${lost} perdido: base NÃO gravada. As respostas do Google ficaram salvas; rode de novo para gravar.`);
+  }
+  lockTimer = setInterval(() => { try { queue.heartbeat(lockTask); } catch (e) {} }, 10 * 60 * 1000);
+  lockTimer.unref();
 }
 
 function pendingStateFiles() {
