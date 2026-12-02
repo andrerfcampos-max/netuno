@@ -1,0 +1,47 @@
+{
+  "gerado_em": "2026-12-02T18:22:59.788Z",
+  "versao": "Sniper V9 (mosaico 2x2)",
+  "modo_ia": "batch",
+  "reenvios_lote": 0,
+  "filtro_ra": "ceilandia",
+  "total_processados": 2,
+  "total_aprovados": 1,
+  "total_rejeitados": 1,
+  "taxa_aproveitamento": "50.0%",
+  "consumo": {
+    "imagensStreetView": 6,
+    "chamadasIA": 1,
+    "tokensEntrada": 1448,
+    "tokensSaida": 106,
+    "tokensRaciocinio": 594,
+    "chamadas_por_hidrante_analisado": 1
+  },
+  "aprovados": [
+    {
+      "nom": "CEI00074",
+      "codHidrante": "CEI00074",
+      "folderName": "ceilandia",
+      "confianca": 98,
+      "descricao": "Hidrante de coluna de cor amarela/ocre, instalado na calçada.",
+      "referencia": "Ao lado de uma caixa retangular de concreto e à esquerda de um poste de iluminação com base pintada de azul.",
+      "etapa_encontrado": "posicao_inicial / frente",
+      "dist_carro_gps_m": 6,
+      "data_panorama": "2026-01",
+      "data_auditoria": "2026-12-02T18:22:58.800Z"
+    }
+  ],
+  "rejeitados": [
+    {
+      "nom": "CEI00095",
+      "codHidrante": "CEI00095",
+      "folderName": "ceilandia",
+      "endereco": "QI 18 - TERRENO BALDIO",
+      "gps": "-15.802194, -48.156833",
+      "causa_principal": "SEM_COBERTURA_STREETVIEW",
+      "motivo": "Rua ou localidade sem cobertura do Google Street View",
+      "dist_carro_gps_m": null,
+      "data_panorama": null,
+      "data_auditoria": "2026-12-02T18:22:56.831Z"
+    }
+  ]
+}
