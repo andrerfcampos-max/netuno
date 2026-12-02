@@ -1,5 +1,6 @@
 import { fixEncoding } from './textUtils';
 import { normalizeRAName } from './raList';
+import { calculateDistanceMeters } from './geoUtils';
 import { executePrintHtml } from './officialPrintUtils';
 import { isHydrantInSet, translateId, isHydrantCompletedInMission } from './idMapping';
 import { extractProblemsList } from './problemUtils';
@@ -28,15 +29,7 @@ const getLatestInspectionInfo = (h) => {
 // Cálculo de distância geodésica em km (Haversine)
 export const calculateDistance = (lat1, lon1, lat2, lon2) => {
   if (lat1 === undefined || lon1 === undefined || lat2 === undefined || lon2 === undefined) return 999;
-  const R = 6371;
-  const dLat = (lat2 - lat1) * Math.PI / 180;
-  const dLon = (lon2 - lon1) * Math.PI / 180;
-  const a = 
-    Math.sin(dLat/2) * Math.sin(dLat/2) +
-    Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * 
-    Math.sin(dLon/2) * Math.sin(dLon/2);
-  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
-  return R * c;
+  return calculateDistanceMeters(lat1, lon1, lat2, lon2) / 1000;
 };
 
 // Algoritmo Vizinho Mais Próximo para ordenação sequencial da rota

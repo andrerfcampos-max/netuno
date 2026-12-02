@@ -2,6 +2,7 @@ import React, { useMemo, useState, useRef } from 'react';
 import { X, Printer, Download, Share2, Copy, Check, FileSpreadsheet } from 'lucide-react';
 import { fixEncoding } from '../utils/textUtils';
 import { normalizeRAName } from '../utils/raList';
+import { calculateDistanceMeters } from '../utils/geoUtils';
 
 // Ponto de Partida Fixo: Centro do Gama
 const GAMA_CENTER = { lat: -16.015, lng: -48.065, name: 'Centro do Gama' };
@@ -9,15 +10,7 @@ const GAMA_CENTER = { lat: -16.015, lng: -48.065, name: 'Centro do Gama' };
 // Cálculo de distância geodésica em km
 const calculateDistance = (lat1, lon1, lat2, lon2) => {
   if (lat1 === undefined || lon1 === undefined || lat2 === undefined || lon2 === undefined) return 999;
-  const R = 6371;
-  const dLat = (lat2 - lat1) * Math.PI / 180;
-  const dLon = (lon2 - lon1) * Math.PI / 180;
-  const a = 
-    Math.sin(dLat/2) * Math.sin(dLat/2) +
-    Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * 
-    Math.sin(dLon/2) * Math.sin(dLon/2);
-  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
-  return R * c;
+  return calculateDistanceMeters(lat1, lon1, lat2, lon2) / 1000;
 };
 
 // Algoritmo Vizinho Mais Próximo para ordenação da rota

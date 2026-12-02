@@ -32,7 +32,7 @@ import { savePhotosToIndexedDB } from './utils/photoStorage';
 import { processOfflineQueue, reconcileLocalChangesToCloud, fetchMissionsFromCloud, syncMissionToCloud, deleteMissionFromCloud, fetchFoldersFromCloud, syncFolderToCloud, syncInspectionToCloud, syncHydrantMutationToCloud, fetchHydrantMutationsFromCloud, fetchAuditLogsFromCloud, fetchInspectionsFromCloud, getLastMutationTimestamp, subscribeToCloudRealtime, fetchUserPreferencesFromCloud, syncUserPreferencesToCloud, fetchRbacUsersFromCloud } from './services/syncService';
 import { isCloudConfigured } from './services/supabase';
 import { normalizeRAName, RA_LIST } from './utils/raList';
-import { isValidDFCoordinate } from './utils/geoUtils';
+import { isValidDFCoordinate, calculateDistanceMeters } from './utils/geoUtils';
 import { extractProblemsList, isHidranteRemovido } from './utils/problemUtils';
 import { fixEncoding } from './utils/textUtils';
 import { getLastKnownLocation, startGlobalGeoTracking, subscribeLocation } from './utils/geoTracker';
@@ -41,17 +41,7 @@ import { isHydrantInSet, getHydrantAllIds, areIdsEquivalent, translateId, isHydr
 import { getHydrantPhoto, preloadHydrantPhoto, preloadHydrantsList } from './utils/hydrantPhotoUtils';
 import { parseDate, formatDateOnly, formatDateTimeDisplay, getHydrantVistoriaDate, isToday } from './utils/dateUtils';
 
-const calculateDistance = (lat1, lon1, lat2, lon2) => {
-  const R = 6371; // Raio da Terra em km
-  const dLat = (lat2 - lat1) * Math.PI / 180;
-  const dLon = (lon2 - lon1) * Math.PI / 180;
-  const a = 
-    Math.sin(dLat/2) * Math.sin(dLat/2) +
-    Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * 
-    Math.sin(dLon/2) * Math.sin(dLon/2);
-  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
-  return R * c;
-};
+const calculateDistance = (lat1, lon1, lat2, lon2) => calculateDistanceMeters(lat1, lon1, lat2, lon2) / 1000;
 
 const normalizeSearchText = (str) => {
   if (!str) return '';
