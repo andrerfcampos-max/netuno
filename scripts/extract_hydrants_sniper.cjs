@@ -78,6 +78,9 @@ function resolveFolderForHydrant(h) {
   if (nom.startsWith('ACL') || dsc.includes('AGUAS CLARAS')) return 'aguas_claras';
   if (nom.startsWith('ARN') || dsc.includes('ARNIQUEIRA')) return 'arniqueira';
   if (nom.startsWith('CDG') || dsc.includes('CANDANGO')) return 'candangolandia';
+  if (nom.startsWith('PAR') || dsc.includes('PARANO')) return 'paranoa';
+  if (nom.startsWith('SEB') || dsc.includes('SEBASTI')) return 'sao_sebastiao';
+  if (nom.startsWith('JAR') || dsc.includes('BOTANICO') || dsc.includes('BOTÂNICO')) return 'jardim_botanico';
   return 'geral';
 }
 
