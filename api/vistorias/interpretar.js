@@ -24,8 +24,8 @@ const RATE_LIMIT_WINDOW_MS = 60 * 1000;
 // O app envia 1 requisição por foto (até 10 + texto), então o limite comporta um lote completo.
 const RATE_LIMIT_MAX = 24;
 const RATE_LIMIT_MATRICULA_MAX = 30;
-// Abaixo do maxDuration (60s): devolve erro claro em vez do 504 genérico da Vercel.
 const GEMINI_FALLBACK_MODEL = process.env.NETUNO_BATCH_GEMINI_FALLBACK_MODEL || 'gemini-3.5-flash';
+// Abaixo do maxDuration (60s): devolve erro claro em vez do 504 genérico da Vercel.
 const GEMINI_TIMEOUT_MS = 52 * 1000;
 const rateBuckets = new Map();
 
@@ -89,7 +89,8 @@ REGRAS:
 - Se a mesma vistoria aparecer repetida (mesmo código e mesmo relato no mesmo lote), mantenha apenas uma.
 - FOLHAS MANUSCRITAS: cada folha com cabeçalho de data (ex: "Sudoeste 09/11") é um lote. Os itens são "número - relato" (ex: "45 - OK", "9 - Tampa quebrada"). O código é SÓ o número, copiado como escrito (ex: "013", "45"); não invente prefixo de letras.
 - Números que agrupam itens com chave/colchete ou ficam na margem (ex: "101", "304", "QN 304", "CSW 5 e 6", "RSW 7") são quadras/locais, NÃO hidrantes: vão no campo "local" dos itens do grupo.
-- Itens riscados/cancelados não entram. Um número sem relato entra com relato vazio.
+- Itens riscados (traço, rabisco ou cancelados) NÃO entram, mesmo que o número ainda seja legível; se o número foi reescrito ao lado, vale o reescrito. Um número sem relato entra com relato vazio.
+- Um item só com "OK" (ex: "45 - OK") é OPERANTE sem problemas: relato "OK" e status OPERANTE.
 - Extraia SOMENTE o que está neste conteúdo.
 - Nunca omita itens. Se algo estiver ilegível, registre em "avisos".`;
 

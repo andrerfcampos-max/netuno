@@ -324,7 +324,8 @@ export const canonicalVistoriador = (name) => {
 export const buildReviewItems = (extraction, hidrantes, { today = null, regiaoPrefix = '' } = {}) => {
   const index = buildHydrantIndex(hidrantes);
   const items = [];
-  const todayIso = today || new Date().toISOString().slice(0, 10);
+  const nowLocal = new Date();
+  const todayIso = today || `${nowLocal.getFullYear()}-${String(nowLocal.getMonth() + 1).padStart(2, '0')}-${String(nowLocal.getDate()).padStart(2, '0')}`;
   const refYear = parseInt(todayIso.slice(0, 4), 10);
   const dateOpts = { referenceYear: refYear, referenceToday: todayIso };
   const forcedPrefix = String(regiaoPrefix || '').trim().toUpperCase();
@@ -345,6 +346,10 @@ export const buildReviewItems = (extraction, hidrantes, { today = null, regiaoPr
         chosen = msgDate;
       } else if (declared.iso) {
         loteAlerts.push({ level: 'warn', code: 'data_suspeita', msg: `${declared.issue}. Assumido ${declared.display} — confirme.` });
+      } else if (!lote.data && !lote.dataMensagens) {
+        // Folha/texto sem data nenhuma: usa a data de hoje (o administrador confere na revisão).
+        chosen = parseBatchDate(todayIso.split('-').reverse().join('/'));
+        loteAlerts.push({ level: 'warn', code: 'data_atual', msg: `Data não informada. Assumida a data de hoje (${chosen.display}) — confirme.` });
       } else {
         loteAlerts.push({ level: 'error', code: 'sem_data', msg: declared.issue || 'Data do lote não identificada.' });
       }

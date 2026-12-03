@@ -217,7 +217,7 @@ export default function BatchInspectionModal({ isOpen, onClose, hidrantes = [], 
       }));
       let done = 0;
       setProgress(`0/${jobs.length}`);
-      const results = await runPool(jobs.map(j => () => callInterpret(j.payload)), CONCURRENCY, () => { done += 1; setProgress(`${done}/${jobs.length}`); });
+      const results = await runPool(jobs.map(j => () => callInterpret(j.payload).catch((e) => (/demorou demais|Tempo esgotado/i.test(e?.message || '') ? callInterpret(j.payload) : Promise.reject(e)))), CONCURRENCY, () => { done += 1; setProgress(`${done}/${jobs.length}`); });
 
       const merged = { lotes: [], avisos: '', regiao: '' };
       const avisos = [];
