@@ -24,7 +24,7 @@ const RATE_LIMIT_WINDOW_MS = 60 * 1000;
 // O app envia 1 requisição por foto (até 10 + texto), então o limite comporta um lote completo.
 const RATE_LIMIT_MAX = 24;
 const RATE_LIMIT_MATRICULA_MAX = 30;
-const GEMINI_FALLBACK_MODEL = process.env.NETUNO_BATCH_GEMINI_FALLBACK_MODEL || 'gemini-3.5-flash';
+const GEMINI_FALLBACK_MODELS = (process.env.NETUNO_BATCH_GEMINI_FALLBACK_MODEL || 'gemini-3.5-flash,gemini-3.5-flash-lite').split(',').map(m => m.trim()).filter(Boolean);
 // Abaixo do maxDuration (60s): devolve erro claro em vez do 504 genérico da Vercel.
 const GEMINI_TIMEOUT_MS = 52 * 1000;
 const rateBuckets = new Map();
@@ -199,14 +199,14 @@ export default async function handler(req, res) {
   const abort = new AbortController();
   const timer = setTimeout(() => abort.abort(), GEMINI_TIMEOUT_MS);
   try {
-    // Se o modelo principal estiver sobrecarregado (503/500/429), tenta o reserva; o prazo (abort) é um só para as duas chamadas.
+    // Se o modelo principal estiver sobrecarregado (503/500/429), tenta os reservas em ordem; o prazo (abort) é um só para as duas chamadas.
     const payload = JSON.stringify({
       contents: [{ role: 'user', parts }],
       generationConfig: { temperature: 0, responseMimeType: 'application/json', responseSchema: RESPONSE_SCHEMA }
     });
     let resp;
     let usedModel = GEMINI_MODEL;
-    for (const model of [GEMINI_MODEL, GEMINI_FALLBACK_MODEL]) {
+    for (const model of [GEMINI_MODEL, ...GEMINI_FALLBACK_MODELS]) {
       usedModel = model;
       resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
         method: 'POST',
