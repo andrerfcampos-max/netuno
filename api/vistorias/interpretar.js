@@ -54,7 +54,7 @@ const RESPONSE_SCHEMA = {
           regiao: { type: 'STRING', description: 'Região/cidade do lote como escrita no cabeçalho ou informada no contexto, ex: "Sudoeste", "Taguatinga". Vazio se não houver.' },
           dataMensagens: { type: 'STRING', description: 'Data dos carimbos das mensagens do WhatsApp deste lote no formato DD/MM/AAAA. Vazio se não houver.' },
           vistoriador: { type: 'STRING', description: 'Militar vistoriador principal (primeiro nome da linha da equipe), ex: "Sgt Honorato".' },
-          equipe: { type: 'STRING', description: 'Demais militares da equipe separados por vírgula, ex: "Sgt Freitas, Sgt Santiago (pttc)".' },
+          equipe: { type: 'STRING', description: 'Demais militares da equipe separados por vírgula, ex: "Sgt Freitas, Sgt Santiago (pttc)". Só preencha se os nomes estiverem escritos no texto/foto; senão deixe VAZIO. Nunca copie este exemplo.' },
           itens: {
             type: 'ARRAY',
             items: {

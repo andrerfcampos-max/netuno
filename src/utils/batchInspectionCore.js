@@ -35,7 +35,6 @@ export const Q3_OPTIONS = ['SEM ALTERAÇÃO', 'LACRADA', 'QUEBRADA'];
 export const Q4_OPTIONS = ['SIM', 'FALTA 1 TAMPÃO', 'FALTAM 2 TAMPÕES', 'FALTAM TODOS OS TAMPÕES'];
 
 export const DEFAULT_VISTORIADOR = 'Sgt Rrm Honorato';
-export const DEFAULT_EQUIPE = 'Sgt Freitas, Sgt Santiago (pttc)';
 
 const stripAccents = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 const norm = (s) => stripAccents(s).toLowerCase().replace(/\s+/g, ' ').trim();
@@ -395,7 +394,7 @@ export const buildReviewItems = (extraction, hidrantes, { today = null, regiaoPr
         hora: it.horaMensagem || '',
         date: chosen.display,
         vistoriadorNome: canonicalVistoriador(lote.vistoriador),
-        equipeVistoria: lote.equipe || DEFAULT_EQUIPE,
+        equipeVistoria: lote.equipe || '',
         q1: ans.q1, q2: ans.q2, q3: ans.q3, q4: ans.q4, q5: ans.q5,
         q6: ans.q6, q7: ans.q7,
         status: ans.status,
@@ -493,7 +492,7 @@ export const applyBatchInspection = (hydrant, item, { lancadoPor = null, nowIso 
     dscObservacao: obs,
     vistoriadorNome: item.vistoriadorNome || DEFAULT_VISTORIADOR,
     vistoriadorMatricula: item.vistoriadorMatricula || '-',
-    equipe: item.equipeVistoria || DEFAULT_EQUIPE,
+    equipe: item.equipeVistoria || '',
     origem: 'lote_ia',
     lancadoPor: lancadoPor ? { nome: lancadoPor.nome || '', matricula: lancadoPor.matricula || '' } : null,
     lancadoEm: now,
