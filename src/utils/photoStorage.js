@@ -134,7 +134,8 @@ export const cleanOldIndexedDBPhotos = async (maxAgeDays = 30) => {
     req.onsuccess = (event) => {
       const cursor = event.target.result;
       if (cursor) {
-        if (cursor.value && cursor.value.timestamp && (now - cursor.value.timestamp > maxAgeMs)) {
+        const entryId = String(cursor.value?.id || '');
+        if (!entryId.startsWith('offline_queue_') && cursor.value && cursor.value.timestamp && (now - cursor.value.timestamp > maxAgeMs)) {
           cursor.delete();
         }
         cursor.continue();
@@ -143,4 +144,65 @@ export const cleanOldIndexedDBPhotos = async (maxAgeDays = 30) => {
   } catch (e) {
     console.warn('[photoStorage] Erro na limpeza do IndexedDB:', e);
   }
+};
+
+/**
+ * Salva um mapa de fotos Base64 pendentes da fila offline no IndexedDB,
+ * evitando armazenar strings Base64 pesadas no localStorage.
+ */
+export const saveOfflinePhotoBundle = async (queueKey, photoMap = {}) => {
+  try {
+    if (!queueKey || !photoMap || Object.keys(photoMap).length === 0) return true;
+    const db = await openPhotoDB();
+    if (!db) return false;
+
+    return new Promise((resolve) => {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      const store = tx.objectStore(STORE_NAME);
+      store.put({
+        id: `offline_queue_${queueKey}`,
+        photoMap,
+        timestamp: Date.now()
+      });
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => {
+        console.warn('[photoStorage] Erro ao salvar pacote offline no IndexedDB:', tx.error);
+        resolve(false);
+      };
+    });
+  } catch (err) {
+    console.warn('[photoStorage] Falha ao salvar pacote offline no IndexedDB:', err);
+    return false;
+  }
+};
+
+/**
+ * Recupera o mapa de fotos pendentes da fila offline do IndexedDB.
+ */
+export const getOfflinePhotoBundle = async (queueKey) => {
+  try {
+    const db = await openPhotoDB();
+    if (!db || !queueKey) return {};
+
+    return new Promise((resolve) => {
+      const tx = db.transaction(STORE_NAME, 'readonly');
+      const store = tx.objectStore(STORE_NAME);
+      const req = store.get(`offline_queue_${queueKey}`);
+      req.onsuccess = () => {
+        const result = req.result;
+        resolve(result && result.photoMap && typeof result.photoMap === 'object' ? result.photoMap : {});
+      };
+      req.onerror = () => resolve({});
+    });
+  } catch {
+    return {};
+  }
+};
+
+/**
+ * Remove o pacote de fotos da fila offline após sincronização com sucesso.
+ */
+export const deleteOfflinePhotoBundle = async (queueKey) => {
+  if (!queueKey) return false;
+  return deletePhotosFromIndexedDB(`offline_queue_${queueKey}`);
 };

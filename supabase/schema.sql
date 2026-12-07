@@ -70,3 +70,24 @@ ALTER PUBLICATION supabase_realtime ADD TABLE netuno_missions;
 ALTER PUBLICATION supabase_realtime ADD TABLE netuno_folders;
 ALTER PUBLICATION supabase_realtime ADD TABLE netuno_inspections;
 ALTER PUBLICATION supabase_realtime ADD TABLE netuno_hydrant_mutations;
+
+-- ==============================================================================
+-- 5. SUPABASE STORAGE: BUCKETS PARA FOTOS DE VISTORIAS E PERFIL DE HIDRANTES
+-- ==============================================================================
+INSERT INTO storage.buckets (id, name, public)
+VALUES
+  ('vistorias-fotos', 'vistorias-fotos', true),
+  ('hidrantes-perfil', 'hidrantes-perfil', true)
+ON CONFLICT (id) DO UPDATE SET public = true;
+
+DROP POLICY IF EXISTS "Acesso público total a vistorias-fotos" ON storage.objects;
+CREATE POLICY "Acesso público total a vistorias-fotos"
+  ON storage.objects FOR ALL
+  USING (bucket_id = 'vistorias-fotos')
+  WITH CHECK (bucket_id = 'vistorias-fotos');
+
+DROP POLICY IF EXISTS "Acesso público total a hidrantes-perfil" ON storage.objects;
+CREATE POLICY "Acesso público total a hidrantes-perfil"
+  ON storage.objects FOR ALL
+  USING (bucket_id = 'hidrantes-perfil')
+  WITH CHECK (bucket_id = 'hidrantes-perfil');

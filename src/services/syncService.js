@@ -1,7 +1,190 @@
 import { getSupabaseClient, isCloudConfigured } from './supabase';
 import { loadMissions, saveMissions, loadFolders, saveFolders, loadHydrantChanges, saveHydrantChanges } from '../utils/storage';
 import { dateToIsoString, parseDate, formatDateTimeDisplay } from '../utils/dateUtils';
+import { saveOfflinePhotoBundle, getOfflinePhotoBundle, deleteOfflinePhotoBundle } from '../utils/photoStorage';
 
+// ============================================================================
+// SUPABASE STORAGE: UPLOAD DE FOTOS DE VISTORIAS (EVITA BASE64 NO POSTGRES)
+// ============================================================================
+const STORAGE_BUCKET_VISTORIAS = 'vistorias-fotos';
+const IDB_PHOTO_PREFIX = '__IDB_PHOTO__:';
+const uploadedDataUrlCache = new Map();
+
+const isBase64Image = (val) => typeof val === 'string' && val.trim().startsWith('data:image/');
+
+const dataUrlToBlob = (dataUrl) => {
+  const parts = String(dataUrl).split(',');
+  if (parts.length < 2) return null;
+  const mimeMatch = parts[0].match(/data:([^;]+);base64/i);
+  const contentType = mimeMatch ? mimeMatch[1] : 'image/jpeg';
+  const ext = contentType.includes('png') ? 'png' : (contentType.includes('webp') ? 'webp' : 'jpg');
+  const binary = atob(parts[1]);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return { blob: new Blob([bytes], { type: contentType }), contentType, ext };
+};
+
+const uploadInspectionPhotoToStorage = async (client, dataUrl, hydrantKey, suffix = '0') => {
+  if (!isBase64Image(dataUrl)) return dataUrl;
+  const cleanUrl = dataUrl.trim();
+  if (uploadedDataUrlCache.has(cleanUrl)) {
+    return uploadedDataUrlCache.get(cleanUrl);
+  }
+
+  try {
+    const converted = dataUrlToBlob(cleanUrl);
+    if (!converted) return null;
+    const safeKey = sanitizeKey(hydrantKey || 'HID');
+    const filePath = `${safeKey}/${Date.now()}_${sanitizeKey(suffix)}.${converted.ext}`;
+
+    const { error } = await client.storage
+      .from(STORAGE_BUCKET_VISTORIAS)
+      .upload(filePath, converted.blob, {
+        contentType: converted.contentType,
+        cacheControl: '31536000',
+        upsert: true
+      });
+
+    if (error) {
+      console.warn('[Storage] Erro ao enviar foto para vistorias-fotos:', error.message);
+      return null;
+    }
+
+    const { data } = client.storage.from(STORAGE_BUCKET_VISTORIAS).getPublicUrl(filePath);
+    const publicUrl = data?.publicUrl || null;
+    if (publicUrl) {
+      if (uploadedDataUrlCache.size > 150) uploadedDataUrlCache.clear();
+      uploadedDataUrlCache.set(cleanUrl, publicUrl);
+    }
+    return publicUrl;
+  } catch (err) {
+    console.warn('[Storage] Falha inesperada no upload de foto:', err);
+    return null;
+  }
+};
+
+/**
+ * Sobe todas as fotos Base64 de um hidrante/vistoria para o Supabase Storage,
+ * deduplicando fotos idênticas e substituindo-as pelas URLs públicas.
+ * Retorna { ok: boolean, data: object }. Se algum upload falhar, ok=false.
+ */
+const uploadHydrantBase64Photos = async (client, entity) => {
+  if (!entity || typeof entity !== 'object') return { ok: true, data: entity };
+
+  const hydrantKey = entity.nomHidrante || entity.codHidrante || entity._internalId || 'HID';
+  const localMap = new Map();
+  let idxCounter = 0;
+
+  const resolvePhoto = async (val) => {
+    if (!isBase64Image(val)) return val;
+    const clean = val.trim();
+    if (localMap.has(clean)) return localMap.get(clean);
+    const uploadedUrl = await uploadInspectionPhotoToStorage(client, clean, hydrantKey, `f${idxCounter++}`);
+    if (!uploadedUrl) return null;
+    localMap.set(clean, uploadedUrl);
+    return uploadedUrl;
+  };
+
+  const cloned = { ...entity };
+
+  if (isBase64Image(cloned.fotoVistoria)) {
+    const url = await resolvePhoto(cloned.fotoVistoria);
+    if (!url) return { ok: false, data: entity };
+    cloned.fotoVistoria = url;
+  }
+
+  if (isBase64Image(cloned.fotoUrl)) {
+    const url = await resolvePhoto(cloned.fotoUrl);
+    if (!url) return { ok: false, data: entity };
+    cloned.fotoUrl = url;
+  }
+
+  if (Array.isArray(cloned.fotosVistoria)) {
+    const nextFotos = [];
+    for (const f of cloned.fotosVistoria) {
+      const url = await resolvePhoto(f);
+      if (isBase64Image(f) && !url) return { ok: false, data: entity };
+      nextFotos.push(url);
+    }
+    cloned.fotosVistoria = nextFotos;
+  }
+
+  if (Array.isArray(cloned.HISTORICO_VISTORIAS)) {
+    const nextHist = [];
+    for (const v of cloned.HISTORICO_VISTORIAS) {
+      if (!v || typeof v !== 'object') {
+        nextHist.push(v);
+        continue;
+      }
+      const cleanV = { ...v };
+      if (isBase64Image(cleanV.fotoVistoria)) {
+        const url = await resolvePhoto(cleanV.fotoVistoria);
+        if (!url) return { ok: false, data: entity };
+        cleanV.fotoVistoria = url;
+      }
+      if (Array.isArray(cleanV.fotosVistoria)) {
+        const nextVFotos = [];
+        for (const f of cleanV.fotosVistoria) {
+          const url = await resolvePhoto(f);
+          if (isBase64Image(f) && !url) return { ok: false, data: entity };
+          nextVFotos.push(url);
+        }
+        cleanV.fotosVistoria = nextVFotos;
+      }
+      nextHist.push(cleanV);
+    }
+    cloned.HISTORICO_VISTORIAS = nextHist;
+  }
+
+  return { ok: true, data: cloned };
+};
+
+/**
+ * Extrai strings Base64 de argumentos antes de gravar a fila offline no localStorage,
+ * substituindo por tokens compactos cujas imagens ficam no IndexedDB.
+ */
+const stripPhotosForOfflineQueue = (value, photoMap = {}, valueToToken = new Map()) => {
+  if (isBase64Image(value)) {
+    const clean = value.trim();
+    if (valueToToken.has(clean)) return valueToToken.get(clean);
+    const key = `p_${Object.keys(photoMap).length}`;
+    const token = `${IDB_PHOTO_PREFIX}${key}`;
+    photoMap[key] = clean;
+    valueToToken.set(clean, token);
+    return token;
+  }
+  if (Array.isArray(value)) {
+    return value.map(item => stripPhotosForOfflineQueue(item, photoMap, valueToToken));
+  }
+  if (value && typeof value === 'object') {
+    const out = {};
+    for (const [k, v] of Object.entries(value)) {
+      out[k] = stripPhotosForOfflineQueue(v, photoMap, valueToToken);
+    }
+    return out;
+  }
+  return value;
+};
+
+const hydratePhotosFromOfflineQueue = (value, photoMap = {}) => {
+  if (typeof value === 'string' && value.startsWith(IDB_PHOTO_PREFIX)) {
+    const key = value.slice(IDB_PHOTO_PREFIX.length);
+    return photoMap[key] || null;
+  }
+  if (Array.isArray(value)) {
+    return value.map(item => hydratePhotosFromOfflineQueue(item, photoMap)).filter(v => v !== null);
+  }
+  if (value && typeof value === 'object') {
+    const out = {};
+    for (const [k, v] of Object.entries(value)) {
+      out[k] = hydratePhotosFromOfflineQueue(v, photoMap);
+    }
+    return out;
+  }
+  return value;
+};
 
 // ============================================================================
 // OFFLINE SYNC MANAGER (FILA DE PENDÊNCIAS OFFLINE)
@@ -21,7 +204,9 @@ const saveOfflineQueue = (queue) => {
   try {
     localStorage.setItem(OFFLINE_QUEUE_KEY, JSON.stringify(queue));
     window.dispatchEvent(new Event('offline_queue_updated'));
-  } catch {}
+  } catch (err) {
+    console.warn('[OfflineSync] Falha ao gravar fila offline no localStorage:', err);
+  }
 };
 
 const sanitizeKey = (v) => String(v || '').trim().replace(/[^a-zA-Z0-9_-]/g, '_');
@@ -53,17 +238,30 @@ const enqueueOfflineAction = (action, args) => {
     return false;
   });
 
+  const taskId = existingIdx >= 0
+    ? queue[existingIdx].id
+    : (Date.now().toString() + Math.random().toString(36).substr(2, 5));
+
+  const photoMap = {};
+  const sanitizedArgs = stripPhotosForOfflineQueue(args, photoMap);
+  const hasOfflinePhotos = Object.keys(photoMap).length > 0;
+  if (hasOfflinePhotos) {
+    saveOfflinePhotoBundle(taskId, photoMap);
+  }
+
   if (existingIdx >= 0) {
     queue[existingIdx] = {
       ...queue[existingIdx],
-      args,
+      args: sanitizedArgs,
+      hasOfflinePhotos,
       timestamp: Date.now()
     };
   } else {
     const newTask = {
-      id: Date.now().toString() + Math.random().toString(36).substr(2, 5),
+      id: taskId,
       action,
-      args,
+      args: sanitizedArgs,
+      hasOfflinePhotos,
       timestamp: Date.now()
     };
     queue.push(newTask);
@@ -86,17 +284,26 @@ const processOfflineQueue = async () => {
 
   for (const task of queue) {
     try {
+      let resolvedArgs = task.args;
+      if (task.hasOfflinePhotos) {
+        const photoMap = await getOfflinePhotoBundle(task.id);
+        resolvedArgs = hydratePhotosFromOfflineQueue(task.args, photoMap);
+      }
+
       let success = false;
       if (task.action === 'syncMission') {
-        success = await _doSyncMissionToCloud(...task.args);
+        success = await _doSyncMissionToCloud(...resolvedArgs);
       } else if (task.action === 'syncInspection') {
-        success = await _doSyncInspectionToCloud(...task.args);
+        success = await _doSyncInspectionToCloud(...resolvedArgs);
         if (success) processedInspections++;
       } else if (task.action === 'syncHydrantMutation') {
-        success = await _doSyncHydrantMutationToCloud(...task.args);
+        success = await _doSyncHydrantMutationToCloud(...resolvedArgs);
       }
 
       if (success) {
+        if (task.hasOfflinePhotos) {
+          deleteOfflinePhotoBundle(task.id);
+        }
         remainingQueue = remainingQueue.filter(t => t.id !== task.id);
         saveOfflineQueue(remainingQueue);
       } else {
@@ -465,29 +672,35 @@ export const syncInspectionToCloud = async (hidrante) => {
 
 const _doSyncInspectionToCloud = async (hidrante) => {
   const client = getSupabaseClient();
-  if (!client || !hidrante) return;
+  if (!client || !hidrante) return false;
 
   try {
-    const fotoPrincipal = hidrante.fotoVistoria || 
-      (Array.isArray(hidrante.fotosVistoria) && hidrante.fotosVistoria[0]) || 
-      hidrante.fotoUrl || 
+    const uploaded = await uploadHydrantBase64Photos(client, hidrante);
+    if (!uploaded.ok) {
+      return false;
+    }
+    const h = uploaded.data;
+
+    const fotoPrincipal = h.fotoVistoria || 
+      (Array.isArray(h.fotosVistoria) && h.fotosVistoria[0]) || 
+      h.fotoUrl || 
       null;
 
-    const inspId = getInspectionCanonicalId(hidrante);
+    const inspId = getInspectionCanonicalId(h);
 
     const payload = {
       id: inspId,
-      cod_hidrante: String(hidrante.nomHidrante || hidrante.codHidrante || ''),
-      nom_hidrante: String(hidrante.nomHidrante || ''),
-      flg_ativo: Boolean(hidrante.flgAtivo),
-      problemas_hidrante: hidrante.problemasHidrante || '',
-      nom_vistoriador: hidrante.vistoriadorNome || hidrante.nomVistoriador || '',
-      num_matricula: hidrante.vistoriadorMatricula || '',
-      data_hora_vistoria: dateToIsoString(hidrante.datHoraUltimaVistoria || hidrante.datHoraVistoria || new Date()),
-      observacao: hidrante.dscObservacao || hidrante.observacoes || hidrante.obsVistoria || '',
+      cod_hidrante: String(h.nomHidrante || h.codHidrante || ''),
+      nom_hidrante: String(h.nomHidrante || ''),
+      flg_ativo: Boolean(h.flgAtivo),
+      problemas_hidrante: h.problemasHidrante || '',
+      nom_vistoriador: h.vistoriadorNome || h.nomVistoriador || '',
+      num_matricula: h.vistoriadorMatricula || '',
+      data_hora_vistoria: dateToIsoString(h.datHoraUltimaVistoria || h.datHoraVistoria || new Date()),
+      observacao: h.dscObservacao || h.observacoes || h.obsVistoria || '',
       foto_url: fotoPrincipal,
-      latitude: hidrante.numLatitude ? parseFloat(hidrante.numLatitude) : null,
-      longitude: hidrante.numLongitude ? parseFloat(hidrante.numLongitude) : null,
+      latitude: h.numLatitude ? parseFloat(h.numLatitude) : null,
+      longitude: h.numLongitude ? parseFloat(h.numLongitude) : null,
       created_at: new Date().toISOString(),
     };
 
@@ -576,14 +789,23 @@ export const syncHydrantMutationToCloud = async (type, payloadData) => {
 
 const _doSyncHydrantMutationToCloud = async (type, payloadData) => {
   const client = getSupabaseClient();
-  if (!client || !payloadData) return;
+  if (!client || !payloadData) return false;
 
   try {
-    const idKey = payloadData.id || payloadData._internalId || payloadData.codHidrante || payloadData.nomHidrante || `mut_${Date.now()}`;
+    let finalPayloadData = payloadData;
+    if (type === 'update' || type === 'add') {
+      const uploaded = await uploadHydrantBase64Photos(client, payloadData);
+      if (!uploaded.ok) {
+        return false;
+      }
+      finalPayloadData = uploaded.data;
+    }
+
+    const idKey = finalPayloadData.id || finalPayloadData._internalId || finalPayloadData.codHidrante || finalPayloadData.nomHidrante || `mut_${Date.now()}`;
     const payload = {
       id: String(idKey),
       type, // 'update', 'add', 'delete', 'audit_event', 'mission_meta', 'rbac_users'
-      payload: payloadData,
+      payload: finalPayloadData,
       updated_at: new Date().toISOString(),
     };
 
