@@ -120,9 +120,21 @@ async function syncPackageFromOpenNetunoTabs() {
 
 // Localiza (ou abre) a aba do SEI, garante que o content.js está injetado e envia o comando (abrir painel ou dar Play)
 async function dispatchCommandToSeiTab(command, pkg = null) {
+  let effectivePkg = pkg;
   if (pkg) {
+    const stored = await chrome.storage.local.get(['netuno_sei_package']);
+    const prev = stored?.netuno_sei_package;
+    if (!pkg.pdfBase64 && prev && prev.pdfBase64 && !prev.consumed && (!prev.cidade || !pkg.cidade || prev.cidade === pkg.cidade)) {
+      effectivePkg = {
+        ...prev,
+        ...pkg,
+        pdfBase64: prev.pdfBase64,
+        fileName: prev.fileName,
+        fileSize: prev.fileSize
+      };
+    }
     await chrome.storage.local.set({
-      netuno_sei_package: pkg
+      netuno_sei_package: effectivePkg
     });
   }
 
@@ -165,7 +177,7 @@ async function dispatchCommandToSeiTab(command, pkg = null) {
   try {
     const response = await chrome.tabs.sendMessage(targetTab.id, {
       action: command,
-      package: pkg
+      package: effectivePkg
     });
     return { success: true, response };
   } catch (err) {
@@ -178,7 +190,7 @@ async function dispatchCommandToSeiTab(command, pkg = null) {
     await new Promise(r => setTimeout(r, 250));
     const response = await chrome.tabs.sendMessage(targetTab.id, {
       action: command,
-      package: pkg
+      package: effectivePkg
     });
     return { success: true, response };
   }

@@ -40,3 +40,7 @@ public/hidrantes/**/*.jpeg
 public/hidrantes/**/*.jpg
 public/hidrantes/**/*.png
 public/hidrantes/**/*.webp
+
+# Keystore local e artefatos intermediários de compilação do APK Android (M3)
+.netuno_android_keystore/
+android-sei-app/build/

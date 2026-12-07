@@ -1,6 +1,15 @@
-// content.js - Motor de Automação Netuno SEI Integrator (Executado no SEI/SIP DF)
+// content.js - Motor de Automação Netuno SEI Integrator (Executado no SEI/SIP DF - Chrome Desktop & Android App M3)
 
-console.log('[Netuno SEI Ext] Content Script Ativo em:', window.location.href);
+(function () {
+if (window.__NETUNO_SEI_MOTOR_V26__) {
+  if (typeof window.__netunoRefreshSeiWidget === 'function') {
+    window.__netunoRefreshSeiWidget();
+  }
+  return;
+}
+window.__NETUNO_SEI_MOTOR_V26__ = true;
+
+console.log('[Netuno SEI Ext v2.6] Content Script Ativo em:', window.location.href);
 
 // Catálogo Oficial das 35 Regiões Administrativas do DF e Numeração Romana
 const RA_CATALOG = [
@@ -411,9 +420,13 @@ function setWidgetExpandedState(expand) {
   }
 }
 
+function isMobileViewport() {
+  return Boolean(window.NetunoAndroid) || (typeof window !== 'undefined' && window.innerWidth < 768);
+}
+
 function saveActivePackageToStorage(pkg) {
   activePackage = pkg;
-  if (chrome.storage?.local && pkg && pkg.pdfBase64) {
+  if (typeof chrome !== 'undefined' && chrome.storage?.local && pkg) {
     chrome.storage.local.set({
       netuno_sei_package: pkg
     });
@@ -424,9 +437,14 @@ function clearCurrentLoadedFile() {
   activePackage = null;
   const inputPdf = document.getElementById('input-netuno-pdf');
   if (inputPdf) inputPdf.value = '';
-  if (chrome.storage?.local) {
+  if (typeof chrome !== 'undefined' && chrome.storage?.local) {
     chrome.storage.local.remove(['netuno_sei_package', 'netuno_sei_last_package']);
   }
+  try {
+    if (window.NetunoAndroid && typeof window.NetunoAndroid.clearPendingSeiPackage === 'function') {
+      window.NetunoAndroid.clearPendingSeiPackage();
+    }
+  } catch (_) {}
   updateWidgetPackageUI(null);
 }
 
@@ -468,18 +486,25 @@ function updateWidgetPackageUI(pkg) {
   }
 
   if (fileInfoEl) {
+    const linkedCount = Array.isArray(activePackage?.hydrantIds) ? activePackage.hydrantIds.length : 0;
+    const linkedBadge = linkedCount > 0
+      ? `<div style="margin-top: 4px; color: #38bdf8; font-size: 10.5px; font-weight: 600;">🔗 ${linkedCount} hidrante(s) vinculado(s) para retorno automático do nº SEI</div>`
+      : '';
+
     if (activePackage?.pdfBase64) {
       const fName = activePackage.fileName || `Relatorio_alteracoes_CAESB_${(activePackage.cidade || 'DF').replace(/\s+/g, '_')}.pdf`;
       const sizeTxt = activePackage.fileSize ? ` (${formatSeiFileSize(activePackage.fileSize)})` : '';
       const cidadeBadge = activePackage.cidade ? `<div style="margin-top: 5px; color: #34d399; font-size: 11px; font-weight: 600; display: flex; align-items: center; gap: 4px;"><span>🔒 Cidade no PDF:</span> <strong>${activePackage.cidade} ${activePackage.raRomano ? `(RA ${activePackage.raRomano})` : ''}</strong></div>` : '';
-      fileInfoEl.innerHTML = `<span style="color: #34d399; font-weight: 600;">📄 ${fName}${sizeTxt}</span>${cidadeBadge}`;
+      fileInfoEl.innerHTML = `<span style="color: #34d399; font-weight: 600;">📄 ${fName}${sizeTxt}</span>${cidadeBadge}${linkedBadge}`;
+    } else if (activePackage?.cidade || linkedCount > 0) {
+      fileInfoEl.innerHTML = `<span style="color: #fbbf24; font-weight: 600;">📂 Relatório de ${activePackage.cidade || 'DF'} pré-carregado! Clique em "Subir PDF" acima para anexar o PDF CAESB baixado</span>${linkedBadge}`;
     } else {
       fileInfoEl.innerHTML = `<span style="color: #fbbf24;">⚠️ Selecione abaixo o PDF do Relatório CAESB baixado no Netuno</span>`;
     }
   }
 
   if (pillBadgeEl) {
-    if (activePackage?.pdfBase64 && activePackage?.cidade) {
+    if (activePackage?.cidade) {
       pillBadgeEl.textContent = activePackage.cidade;
     } else {
       pillBadgeEl.textContent = 'SEI';
@@ -494,7 +519,11 @@ function updateWidgetPackageUI(pkg) {
 
 function renderFloatingCard(pkg) {
   if (window !== window.top) return; // Evita duplicar dentro dos iframes internos do SEI
-  if (pkg && pkg.pdfBase64) activePackage = pkg;
+  if (pkg && (pkg.pdfBase64 || pkg.cidade || (Array.isArray(pkg.hydrantIds) && pkg.hydrantIds.length > 0))) {
+    activePackage = (!pkg.pdfBase64 && activePackage?.pdfBase64 && (!pkg.cidade || activePackage.cidade === pkg.cidade))
+      ? { ...activePackage, ...pkg, pdfBase64: activePackage.pdfBase64, fileName: activePackage.fileName, fileSize: activePackage.fileSize }
+      : pkg;
+  }
 
   const existingRoot = document.getElementById('netuno-sei-widget-root');
   let restoreExpanded = false;
@@ -508,12 +537,15 @@ function renderFloatingCard(pkg) {
     existingRoot.remove();
   }
 
+  const isMob = isMobileViewport();
+
   floatingWidgetContainer = document.createElement('div');
   floatingWidgetContainer.id = 'netuno-sei-widget-root';
   floatingWidgetContainer.style.cssText = `
     position: fixed;
-    bottom: 16px;
-    right: 16px;
+    bottom: ${isMob ? '12px' : '16px'};
+    right: ${isMob ? '12px' : '16px'};
+    max-width: calc(100vw - 24px);
     z-index: 9999999;
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   `;
@@ -534,17 +566,17 @@ function renderFloatingCard(pkg) {
 
   floatingWidgetContainer.innerHTML = `
     <!-- BOTÃOZINHO SEMPRE DISFARÇADO NO CANTO (Fica discreto e nunca desaparece ao fechar) -->
-    <div id="netuno-sei-pill-btn" title="Clique para abrir o Netuno SEI ou no ▶ para dar Play direto" style="display: flex; align-items: center; gap: 6px; background: rgba(6, 78, 59, 0.85); backdrop-filter: blur(6px); color: #ecfdf5; border: 1px solid rgba(16, 185, 129, 0.55); border-radius: 9999px; padding: 5px 8px 5px 11px; cursor: pointer; box-shadow: 0 4px 14px rgba(0,0,0,0.35); font-size: 11.5px; font-weight: 600; user-select: none; opacity: 0.45; transition: opacity 0.2s ease, transform 0.15s ease, box-shadow 0.2s ease;">
+    <div id="netuno-sei-pill-btn" title="Clique para abrir o Netuno SEI ou no ▶ para dar Play direto" style="display: flex; align-items: center; gap: 6px; background: rgba(6, 78, 59, 0.92); backdrop-filter: blur(6px); color: #ecfdf5; border: 1px solid rgba(16, 185, 129, 0.65); border-radius: 9999px; padding: ${isMob ? '7px 10px 7px 13px' : '5px 8px 5px 11px'}; cursor: pointer; box-shadow: 0 4px 14px rgba(0,0,0,0.45); font-size: ${isMob ? '12.5px' : '11.5px'}; font-weight: 600; user-select: none; opacity: ${isMob ? '0.95' : '0.45'}; transition: opacity 0.2s ease, transform 0.15s ease, box-shadow 0.2s ease; margin-left: auto; width: fit-content;">
       <div id="netuno-pill-open-area" style="display: flex; align-items: center; gap: 6px;">
         <span style="font-size: 13px;">🚒</span>
         <span>Netuno</span>
-        <span id="netuno-pill-badge" style="background: rgba(0,0,0,0.35); border: 1px solid rgba(255,255,255,0.18); padding: 1px 6px; border-radius: 999px; font-size: 9.5px; color: #a7f3d0; max-width: 100px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${activePackage?.cidade || 'SEI'}</span>
+        <span id="netuno-pill-badge" style="background: rgba(0,0,0,0.35); border: 1px solid rgba(255,255,255,0.18); padding: 1px 6px; border-radius: 999px; font-size: 9.5px; color: #a7f3d0; max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${activePackage?.cidade || 'SEI'}</span>
       </div>
-      <button id="netuno-pill-quick-play" title="Dar Play agora (Autuar Processo no SEI)" style="background: #10b981; color: #022c22; border: none; border-radius: 999px; width: 22px; height: 22px; display: flex; align-items: center; justify-content: center; font-size: 10px; font-weight: bold; cursor: pointer; margin-left: 2px; box-shadow: 0 2px 6px rgba(0,0,0,0.3);">▶</button>
+      <button id="netuno-pill-quick-play" title="Dar Play agora (Autuar Processo no SEI)" style="background: #10b981; color: #022c22; border: none; border-radius: 999px; width: ${isMob ? '26px' : '22px'}; height: ${isMob ? '26px' : '22px'}; display: flex; align-items: center; justify-content: center; font-size: 10px; font-weight: bold; cursor: pointer; margin-left: 2px; box-shadow: 0 2px 6px rgba(0,0,0,0.3);">▶</button>
     </div>
 
-    <!-- PAINEL COMPLETO EXPANSÍVEL -->
-    <div id="netuno-sei-card-body" style="display: none; width: 390px; background: #0f172a; color: #f8fafc; border: 2px solid #059669; border-radius: 14px; padding: 15px; box-shadow: 0 15px 35px rgba(0,0,0,0.75); font-size: 12.5px; line-height: 1.4; margin-bottom: 8px;">
+    <!-- PAINEL COMPLETO EXPANSÍVEL (RESPONSIVO DESKTOP & MOBILE) -->
+    <div id="netuno-sei-card-body" style="display: none; width: min(390px, calc(100vw - 24px)); max-height: calc(100vh - 80px); overflow-y: auto; box-sizing: border-box; background: #0f172a; color: #f8fafc; border: 2px solid #059669; border-radius: 14px; padding: 15px; box-shadow: 0 15px 35px rgba(0,0,0,0.8); font-size: 12.5px; line-height: 1.4; margin-bottom: 8px;">
       <div style="display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #334155; padding-bottom: 8px; margin-bottom: 10px;">
         <div style="font-weight: bold; font-size: 14px; color: #34d399; display: flex; align-items: center; gap: 6px;">
           🚒 Netuno SEI • Autuação CAESB
@@ -761,8 +793,23 @@ function triggerPlayWithSync() {
     return;
   }
 
+  // Verifica se o PDF está na ponte nativa do App Android M3
+  if (window.NetunoAndroid && typeof window.NetunoAndroid.getPendingSeiPackage === 'function') {
+    try {
+      const rawAndroid = window.NetunoAndroid.getPendingSeiPackage();
+      if (rawAndroid) {
+        const parsedAndroid = JSON.parse(rawAndroid);
+        if (parsedAndroid && parsedAndroid.pdfBase64) {
+          activePackage = parsedAndroid;
+          executePlayWithLoadedPackage();
+          return;
+        }
+      }
+    } catch (_) {}
+  }
+
   // Verifica se o PDF recém-carregado está salvo no storage local (ex: subido pelo popup ou antes de navegação de página)
-  if (chrome.storage?.local) {
+  if (typeof chrome !== 'undefined' && chrome.storage?.local) {
     chrome.storage.local.get(['netuno_sei_package'], (res) => {
       const stored = res?.netuno_sei_package;
       if (stored && stored.pdfBase64 && !stored.consumed) {
@@ -966,7 +1013,7 @@ async function safeFetch(url, options = {}, contextDescription = '') {
     logAutomation(`[FETCH] Falha direta (${errDirect.message}). Acionando proxy via Service Worker para ${contextDescription || 'SEI'}...`);
 
     return new Promise((resolve, reject) => {
-      if (!chrome.runtime || !chrome.runtime.sendMessage) {
+      if (typeof chrome === 'undefined' || !chrome.runtime || !chrome.runtime.sendMessage) {
         return reject(errDirect);
       }
 
@@ -1387,15 +1434,23 @@ async function executeFullAutomation(pkg) {
 
     logAutomation(`Processo ${numeroProcesso} (ID ${idProcedimento}) criado com sucesso.`);
 
-    // Notifica o Netuno (via background/bridge) para vincular automaticamente o nº do processo aos hidrantes do relatório CAESB
+    // Notifica o Netuno (via background/bridge no Desktop ou ponte nativa no App Android) para vincular automaticamente o nº do processo aos hidrantes do relatório CAESB
     try {
-      if (chrome.runtime?.id && numeroProcesso) {
-        chrome.runtime.sendMessage({
-          action: 'netuno_sei_process_created',
+      if (numeroProcesso) {
+        const seiCreatedPayload = {
           numeroProcesso: String(numeroProcesso).trim(),
           cidade,
           hydrantIds: Array.isArray(pkg?.hydrantIds) ? pkg.hydrantIds : []
-        });
+        };
+        if (typeof chrome !== 'undefined' && chrome.runtime?.id) {
+          chrome.runtime.sendMessage({
+            action: 'netuno_sei_process_created',
+            ...seiCreatedPayload
+          });
+        }
+        if (window.NetunoAndroid && typeof window.NetunoAndroid.onSeiProcessCreated === 'function') {
+          window.NetunoAndroid.onSeiProcessCreated(JSON.stringify(seiCreatedPayload));
+        }
       }
     } catch (_) {}
 
@@ -1830,9 +1885,88 @@ let janelaAssinaturaRef = null;
 let activeSignWatchInterval = null;
 let pendingTramitacaoContext = null;
 
+function closeSeiSignatureModal() {
+  const modal = document.getElementById('netuno-sei-sign-modal');
+  if (modal) {
+    modal.remove();
+  }
+}
+
+function openSeiSignatureModalInline(urlAssinatura) {
+  closeSeiSignatureModal();
+  const overlay = document.createElement('div');
+  overlay.id = 'netuno-sei-sign-modal';
+  overlay.style.cssText = `
+    position: fixed;
+    inset: 0;
+    z-index: 10000005;
+    background: rgba(2, 6, 23, 0.85);
+    backdrop-filter: blur(4px);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 10px;
+    box-sizing: border-box;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  `;
+
+  overlay.innerHTML = `
+    <div style="width: min(680px, 100%); height: min(520px, calc(100vh - 36px)); background: #0f172a; border: 2px solid #10b981; border-radius: 14px; overflow: hidden; display: flex; flex-direction: column; box-shadow: 0 20px 45px rgba(0,0,0,0.85);">
+      <div style="display: flex; align-items: center; justify-content: space-between; padding: 10px 14px; background: #064e3b; color: #ecfdf5; font-size: 13px; font-weight: bold;">
+        <span>✍️ Assinatura Eletrônica SEI-GDF</span>
+        <button id="btn-close-netuno-sign-modal" style="background: rgba(0,0,0,0.3); border: 1px solid rgba(255,255,255,0.2); color: #f8fafc; border-radius: 6px; padding: 3px 9px; cursor: pointer; font-size: 12px; font-weight: bold;">✖ Fechar</button>
+      </div>
+      <iframe id="ifr-netuno-sign-sei" src="${urlAssinatura}" style="width: 100%; flex: 1; border: none; background: #ffffff;"></iframe>
+    </div>
+  `;
+
+  document.body.appendChild(overlay);
+  const ifrEl = document.getElementById('ifr-netuno-sign-sei');
+  if (ifrEl) {
+    let loadCount = 0;
+    ifrEl.addEventListener('load', () => {
+      loadCount++;
+      if (loadCount >= 2) {
+        // Após submissão do formulário de assinatura dentro do iframe same-origin
+        try {
+          const innerHtml = ifrEl.contentDocument?.documentElement?.innerHTML || '';
+          if (/infraFecharJanelaModal|atualizarArvore/i.test(innerHtml)) {
+            triggerAutoTramitacaoAfterSignature();
+            return;
+          }
+        } catch (_) {}
+        if (pendingTramitacaoContext?.urlVerificarAssinatura) {
+          checkMemorandoSignedViaAjax(pendingTramitacaoContext.urlVerificarAssinatura).then((signed) => {
+            if (signed) triggerAutoTramitacaoAfterSignature();
+          });
+        }
+      }
+    });
+  }
+  const closeBtn = document.getElementById('btn-close-netuno-sign-modal');
+  if (closeBtn) {
+    closeBtn.onclick = () => {
+      closeSeiSignatureModal();
+      if (pendingTramitacaoContext?.urlVerificarAssinatura) {
+        checkMemorandoSignedViaAjax(pendingTramitacaoContext.urlVerificarAssinatura).then((signed) => {
+          if (signed) triggerAutoTramitacaoAfterSignature();
+        });
+      }
+    };
+  }
+}
+
 function openSeiSignaturePopup(urlAssinatura) {
   if (!urlAssinatura) return;
+  if (isMobileViewport()) {
+    openSeiSignatureModalInline(urlAssinatura);
+    return;
+  }
   janelaAssinaturaRef = window.open(urlAssinatura, 'JanelaAssinaturaSEI', 'width=680,height=490,scrollbars=yes,resizable=yes');
+  if (!janelaAssinaturaRef) {
+    openSeiSignatureModalInline(urlAssinatura);
+  }
 }
 
 // Verifica no endpoint AJAX oficial do SEI se o Memorando já consta como assinado (<complemento nome="SinAssinado">S</complemento>)
@@ -1906,6 +2040,7 @@ async function triggerAutoTramitacaoAfterSignature() {
     activeSignWatchInterval = null;
   }
 
+  closeSeiSignatureModal();
   if (janelaAssinaturaRef && !janelaAssinaturaRef.closed) {
     try {
       janelaAssinaturaRef.close();
@@ -2119,25 +2254,83 @@ async function tramitarProcessoFinal(idProcedimento, numeroProcesso, urlTramitar
   }
 }
 
+function mergeIncomingPackage(incoming) {
+  if (!incoming) return activePackage;
+  if (!incoming.pdfBase64 && activePackage?.pdfBase64 && (!incoming.cidade || activePackage.cidade === incoming.cidade)) {
+    return {
+      ...activePackage,
+      ...incoming,
+      pdfBase64: activePackage.pdfBase64,
+      fileName: activePackage.fileName,
+      fileSize: activePackage.fileSize
+    };
+  }
+  return incoming;
+}
+
+// Receptor global para o Aplicativo Android Dedicado (Netuno-SEI.apk - M3)
+window.__netunoReceiveAndroidPackage = function (pkgOrJson, autoPlay = false) {
+  try {
+    const incoming = typeof pkgOrJson === 'string' ? JSON.parse(pkgOrJson) : pkgOrJson;
+    if (!incoming) return false;
+    activePackage = mergeIncomingPackage(incoming);
+    renderFloatingCard(activePackage);
+    updateWidgetPackageUI(activePackage);
+    setWidgetExpandedState(true);
+
+    const isOnSipLogin = window.location.href.includes('sip/login.php') || Boolean(document.querySelector('#pwdSenha, input[name="pwdSenha"]'));
+    if (isOnSipLogin) {
+      updateStatus(`✅ Relatório de ${activePackage.cidade || 'DF'} pronto! Faça login no SEI para clicar em Dar Play.`, '#34d399');
+    } else if (activePackage.pdfBase64) {
+      updateStatus(`✅ PDF Oficial CAESB de ${activePackage.cidade || 'DF'} carregado automaticamente! Clique em "▶️ Dar Play" abaixo.`, '#34d399');
+      if (autoPlay) {
+        setTimeout(() => triggerPlayWithSync(), 350);
+      }
+    }
+    return true;
+  } catch (e) {
+    console.error('[Netuno Android Bridge] Erro ao receber pacote:', e);
+    return false;
+  }
+};
+
+window.__netunoRefreshSeiWidget = function () {
+  if (window.NetunoAndroid && typeof window.NetunoAndroid.getPendingSeiPackage === 'function') {
+    try {
+      const raw = window.NetunoAndroid.getPendingSeiPackage();
+      if (raw) {
+        window.__netunoReceiveAndroidPackage(raw, false);
+        return;
+      }
+    } catch (_) {}
+  }
+  renderFloatingCard(activePackage);
+  updateWidgetPackageUI(activePackage);
+};
+
 // Escuta comandos vindos do menu de extensões (popup.js / background.js)
-if (chrome.runtime?.onMessage) {
+if (typeof chrome !== 'undefined' && chrome.runtime?.onMessage) {
   chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     if (window !== window.top) return;
 
     if (request.action === 'netuno_open_panel') {
-      if (request.package && request.package.pdfBase64) {
-        activePackage = request.package;
+      if (request.package) {
+        activePackage = mergeIncomingPackage(request.package);
       }
       renderFloatingCard(activePackage);
       updateWidgetPackageUI(activePackage);
       setWidgetExpandedState(true);
+      if (activePackage && !activePackage.pdfBase64) {
+        updateStatus(`🔗 Relatório de ${activePackage.cidade || 'DF'} vinculado! Suba o PDF CAESB acima e clique em Dar Play.`, '#fbbf24');
+        highlightUploadBox();
+      }
       sendResponse({ success: true });
       return true;
     }
 
     if (request.action === 'netuno_start_play') {
-      if (request.package && request.package.pdfBase64) {
-        activePackage = request.package;
+      if (request.package) {
+        activePackage = mergeIncomingPackage(request.package);
       }
       renderFloatingCard(activePackage);
       updateWidgetPackageUI(activePackage);
@@ -2149,20 +2342,20 @@ if (chrome.runtime?.onMessage) {
   });
 }
 
-// Atualiza automaticamente caso o PDF ou a Cidade sejam enviados pelo Popup da extensão
-if (chrome.storage?.onChanged) {
+// Atualiza automaticamente caso o PDF ou a Cidade sejam enviados pelo Popup ou pelo App Netuno
+if (typeof chrome !== 'undefined' && chrome.storage?.onChanged) {
   chrome.storage.onChanged.addListener((changes, areaName) => {
     if (areaName !== 'local' || window !== window.top) return;
     const newPkg = changes.netuno_sei_package?.newValue;
-    if (newPkg && newPkg.pdfBase64 && !newPkg.consumed) {
-      activePackage = newPkg;
-      renderFloatingCard(newPkg);
-      updateWidgetPackageUI(newPkg);
+    if (newPkg && (newPkg.pdfBase64 || newPkg.cidade || (Array.isArray(newPkg.hydrantIds) && newPkg.hydrantIds.length > 0)) && !newPkg.consumed) {
+      activePackage = mergeIncomingPackage(newPkg);
+      renderFloatingCard(activePackage);
+      updateWidgetPackageUI(activePackage);
     }
   });
 }
 
-// Inicialização: Sempre mantém o botãozinho disfarçado disponível no SEI e preserva PDF recém-subido ainda não utilizado
+// Inicialização: Sempre mantém o botãozinho disfarçado disponível no SEI e preserva PDF/metadados recém-enviados
 function initExtension() {
   if (window.location.href.includes('acao=documento_assinar')) {
     handleSignaturePopupLifecycle();
@@ -2173,8 +2366,17 @@ function initExtension() {
 
   renderFloatingCard(activePackage);
 
-  if (chrome.storage?.local) {
-    // Remove sempre o cache persistente legado
+  // Integração Nativa Android M3 (mantém pacote vivo mesmo após redirecionamento SIP -> SEI no login)
+  if (window.NetunoAndroid && typeof window.NetunoAndroid.getPendingSeiPackage === 'function') {
+    try {
+      const rawAndroidPkg = window.NetunoAndroid.getPendingSeiPackage();
+      if (rawAndroidPkg) {
+        window.__netunoReceiveAndroidPackage(rawAndroidPkg, false);
+      }
+    } catch (_) {}
+  }
+
+  if (typeof chrome !== 'undefined' && chrome.storage?.local) {
     chrome.storage.local.remove(['netuno_sei_last_package']);
 
     chrome.storage.local.get(['netuno_sei_package', 'netuno_sei_panel_open', 'netuno_sei_auto_play'], (res) => {
@@ -2186,17 +2388,17 @@ function initExtension() {
       const pkg = res?.netuno_sei_package;
       const isFreshUnconsumed = Boolean(
         pkg &&
-        pkg.pdfBase64 &&
+        (pkg.pdfBase64 || pkg.cidade || (Array.isArray(pkg.hydrantIds) && pkg.hydrantIds.length > 0)) &&
         !pkg.consumed &&
         (!pkg.uploadedAt || (Date.now() - pkg.uploadedAt) < 30 * 60 * 1000)
       );
 
       if (isFreshUnconsumed) {
-        activePackage = pkg;
-        renderFloatingCard(pkg);
-        updateWidgetPackageUI(pkg);
+        activePackage = mergeIncomingPackage(pkg);
+        renderFloatingCard(activePackage);
+        updateWidgetPackageUI(activePackage);
 
-        if (res?.netuno_sei_auto_play) {
+        if (res?.netuno_sei_auto_play && activePackage?.pdfBase64) {
           chrome.storage.local.remove(['netuno_sei_auto_play']);
           setWidgetExpandedState(true);
           setTimeout(() => {
@@ -2215,3 +2417,4 @@ if (document.readyState === 'loading') {
 } else {
   initExtension();
 }
+})();

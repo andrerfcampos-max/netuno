@@ -379,7 +379,7 @@ async function initPopup() {
     const pkg = res?.netuno_sei_package;
     const isFreshUnconsumed = Boolean(
       pkg &&
-      pkg.pdfBase64 &&
+      (pkg.pdfBase64 || pkg.cidade || (Array.isArray(pkg.hydrantIds) && pkg.hydrantIds.length > 0)) &&
       !pkg.consumed &&
       (!pkg.uploadedAt || (Date.now() - pkg.uploadedAt) < 30 * 60 * 1000)
     );

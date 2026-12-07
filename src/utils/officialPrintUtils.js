@@ -126,6 +126,12 @@ export const executePrintHtml = (html, docTitle = '') => {
     const titleMatch = html.match(/<title>([^<]+)<\/title>/i);
     const standardTitle = docTitle || (titleMatch ? titleMatch[1] : 'Relatorio_Netuno_CBMDF');
 
+    // Suporte nativo ao Aplicativo Android Dedicado (Netuno-SEI.apk) via PrintManager do Android
+    if (typeof window !== 'undefined' && window.NetunoAndroid && typeof window.NetunoAndroid.printHtml === 'function') {
+      window.NetunoAndroid.printHtml(html, standardTitle);
+      return;
+    }
+
     // 2. Garante que o documento principal também reflita temporariamente o nome padronizado
     // para que o Chrome sugira exatamente este nome ao salvar como PDF
     const prevMainTitle = document.title;

@@ -1031,3 +1031,11 @@ Estas implementações foram extraídas do *Relatório Final Consolidado de QA e
 
 ### [07/12/2026] Etapa 112 Concluída
 - **Migração de Fotos de Perfil para Supabase Storage (hidrantes-perfil) e Remoção de Binários do Git/Vercel**: 1.446 fotos de perfil (padrão e HD) enviadas para o bucket `hidrantes-perfil`, `fotoPerfil` atualizado em `base-de-dados.xlsx` e `hidrantes_df_oficial.json/.csv`, `hydrantPhotoUtils.js`, `syncService.js` e `extract_hydrants_sniper.cjs` atualizados, e binários `.jpeg` removidos do controle do Git/Vercel.
+
+### [07/12/2026] Etapa 113 Concluída (TASK-304)
+- **Unificação do Menu SEI no Painel de Relatórios (`MissionReportPanel.jsx`):** removidos os dois itens antigos (`Enviar Direto ao SEI (1 Toque)` e `Instruções Manuais SEI`) e substituídos pelo botão unificado **`🏛️ Autuar Processo no SEI`**, conectado diretamente à extensão do Chrome no Desktop e ao aplicativo nativo no Android (além de atalho direto para download do `.apk`).
+- **Extensão Netuno SEI Integrator v2.6 (`netuno-sei-extension/` & `public/sei/sei_automation.js`):**
+  - `netuno-bridge.js` e `background.js`: foco automático na aba aberta do SEI DF (`netuno_dispatch_to_sei`) preservando os `hydrantIds` e metadados da RA enviados pelo Netuno para vínculo automático do nº do processo SEI gerado.
+  - `content.js`: layout responsivo mobile, modal interno `<iframe>` same-origin para assinatura eletrônica no celular (evitando bloqueio de pop-up) com fechamento e tramitação automáticos pós-assinatura, e ponte bidirecional `window.NetunoAndroid`.
+- **Aplicativo Android Dedicado M3 (`android-sei-app/` -> `public/downloads/Netuno-SEI.apk`):**
+  - App Android nativo ultraleve (`60,7 KB`, assinado v2/v3, Android 8 a 15+) com barra superior de alternância instantânea (`🚒 Netuno` | `🏛️ SEI DF`), geração automática em segundo plano do PDF vetorial A4 do Relatório CAESB via `PdfDocument` Skia C++ (sem upload manual de PDF e sem corte de linhas de tabela), injeção automática com suporte OTA (`public/sei/sei_automation.js`) e retorno imediato do número do processo SEI criado para os hidrantes na aba Netuno.

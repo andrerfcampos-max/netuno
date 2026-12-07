@@ -666,6 +666,12 @@
       "status": "completed",
       "name": "Migração de Fotos de Perfil para Supabase Storage (hidrantes-perfil) e Remoção de Binários do Git/Vercel",
       "prompt": "Migrar todas as fotos de perfil de hidrantes (padrão e _hd) de public/hidrantes/ para o bucket 'hidrantes-perfil' no Supabase Storage: 1) Criar scripts/migrate_profile_photos_to_storage.cjs para subir em lote todas as imagens de public/hidrantes/ para 'hidrantes-perfil/<ra>/<arquivo>', atualizar fotoPerfil nas planilhas (public/base-de-dados.xlsx e base-de-dados.xlsx) com a URL pública do Storage e rodar export_clean_database.cjs. 2) Atualizar src/utils/hydrantPhotoUtils.js para resolver caminhos legados '/hidrantes/...' e fallbacks de RA diretamente para a URL pública do bucket 'hidrantes-perfil'. 3) Atualizar scripts/extract_hydrants_sniper.cjs (Sniper V9) para enviar novas fotos de perfil ao bucket 'hidrantes-perfil' e gravar a URL pública na base, sem commitar arquivos .jpeg no Git. 4) Atualizar src/services/syncService.js para subir também fotoPerfil em Base64 (EditHydrantModal) para 'hidrantes-perfil'. 5) Remover os .jpeg de public/hidrantes/ do controle de versão do Git, adicionar regra no .gitignore e validar com npm run build."
+    },
+    {
+      "id": 113,
+      "status": "completed",
+      "name": "Integração Unificada da Extensão SEI no Menu de Relatórios e Aplicativo Android Dedicado Netuno-SEI.apk (M3)",
+      "prompt": "Unificar o menu suspenso do Relatório CAESB (MissionReportPanel.jsx) substituindo 'Enviar Direto ao SEI (1 Toque)' e 'Instruções Manuais SEI' por um único item 'Autuar Processo no SEI', conectado diretamente à extensão Chrome (netuno-sei-extension v2.6 com foco automático na aba aberta do SEI e vínculo dos hydrantIds) e ao novo Aplicativo Android Dedicado (android-sei-app -> public/downloads/Netuno-SEI.apk) com WebView duplo (Netuno + SEI DF), gerador nativo de PDF vetorial A4 (PdfDocument Skia C++ sem corte de linhas), modal interno de assinatura eletrônica compatível com mobile e atualização OTA do motor SEI em public/sei/sei_automation.js."
     }
   ]
 }

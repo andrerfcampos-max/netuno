@@ -1,12 +1,12 @@
 import React, { useMemo, useState, useRef, useEffect } from 'react';
-import { X, Maximize2, Minimize2, Printer, Copy, MessageCircle, Download, FileSpreadsheet, Building2, ShieldHalf, ArrowUp, ArrowDown, Share2, ChevronDown, Check, FileText, ExternalLink, Loader2 } from 'lucide-react';
+import { X, Maximize2, Minimize2, Printer, Copy, MessageCircle, Download, FileSpreadsheet, Building2, ShieldHalf, ArrowUp, ArrowDown, Share2, ChevronDown, Check, FileText, ExternalLink, Loader2, Smartphone } from 'lucide-react';
+import { toast } from 'react-toastify';
 import { extractProblemsList, sanitizeProblem, isHidranteRemovido, isExcluidoRelatorioCaesb, getHydrantSeiRecurrence } from '../utils/problemUtils';
 import { normalizeRAName, getRARoman } from '../utils/raList';
 import { fixEncoding } from '../utils/textUtils';
-import { printGeneralReport, printCaesbReport, generateCaesbReportHtml, generateDocHash, extractPhotos } from '../utils/officialPrintUtils';
+import { printGeneralReport, printCaesbReport, generateCaesbReportHtml, generateDocHash, extractPhotos, optimizeAllReportPhotos } from '../utils/officialPrintUtils';
 import { generateSeiMemorandoMinutaText } from '../utils/seiMemorandoUtils';
 import { isHydrantInSet } from '../utils/idMapping';
-import { SeiIntegrationModal } from './SeiIntegrationModal';
 import { formatDateOnly, parseDateToTimestamp } from '../utils/dateUtils';
 
 const MissionReportPanel = ({ hidrantes, currentMission, onClose, currentUser, activeFilters = null, onBatchUpdateSeiProcess }) => {
@@ -22,8 +22,7 @@ const MissionReportPanel = ({ hidrantes, currentMission, onClose, currentUser, a
   const [editingRowSeiValue, setEditingRowSeiValue] = useState('');
   const [minutaText, setMinutaText] = useState('');
   const [isExportMenuOpen, setIsExportMenuOpen] = useState(false);
-  const [showSeiModal, setShowSeiModal] = useState(false);
-  const [showDirectSeiModal, setShowDirectSeiModal] = useState(false);
+  const [showSeiAppHelperModal, setShowSeiAppHelperModal] = useState(false);
   const [showManageSeiModal, setShowManageSeiModal] = useState(false);
   const [reportType, setReportType] = useState(() => {
     return localStorage.getItem('lastReportType') || 'interno';
@@ -680,44 +679,23 @@ const MissionReportPanel = ({ hidrantes, currentMission, onClose, currentUser, a
     }
   };
 
-  const handleGenerateSeiProcess = () => {
-    if (!isGestorOrAdmin) {
-      alert('Acesso restrito: A integração com processo SEI é exclusiva para Gestores e Administradores.');
-      return;
-    }
-    const dataPack = {
-      rasPresentes,
-      cidade: effectiveCity,
-      raRomano: effectiveRaRomano,
-      total,
-      operantes,
-      inoperantes,
-      operantesPercent,
-      inoperantesPercent,
-      ano: new Date().getFullYear(),
-      origem: 'CBMDF/DIVIS/SEHUR/SUOMA',
-      destino: 'CBMDF/COESP/GPCIU/SEHUR',
-      seiDocNumber: '',
-      hydrantIds: sortedHidrantesCaesb.map(h => ({
-        _internalId: h._internalId || null,
-        codHidrante: h.codHidrante || null,
-        nomHidrante: h.nomHidrante || null
-      })),
-      htmlContent: document.getElementById('report-content-to-print')?.innerHTML || '',
-      memorandoMinuta: minutaText
-    };
-    localStorage.setItem('netuno_sei_data', JSON.stringify(dataPack));
-    setShowSeiModal(false);
-    window.open('https://sei.df.gov.br', '_blank', 'noopener,noreferrer');
-  };
+  const isNativeAndroidSeiApp = typeof window !== 'undefined' && Boolean(window.NetunoAndroid);
+  const isMobileBrowser = typeof navigator !== 'undefined' && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
 
-  const handleGetCaesbReportFile = () => {
-    const caesbData = sortedHidrantesCaesb.filter(h => !isExcluidoRelatorioCaesb(h));
+  const buildCaesbReportHtmlAsync = async (onProgress = null) => {
+    const rawCaesbData = sortedHidrantesCaesb.filter(h => !isExcluidoRelatorioCaesb(h));
+    const preparedData = rawCaesbData.map(h => ({
+      ...h,
+      extractedPhotos: (Array.isArray(h.extractedPhotos) && h.extractedPhotos.length > 0)
+        ? Array.from(new Set(h.extractedPhotos))
+        : extractPhotos(h)
+    }));
+    const caesbData = await optimizeAllReportPhotos(preparedData, onProgress);
+
     const caesbTotal = caesbData.length;
     const caesbOperantes = caesbData.filter(h => h.flgAtivo).length;
     const caesbInoperantes = caesbTotal - caesbOperantes;
 
-    // Defeitos exclusivos dos hidrantes para manutenção CAESB
     const defeitosCount = {};
     caesbData.forEach(h => {
       let problemas = [];
@@ -741,7 +719,6 @@ const MissionReportPanel = ({ hidrantes, currentMission, onClose, currentUser, a
         barPercent: (count / maxDef) * 100
       }));
 
-    // Demanda por cidade calculada estritamente sobre a demanda da CAESB
     const statsByCity = {};
     caesbData.forEach(h => {
       const city = normalizeRAName(h.dscLocalidade) || 'Não informada';
@@ -778,6 +755,110 @@ const MissionReportPanel = ({ hidrantes, currentMission, onClose, currentUser, a
       topDefeitos: caesbTopDefeitos,
       activeFilters
     });
+  };
+
+  // Disparo unificado da Automação SEI (App Nativo Android M3 + Extensão Chrome Desktop)
+  const handleAutuarProcessoSei = async () => {
+    if (!isGestorOrAdmin) {
+      toast.warn('Acesso restrito: A autuação no SEI é exclusiva para Gestores e Administradores.');
+      return;
+    }
+    if (sortedHidrantesCaesb.length === 0) {
+      toast.warn('Não há hidrantes com alteração neste relatório CAESB para autuar no SEI.');
+      return;
+    }
+
+    const hydrantIds = sortedHidrantesCaesb.map(h => ({
+      _internalId: h._internalId || null,
+      codHidrante: h.codHidrante || null,
+      nomHidrante: h.nomHidrante || null
+    }));
+
+    const basePayload = {
+      tipo: 'caesb',
+      cidade: effectiveCity,
+      raRomano: effectiveRaRomano,
+      destinoId: '110037655',
+      origem: 'CBMDF/DIVIS/SEHUR/SUOMA',
+      destino: 'CBMDF/DIVIS/SEHUR/SUTEC',
+      memorandoMinuta: minutaText,
+      operador: currentUser?.nome || currentUser?.matricula || 'Gestor SEHUR',
+      matricula: currentUser?.matricula || '',
+      hydrantIds,
+      dataCriacao: new Date().toISOString(),
+      uploadedAt: Date.now(),
+      consumed: false
+    };
+
+    // 1. MODO M3: Aplicativo Android Dedicado (Netuno-SEI.apk com WebView e PDF Vetorial Nativo)
+    if (window.NetunoAndroid && typeof window.NetunoAndroid.startSeiAutomation === 'function') {
+      if (isGeneratingPdf) return;
+      setIsGeneratingPdf(true);
+      setPdfProgressStatus('Preparando relatório CAESB para o SEI...');
+      try {
+        const { html, docTitle } = await buildCaesbReportHtmlAsync((curr, tot) => {
+          setPdfProgressStatus(`Otimizando fotos p/ SEI: ${curr}/${tot}`);
+        });
+        setPdfProgressStatus('Convertendo PDF vetorial e abrindo aba SEI DF...');
+        const fileName = `${docTitle || `Relatorio_alteracoes_CAESB_${(effectiveCity || 'DF').replace(/\s+/g, '_')}`}.pdf`;
+        const androidPayload = {
+          ...basePayload,
+          fileName,
+          htmlContent: html
+        };
+        localStorage.setItem('netuno_sei_data', JSON.stringify(basePayload));
+        localStorage.setItem('netuno_sei_active_package', JSON.stringify(basePayload));
+        window.NetunoAndroid.startSeiAutomation(JSON.stringify(androidPayload));
+        toast.success(`Relatório de ${effectiveCity} enviado para a aba SEI DF do aplicativo!`);
+      } catch (err) {
+        console.error('[Netuno Android SEI] Erro ao preparar relatório:', err);
+        toast.error(`Falha ao enviar para o SEI Mobile: ${err.message || err}`);
+      } finally {
+        setIsGeneratingPdf(false);
+        setPdfProgressStatus('');
+      }
+      return;
+    }
+
+    // 2. MODO DESKTOP CHROME: Extensão Netuno SEI Integrator ativa
+    const extInstalled = sessionStorage.getItem('netuno_sei_ext_installed') === 'true';
+    if (extInstalled) {
+      localStorage.setItem('netuno_sei_data', JSON.stringify(basePayload));
+      localStorage.setItem('netuno_sei_active_package', JSON.stringify(basePayload));
+
+      let handledByBackground = false;
+      const onAck = (ev) => {
+        if (ev.source === window && ev.data?.type === 'NETUNO_SEI_DISPATCHED_TO_TAB') {
+          handledByBackground = true;
+          window.removeEventListener('message', onAck);
+          if (ev.data.openedNewTab) {
+            toast.info('Aba do SEI DF aberta! Faça login e suba o PDF CAESB no painel do Netuno.');
+          } else {
+            toast.success(`Painel Netuno SEI aberto na aba do SEI (${effectiveCity} • ${hydrantIds.length} hidrantes vinculados)!`);
+          }
+        }
+      };
+      window.addEventListener('message', onAck);
+
+      window.postMessage({
+        type: 'NETUNO_SEI_SEND_PACKAGE',
+        payload: basePayload,
+        openSeiTab: true
+      }, '*');
+
+      // Fallback caso a extensão instalada no Chrome ainda esteja na versão anterior sem openSeiTab no bridge
+      setTimeout(() => {
+        window.removeEventListener('message', onAck);
+        if (!handledByBackground) {
+          window.open('https://sei.df.gov.br', 'netuno_sei_tab');
+          toast.info(`Dados de ${effectiveCity} enviados à extensão! Na aba do SEI, suba o PDF CAESB e clique em Dar Play.`);
+        }
+      }, 450);
+      return;
+    }
+
+    // 3. Navegador Mobile comum (fora do APK) ou Desktop sem a extensão instalada
+    setShowSeiAppHelperModal(true);
   };
   
   const handleExportCSV = () => {
@@ -882,123 +963,91 @@ const MissionReportPanel = ({ hidrantes, currentMission, onClose, currentUser, a
       `}</style>
       
       
-  {showSeiModal && (
-    <div className="fixed inset-0 z-[100] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="bg-slate-800 border border-slate-700 rounded-xl w-full max-w-lg shadow-2xl overflow-hidden animate-scaleUp flex flex-col max-h-[90vh]">
-        <div className="bg-emerald-600/20 p-4 border-b border-emerald-500/30 flex justify-between items-center shrink-0">
-          <h3 className="text-lg sm:text-xl font-bold text-white flex items-center gap-2">
-            <span className="text-2xl">🏛️</span> Processo SEI • Protocolo SUOMA
-          </h3>
-          <button onClick={() => setShowSeiModal(false)} className="text-slate-400 hover:text-white transition-colors"><X size={24} /></button>
+  {showSeiAppHelperModal && (
+    <div className="fixed inset-0 z-[1000] bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-fadeIn no-print">
+      <div className="bg-slate-900 border border-emerald-500/40 rounded-2xl w-full max-w-md shadow-2xl overflow-hidden flex flex-col max-h-[92vh] text-slate-100">
+        <div className="bg-emerald-950/60 px-4 py-3.5 border-b border-emerald-500/30 flex justify-between items-center shrink-0">
+          <div className="flex items-center gap-2.5">
+            <span className="text-xl">🏛️</span>
+            <div>
+              <h3 className="text-sm sm:text-base font-bold text-white">Autuação Automática no SEI DF</h3>
+              <p className="text-[11px] text-emerald-300">
+                {effectiveCity} {effectiveRaRomano ? `(RA ${effectiveRaRomano})` : ''} • {sortedHidrantesCaesb.length} hidrantes
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowSeiAppHelperModal(false)}
+            className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
+          >
+            <X size={18} />
+          </button>
         </div>
-        
-        <div className="p-5 space-y-4 overflow-y-auto custom-scrollbar flex-1">
-          {/* Dados da Missão / Localidade */}
-          <div className="bg-slate-700/50 p-3.5 rounded-lg space-y-2 text-xs sm:text-sm">
-            <div className="flex justify-between items-center">
-              <span className="text-slate-400">Região Administrativa:</span>
-              <span className="font-bold text-white">
-                {effectiveCity} {effectiveRaRomano ? `(RA ${effectiveRaRomano})` : ''}
-              </span>
+
+        <div className="p-4 space-y-4 overflow-y-auto text-xs">
+          {/* Bloco Mobile Android (M3 - Netuno-SEI.apk) */}
+          <div className="bg-emerald-950/30 border border-emerald-500/40 rounded-xl p-3.5 space-y-2.5">
+            <div className="flex items-center gap-2 font-bold text-emerald-300 text-xs sm:text-sm">
+              <Smartphone size={16} className="text-emerald-400 shrink-0" />
+              <span>Pelo Celular Android (App Netuno SEI)</span>
             </div>
-            <div className="flex justify-between items-center">
-              <span className="text-slate-400">Hidrantes com Avaria (CAESB):</span>
-              <span className="font-bold text-emerald-400">{total} hidrantes</span>
-            </div>
-            <div className="flex justify-between items-center">
-              <span className="text-slate-400">Unidade de Permanência:</span>
-              <span className="font-bold text-amber-300">CBMDF/DIVIS/SEHUR/SUOMA</span>
+            <p className="text-slate-300 text-[11px] leading-relaxed">
+              Para autuar processos, anexar o PDF vetorial CAESB, assinar e tramitar direto pelo celular, utilize o aplicativo dedicado <strong>Netuno SEI</strong> (com navegador SEI integrado):
+            </p>
+            <a
+              href="/downloads/Netuno-SEI.apk"
+              download="Netuno-SEI.apk"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="w-full py-2.5 px-3.5 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold rounded-xl shadow-lg flex items-center justify-center gap-2 transition-all text-xs sm:text-sm"
+            >
+              <Download size={16} />
+              <span>📲 Baixar Aplicativo Android (Netuno-SEI.apk)</span>
+            </a>
+            <div className="text-[10.5px] text-slate-400 space-y-1 pt-1">
+              <div>1. Baixe e instale o <strong>Netuno-SEI.apk</strong> no seu celular Android.</div>
+              <div>2. Abra o aplicativo, gere o Relatório CAESB e toque em <strong>Autuar Processo no SEI</strong>.</div>
+              <div>3. O PDF oficial é gerado automaticamente e enviado para a aba interna do SEI DF para assinatura!</div>
             </div>
           </div>
 
-          {/* Roteiro Passo a Passo */}
-          <div className="space-y-2 text-xs text-slate-300">
-            <div className="font-bold text-slate-200 flex items-center gap-1.5">
-              <span>📋</span> Roteiro Operacional:
-            </div>
-            <div className="space-y-1.5 pl-2 border-l-2 border-emerald-500/50">
-              <div className="flex items-start gap-1.5">
-                <span className="font-bold text-emerald-400">1.</span>
-                <span><strong>Relatório CAESB:</strong> Anexo nato-digital do laudo técnico gerado automaticamente pelo Netuno como <em>Documento Externo</em> (1º documento do processo).</span>
+          {/* Bloco Desktop Chrome */}
+          {!isMobileBrowser && (
+            <div className="bg-slate-800/60 border border-slate-700 rounded-xl p-3.5 space-y-2">
+              <div className="font-bold text-cyan-300 text-xs flex items-center gap-1.5">
+                <span>💻</span>
+                <span>Pelo Computador (Extensão do Chrome)</span>
               </div>
-              <div className="flex items-start gap-1.5">
-                <span className="font-bold text-emerald-400">2.</span>
-                <span><strong>Memorando ao GPCIU:</strong> Documento interno com minuta de ofício à CAESB anexada no próprio corpo.</span>
-              </div>
-              <div className="flex items-start gap-1.5">
-                <span className="font-bold text-emerald-400">3.</span>
-                <span><strong>Numeração Automática:</strong> O número SEI do relatório é inserido no memorando imediatamente após o SEI gerá-lo.</span>
-              </div>
-            </div>
-          </div>
-
-          {/* Prévia do Texto do Memorando (Editável com Altura Dobrada) */}
-          <div className="space-y-1.5">
-            <div className="flex justify-between items-center">
-              <span className="text-xs font-semibold text-slate-300">Prévia do Texto para o Memorando:</span>
+              <p className="text-slate-300 text-[11px] leading-relaxed">
+                A extensão <strong>Netuno SEI Integrator</strong> não foi detectada ativa nesta aba. Certifique-se de que ela está ativada em <code className="text-cyan-300 font-mono">chrome://extensions</code> (pasta <code className="text-amber-300 font-mono">netuno-sei-extension</code>) e recarregue esta página (F5).
+              </p>
               <button
                 type="button"
-                onClick={() => handleCopySeiMinuta(minutaText)}
-                className="text-xs text-amber-400 hover:text-amber-300 font-bold flex items-center gap-1 cursor-pointer"
+                onClick={() => {
+                  window.open('https://sei.df.gov.br', 'netuno_sei_tab');
+                  setShowSeiAppHelperModal(false);
+                }}
+                className="w-full py-2 px-3 bg-slate-700 hover:bg-slate-600 text-slate-100 font-semibold rounded-lg flex items-center justify-center gap-1.5 transition-colors cursor-pointer text-xs"
               >
-                {copiedMinuta ? '✓ Texto Copiado!' : 'Copiar Minuta'}
+                <span>Abrir SEI DF Mesmo Assim</span>
+                <ExternalLink size={14} />
               </button>
             </div>
-            <textarea
-              rows={10}
-              value={minutaText}
-              onChange={(e) => setMinutaText(e.target.value)}
-              placeholder="Digite ou edite a minuta do memorando..."
-              className="w-full bg-slate-900 border border-slate-700 rounded-lg p-3 text-xs text-slate-200 font-mono resize-y min-h-[220px] focus:outline-none focus:border-emerald-500 leading-relaxed"
-            />
-            <div className="text-[11px] text-slate-400">
-              O cabeçalho institucional e as assinaturas eletrônicas são preenchidos automaticamente pelo SEI.
-            </div>
-          </div>
+          )}
         </div>
 
-        <div className="p-4 bg-slate-800/90 border-t border-slate-700 flex justify-end items-center gap-2 shrink-0">
-          <button onClick={() => setShowSeiModal(false)} className="px-3.5 py-2 bg-slate-700 text-slate-300 rounded-lg hover:bg-slate-600 text-xs font-semibold transition-colors">
+        <div className="px-4 py-3 bg-slate-950/80 border-t border-slate-800 flex justify-end shrink-0">
+          <button
+            type="button"
+            onClick={() => setShowSeiAppHelperModal(false)}
+            className="px-4 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg text-xs font-semibold cursor-pointer"
+          >
             Fechar
-          </button>
-          <button 
-            onClick={() => window.open('https://sei.df.gov.br', '_blank', 'noopener,noreferrer')} 
-            className="px-4 py-2 bg-slate-700 hover:bg-slate-600 text-slate-200 rounded-lg font-bold text-xs transition-all flex items-center gap-1.5 cursor-pointer"
-            title="Acessar página inicial do SEI DF em uma nova aba mantendo o Netuno aberto"
-          >
-            <span>Acessar SEI</span>
-            <ExternalLink size={14} />
-          </button>
-          <button 
-            onClick={() => { setShowSeiModal(false); setShowDirectSeiModal(true); }}
-            className="px-4 py-2 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white rounded-lg font-bold text-xs transition-all shadow-lg shadow-emerald-950/50 flex items-center gap-1.5 cursor-pointer"
-            title="Criar processo, anexar PDF, assinar e tramitar automaticamente pelo celular"
-          >
-            <span>⚡ Enviar Direto ao SEI</span>
-            <span>🚀</span>
           </button>
         </div>
       </div>
     </div>
-  )}
-
-  {/* MODAL DE INTEGRAÇÃO DIRETA E AUTOMATIZADA AO SEI */}
-  {showDirectSeiModal && (
-    <SeiIntegrationModal
-      isOpen={showDirectSeiModal}
-      onClose={() => setShowDirectSeiModal(false)}
-      cidade={effectiveCity}
-      raRomano={effectiveRaRomano}
-      currentUser={currentUser}
-      memorandoMinuta={minutaText}
-      getReportFile={handleGetCaesbReportFile}
-      hydrantIds={sortedHidrantesCaesb.map(h => ({
-        _internalId: h._internalId || null,
-        codHidrante: h.codHidrante || null,
-        nomHidrante: h.nomHidrante || null
-      }))}
-      onApplySeiToHydrants={(seiNum) => onBatchUpdateSeiProcess ? onBatchUpdateSeiProcess(sortedHidrantesCaesb, seiNum) : 0}
-    />
   )}
 
   {/* MODAL DEDICADO: CADASTRAR PROCESSO SEI (CONTROLE DO GESTOR FORA DO CORPO DO RELATÓRIO) */}
@@ -1270,28 +1319,34 @@ const MissionReportPanel = ({ hidrantes, currentMission, onClose, currentUser, a
                 <span>Exportar Planilha (CSV)</span>
               </button>
 
-              {/* Botão 5: Processo SEI Gestor */}
+              {/* Botão 5: Autuação Automática SEI (Extensão Chrome / App Android M3) */}
               {isGestorOrAdmin && reportType === 'caesb' && (
                 <>
                   <button 
-                    onClick={() => { setShowDirectSeiModal(true); setIsExportMenuOpen(false); }}
-                    className="flex items-center gap-2.5 sm:gap-3 w-full px-3.5 sm:px-4 py-2.5 text-left bg-emerald-950/40 hover:bg-emerald-900/60 text-white font-bold transition-colors border-t border-emerald-500/40 mt-1 cursor-pointer"
-                    title="Envio 100% automatizado direto pelo celular (com login e assinatura)"
+                    onClick={() => { setIsExportMenuOpen(false); handleAutuarProcessoSei(); }}
+                    disabled={isGeneratingPdf}
+                    className="flex items-center gap-2.5 sm:gap-3 w-full px-3.5 sm:px-4 py-2.5 text-left bg-emerald-950/50 hover:bg-emerald-900/70 text-white font-bold transition-colors border-t border-emerald-500/40 mt-1 cursor-pointer disabled:opacity-50"
+                    title={isNativeAndroidSeiApp ? 'Gerar PDF automaticamente e abrir na aba SEI DF do aplicativo' : 'Abrir painel da extensão Netuno SEI na aba do SEI DF com os hidrantes vinculados'}
                   >
-                    <span className="shrink-0 text-emerald-400">⚡</span>
-                    <span className="text-emerald-300">
-                      Enviar Direto ao SEI (1 Toque)
-                    </span>
+                    <span className="shrink-0 text-base">🏛️</span>
+                    <div className="flex flex-col">
+                      <span className="text-emerald-300">Autuar Processo no SEI</span>
+                      <span className="text-[10px] text-emerald-400/80 font-normal">
+                        {isNativeAndroidSeiApp ? 'PDF Automático • Aba SEI Integrada' : 'Extensão Chrome / App Mobile'}
+                      </span>
+                    </div>
                   </button>
 
-                  <button 
-                    onClick={() => { setShowSeiModal(true); setIsExportMenuOpen(false); }}
-                    className="flex items-center gap-2.5 sm:gap-3 w-full px-3.5 sm:px-4 py-2 text-left hover:bg-slate-700 text-slate-400 hover:text-slate-200 text-xs font-semibold transition-colors"
-                    title="Ver instruções manuais do protocolo SEI"
-                  >
-                    <span className="shrink-0">📋</span>
-                    <span>Instruções Manuais SEI</span>
-                  </button>
+                  {!isNativeAndroidSeiApp && (
+                    <button
+                      onClick={() => { setIsExportMenuOpen(false); setShowSeiAppHelperModal(true); }}
+                      className="flex items-center gap-2.5 sm:gap-3 w-full px-3.5 sm:px-4 py-2 text-left hover:bg-slate-700 text-cyan-300/90 hover:text-cyan-200 text-xs font-semibold transition-colors cursor-pointer"
+                      title="Baixar o aplicativo Android dedicado Netuno SEI (.apk)"
+                    >
+                      <Smartphone size={15} className="text-cyan-400 shrink-0" />
+                      <span>Baixar App Android (SEI Mobile)</span>
+                    </button>
+                  )}
 
                   {onBatchUpdateSeiProcess && (
                     <button
