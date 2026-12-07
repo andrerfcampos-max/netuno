@@ -24,6 +24,7 @@ const MissionReportPanel = ({ hidrantes, currentMission, onClose, currentUser, a
   const [isExportMenuOpen, setIsExportMenuOpen] = useState(false);
   const [showSeiModal, setShowSeiModal] = useState(false);
   const [showDirectSeiModal, setShowDirectSeiModal] = useState(false);
+  const [showManageSeiModal, setShowManageSeiModal] = useState(false);
   const [reportType, setReportType] = useState(() => {
     return localStorage.getItem('lastReportType') || 'interno';
   });
@@ -999,6 +1000,187 @@ const MissionReportPanel = ({ hidrantes, currentMission, onClose, currentUser, a
       onApplySeiToHydrants={(seiNum) => onBatchUpdateSeiProcess ? onBatchUpdateSeiProcess(sortedHidrantesCaesb, seiNum) : 0}
     />
   )}
+
+  {/* MODAL DEDICADO: CADASTRAR PROCESSO SEI (CONTROLE DO GESTOR FORA DO CORPO DO RELATÓRIO) */}
+  {showManageSeiModal && reportType === 'caesb' && isGestorOrAdmin && onBatchUpdateSeiProcess && (
+    <div className="fixed inset-0 z-[1000] bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-fadeIn no-print">
+      <div className="bg-slate-900 border border-amber-500/40 rounded-2xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden shadow-2xl text-slate-100">
+        {/* Cabeçalho */}
+        <div className="px-4 py-3.5 bg-slate-900 border-b border-slate-800 flex items-center justify-between gap-3 shrink-0">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-8 h-8 rounded-lg bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-amber-400 shrink-0">
+              <FileText size={18} />
+            </div>
+            <div className="min-w-0">
+              <h3 className="text-sm sm:text-base font-bold text-white truncate">Cadastrar processo SEI</h3>
+              <p className="text-[11px] text-slate-400 truncate">
+                Controle interno do gestor • {currentData.length} {currentData.length === 1 ? 'hidrante relacionado' : 'hidrantes relacionados'} neste relatório CAESB
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => { setShowManageSeiModal(false); setEditingRowSeiKey(null); }}
+            className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
+            title="Fechar"
+          >
+            <X size={18} />
+          </button>
+        </div>
+
+        {/* Corpo */}
+        <div className="p-4 overflow-y-auto flex-1 space-y-4">
+          {/* Bloco em Lote */}
+          <div className="p-3.5 rounded-xl bg-amber-950/30 border border-amber-500/40 flex flex-col gap-2.5">
+            <div>
+              <h4 className="text-xs sm:text-sm font-bold text-amber-300">Aplicar a todos os hidrantes deste relatório</h4>
+              <p className="text-[11px] text-slate-300 mt-0.5">
+                No próximo Relatório CAESB, os hidrantes que continuarem com o mesmo problema serão enfatizados como reincidentes.
+              </p>
+            </div>
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+              <input
+                type="text"
+                value={batchSeiNumber}
+                onChange={(e) => setBatchSeiNumber(e.target.value)}
+                placeholder="Ex: 00053-00012345/2026-10"
+                className="flex-1 bg-slate-950 border border-amber-500/40 rounded-lg px-3 py-2 text-xs sm:text-sm text-white font-mono focus:outline-none focus:border-amber-400"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  const cleanSei = batchSeiNumber.trim();
+                  if (!cleanSei) {
+                    alert('Informe o número do Processo SEI.');
+                    return;
+                  }
+                  const targets = keepExistingSei
+                    ? currentData.filter(h => !String(h.processoSei || '').trim())
+                    : currentData;
+                  if (targets.length === 0) {
+                    setBatchSeiFeedback('Todos os hidrantes já possuem Processo SEI. Desmarque a opção abaixo para sobrescrever.');
+                    setTimeout(() => setBatchSeiFeedback(''), 5000);
+                    return;
+                  }
+                  const count = onBatchUpdateSeiProcess(targets, cleanSei);
+                  setBatchSeiFeedback(`✅ Processo SEI ${cleanSei} vinculado a ${count ?? targets.length} hidrante(s)!`);
+                  setTimeout(() => setBatchSeiFeedback(''), 5000);
+                }}
+                className="px-4 py-2 bg-amber-600 hover:bg-amber-500 text-white font-bold rounded-lg text-xs sm:text-sm transition-colors shadow-md cursor-pointer shrink-0"
+              >
+                Aplicar a Todos
+              </button>
+            </div>
+            <label className="flex items-center gap-1.5 text-[11px] text-slate-300 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={keepExistingSei}
+                onChange={(e) => setKeepExistingSei(e.target.checked)}
+                className="accent-amber-500 rounded"
+              />
+              <span>Manter Processo SEI anterior nos hidrantes que já possuem registro</span>
+            </label>
+            {batchSeiFeedback && (
+              <div className="text-xs text-emerald-300 font-bold bg-emerald-950/40 border border-emerald-500/30 rounded-lg px-3 py-1.5">
+                {batchSeiFeedback}
+              </div>
+            )}
+          </div>
+
+          {/* Lista Individual */}
+          <div>
+            <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">
+              Edição individual ({currentData.length})
+            </h4>
+            {currentData.length === 0 ? (
+              <p className="text-xs text-slate-500 italic">Nenhum hidrante relacionado neste relatório CAESB.</p>
+            ) : (
+              <div className="divide-y divide-slate-800 border border-slate-800 rounded-xl overflow-hidden bg-slate-950/50">
+                {currentData.map((h, i) => {
+                  const code = h.nomHidrante || h.codHidrante || '-';
+                  const prob = h.problemasHidrante ? sanitizeProblem(h.problemasHidrante) : (!h.flgAtivo ? 'INOPERANTE' : '');
+                  const seiInfo = getHydrantSeiRecurrence(h);
+                  const rowKey = h._internalId || h.codHidrante || h.nomHidrante || String(i);
+                  const isEditingRow = editingRowSeiKey === rowKey;
+
+                  return (
+                    <div key={rowKey} className="p-2.5 sm:p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono font-bold text-xs sm:text-sm text-white">{code}</span>
+                          <span className="text-[11px] text-slate-400 truncate">{normalizeRAName(h.dscLocalidade) || 'DF'}</span>
+                        </div>
+                        <div className="text-[11px] text-red-300 truncate">{prob || 'Inoperante'}</div>
+                        {seiInfo.hasSei && !isEditingRow && (
+                          <div className="text-[11px] text-amber-300 font-mono mt-0.5">
+                            SEI: {seiInfo.processoSei}
+                            {seiInfo.isSameProblem ? ' (mesmo problema)' : ''}
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="shrink-0">
+                        {isEditingRow ? (
+                          <div className="flex items-center gap-1.5">
+                            <input
+                              type="text"
+                              value={editingRowSeiValue}
+                              onChange={(e) => setEditingRowSeiValue(e.target.value)}
+                              placeholder="Nº Processo SEI"
+                              className="w-40 sm:w-48 bg-slate-900 border border-amber-500/50 rounded-lg px-2 py-1 text-xs text-white font-mono focus:outline-none focus:border-amber-400"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onBatchUpdateSeiProcess([h], editingRowSeiValue.trim(), { allowClear: true });
+                                setEditingRowSeiKey(null);
+                              }}
+                              className="px-2.5 py-1 bg-amber-600 hover:bg-amber-500 text-white rounded-lg text-xs font-bold cursor-pointer"
+                            >
+                              Salvar
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setEditingRowSeiKey(null)}
+                              className="px-2 py-1 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg text-xs cursor-pointer"
+                            >
+                              ✕
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingRowSeiKey(rowKey);
+                              setEditingRowSeiValue(seiInfo.processoSei || '');
+                            }}
+                            className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-500/30 text-xs font-semibold cursor-pointer"
+                          >
+                            {seiInfo.hasSei ? '✏️ Editar SEI' : '+ Inserir SEI'}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Rodapé */}
+        <div className="px-4 py-3 bg-slate-900 border-t border-slate-800 flex justify-end shrink-0">
+          <button
+            type="button"
+            onClick={() => { setShowManageSeiModal(false); setEditingRowSeiKey(null); }}
+            className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold rounded-lg text-xs cursor-pointer"
+          >
+            Fechar
+          </button>
+        </div>
+      </div>
+    </div>
+  )}
   
 
         {/* BOTÕES FLUTUANTES (ELEVADOR + EXPORTAÇÃO RÁPIDA) */}
@@ -1110,6 +1292,17 @@ const MissionReportPanel = ({ hidrantes, currentMission, onClose, currentUser, a
                     <span className="shrink-0">📋</span>
                     <span>Instruções Manuais SEI</span>
                   </button>
+
+                  {onBatchUpdateSeiProcess && (
+                    <button
+                      onClick={() => { setShowManageSeiModal(true); setIsExportMenuOpen(false); }}
+                      className="flex items-center gap-2.5 sm:gap-3 w-full px-3.5 sm:px-4 py-2.5 text-left hover:bg-amber-950/50 text-amber-300 font-semibold transition-colors border-t border-slate-700/80 cursor-pointer"
+                      title="Cadastrar ou editar número do Processo SEI nos hidrantes deste relatório"
+                    >
+                      <FileText size={16} className="text-amber-400 shrink-0" />
+                      <span>Cadastrar processo SEI</span>
+                    </button>
+                  )}
                 </>
               )}
 
@@ -1628,70 +1821,6 @@ const MissionReportPanel = ({ hidrantes, currentMission, onClose, currentUser, a
           <h3 className="text-lg font-bold text-slate-200 mb-4 print-text-black border-b border-slate-700 print-border-gray pb-2 flex items-center gap-2">
             {reportType === 'interno' ? 'Relação Geral de Hidrantes' : 'Lista de Hidrantes com Problemas'}
           </h3>
-
-          {/* Barra de Registro de Processo SEI em Lote (exclusiva do Relatório CAESB para Gestor/Admin) */}
-          {reportType === 'caesb' && isGestorOrAdmin && currentData.length > 0 && onBatchUpdateSeiProcess && (
-            <div className="no-print mb-4 p-3.5 rounded-xl bg-amber-950/30 border border-amber-500/40 flex flex-col gap-2.5 shadow-md">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                <div>
-                  <h4 className="text-xs sm:text-sm font-bold text-amber-300 flex items-center gap-1.5">
-                    <FileText size={15} className="text-amber-400 shrink-0" />
-                    <span>Registrar Processo SEI nos Hidrantes deste Relatório</span>
-                  </h4>
-                  <p className="text-[11px] text-slate-300 mt-0.5">
-                    Insira o número do Processo SEI para vincular a todos os <strong>{currentData.length}</strong> hidrantes relacionados abaixo. No próximo relatório CAESB, os que permanecerem com o mesmo problema serão enfatizados.
-                  </p>
-                </div>
-              </div>
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-                <input
-                  type="text"
-                  value={batchSeiNumber}
-                  onChange={(e) => setBatchSeiNumber(e.target.value)}
-                  placeholder="Ex: 00053-00012345/2026-10"
-                  className="flex-1 bg-slate-900 border border-amber-500/40 rounded-lg px-3 py-2 text-xs sm:text-sm text-white font-mono focus:outline-none focus:border-amber-400"
-                />
-                <button
-                  type="button"
-                  onClick={() => {
-                    const cleanSei = batchSeiNumber.trim();
-                    if (!cleanSei) {
-                      alert('Informe o número do Processo SEI.');
-                      return;
-                    }
-                    const targets = keepExistingSei
-                      ? currentData.filter(h => !String(h.processoSei || '').trim())
-                      : currentData;
-                    if (targets.length === 0) {
-                      setBatchSeiFeedback('Todos os hidrantes deste relatório já possuem Processo SEI registrado. Desmarque a opção abaixo para sobrescrever.');
-                      setTimeout(() => setBatchSeiFeedback(''), 5000);
-                      return;
-                    }
-                    const count = onBatchUpdateSeiProcess(targets, cleanSei);
-                    setBatchSeiFeedback(`✅ Processo SEI ${cleanSei} vinculado a ${count ?? targets.length} hidrante(s)!`);
-                    setTimeout(() => setBatchSeiFeedback(''), 5000);
-                  }}
-                  className="px-4 py-2 bg-amber-600 hover:bg-amber-500 text-white font-bold rounded-lg text-xs sm:text-sm transition-colors shadow-md cursor-pointer shrink-0"
-                >
-                  Aplicar Processo SEI
-                </button>
-              </div>
-              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                <label className="flex items-center gap-1.5 text-slate-300 cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    checked={keepExistingSei}
-                    onChange={(e) => setKeepExistingSei(e.target.checked)}
-                    className="accent-amber-500 rounded"
-                  />
-                  <span>Manter Processo SEI anterior nos hidrantes que já possuem registro</span>
-                </label>
-                {batchSeiFeedback && (
-                  <span className="text-emerald-300 font-bold">{batchSeiFeedback}</span>
-                )}
-              </div>
-            </div>
-          )}
           <div className="w-full border border-slate-700/80 rounded-xl shadow-md overflow-hidden bg-slate-900/50 print-bg-white print-border-black">
             <table className="w-full text-left text-xs sm:text-sm text-slate-300 print-text-black print-table border-collapse">
               <thead className="text-xs text-slate-400 uppercase bg-slate-800/90 border-b border-slate-700 print-bg-gray print-text-black">
@@ -1790,8 +1919,6 @@ const MissionReportPanel = ({ hidrantes, currentMission, onClose, currentUser, a
                             )}
                             {(() => {
                               const seiInfo = getHydrantSeiRecurrence(h);
-                              const rowKey = h._internalId || h.codHidrante || h.nomHidrante || String(i);
-                              const isEditingRow = editingRowSeiKey === rowKey;
                               return (
                                 <>
                                   {seiInfo.hasSei && seiInfo.isSameProblem && (
@@ -1805,49 +1932,6 @@ const MissionReportPanel = ({ hidrantes, currentMission, onClose, currentUser, a
                                   {seiInfo.hasSei && !seiInfo.isSameProblem && (
                                     <div className="mt-1 text-[10px] font-normal text-slate-400 print-text-black">
                                       🏛️ Processo SEI anterior: <span className="font-mono font-semibold">{seiInfo.processoSei}</span>
-                                    </div>
-                                  )}
-                                  {isGestorOrAdmin && onBatchUpdateSeiProcess && (
-                                    <div className="no-print mt-1.5">
-                                      {isEditingRow ? (
-                                        <div className="flex items-center gap-1">
-                                          <input
-                                            type="text"
-                                            value={editingRowSeiValue}
-                                            onChange={(e) => setEditingRowSeiValue(e.target.value)}
-                                            placeholder="Nº Processo SEI"
-                                            className="w-40 bg-slate-900 border border-amber-500/50 rounded px-2 py-0.5 text-[11px] text-white font-mono focus:outline-none focus:border-amber-400"
-                                          />
-                                          <button
-                                            type="button"
-                                            onClick={() => {
-                                              onBatchUpdateSeiProcess([h], editingRowSeiValue.trim(), { allowClear: true });
-                                              setEditingRowSeiKey(null);
-                                            }}
-                                            className="px-2 py-0.5 bg-amber-600 hover:bg-amber-500 text-white rounded text-[10px] font-bold cursor-pointer"
-                                          >
-                                            Salvar
-                                          </button>
-                                          <button
-                                            type="button"
-                                            onClick={() => setEditingRowSeiKey(null)}
-                                            className="px-1.5 py-0.5 bg-slate-700 hover:bg-slate-600 text-slate-300 rounded text-[10px] cursor-pointer"
-                                          >
-                                            ✕
-                                          </button>
-                                        </div>
-                                      ) : (
-                                        <button
-                                          type="button"
-                                          onClick={() => {
-                                            setEditingRowSeiKey(rowKey);
-                                            setEditingRowSeiValue(seiInfo.processoSei || '');
-                                          }}
-                                          className="text-[10px] font-semibold text-amber-300/90 hover:text-amber-200 underline cursor-pointer"
-                                        >
-                                          {seiInfo.hasSei ? '✏️ Editar Processo SEI' : '+ Inserir Processo SEI'}
-                                        </button>
-                                      )}
                                     </div>
                                   )}
                                 </>
