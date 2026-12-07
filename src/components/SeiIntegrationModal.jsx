@@ -13,7 +13,9 @@ export const SeiIntegrationModal = ({
   currentUser,
   memorandoMinuta,
   getReportFile,
-  getReportPdfBase64
+  getReportPdfBase64,
+  hydrantIds = [],
+  onApplySeiToHydrants
 }) => {
   const [copiedMinuta, setCopiedMinuta] = useState(false);
   const [isOpeningSei, setIsOpeningSei] = useState(false);
@@ -57,7 +59,8 @@ export const SeiIntegrationModal = ({
         operador: currentUser?.nome || currentUser?.matricula || 'Militar Vistoriador',
         matricula: currentUser?.matricula || '',
         dataCriacao: new Date().toISOString(),
-        pdfBase64: pdfBase64 || null
+        pdfBase64: pdfBase64 || null,
+        hydrantIds: Array.isArray(hydrantIds) ? hydrantIds : []
       };
 
       // Salva no localStorage para leitura pela extensão/assistente no navegador
@@ -100,8 +103,17 @@ export const SeiIntegrationModal = ({
     });
     localStorage.setItem('netuno_processos_sei', JSON.stringify(historico));
 
+    let updatedCount = 0;
+    if (typeof onApplySeiToHydrants === 'function') {
+      updatedCount = onApplySeiToHydrants(proc) || 0;
+    }
+
     setProcessoSalvo(true);
-    toast.success(`Processo ${proc} registrado no histórico do Netuno!`);
+    toast.success(
+      updatedCount > 0
+        ? `Processo ${proc} registrado no histórico e vinculado a ${updatedCount} hidrante(s)!`
+        : `Processo ${proc} registrado no histórico do Netuno!`
+    );
   };
 
   return (

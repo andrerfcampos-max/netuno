@@ -732,6 +732,55 @@ syncPreferences({ filters: newFilters });
     return updatedEntities.length;
   };
 
+  // Escuta processos SEI gerados automaticamente pela extensão Netuno SEI Integrator
+  const [pendingExtSeiQueue, setPendingExtSeiQueue] = useState([]);
+  const batchUpdateSeiRef = useRef(null);
+  batchUpdateSeiRef.current = handleBatchUpdateSeiProcess;
+  const hidrantesCountRef = useRef(0);
+  hidrantesCountRef.current = hidrantes.length;
+
+  useEffect(() => {
+    const handleExtSeiMessage = (event) => {
+      if (event.source !== window || !event.data) return;
+      if (event.data.type !== 'NETUNO_SEI_PROCESS_CREATED') return;
+
+      const payload = event.data.payload;
+      const numeroProcesso = String(payload?.numeroProcesso || '').trim();
+      const hydrantIds = Array.isArray(payload?.hydrantIds) ? payload.hydrantIds : [];
+      if (!numeroProcesso || hydrantIds.length === 0) return;
+
+      if (hidrantesCountRef.current === 0) {
+        setPendingExtSeiQueue((prev) => {
+          if (prev.some((p) => p.numeroProcesso === numeroProcesso)) return prev;
+          return [...prev, { numeroProcesso, hydrantIds }];
+        });
+        return;
+      }
+
+      const count = batchUpdateSeiRef.current?.(hydrantIds, numeroProcesso) || 0;
+      if (count > 0) {
+        window.postMessage({ type: 'NETUNO_SEI_PROCESS_APPLIED', numeroProcesso }, '*');
+        toast.success(`Processo SEI ${numeroProcesso} vinculado automaticamente a ${count} hidrante(s)!`);
+      }
+    };
+
+    window.addEventListener('message', handleExtSeiMessage);
+    return () => window.removeEventListener('message', handleExtSeiMessage);
+  }, []);
+
+  useEffect(() => {
+    if (hidrantes.length === 0 || pendingExtSeiQueue.length === 0) return;
+    const queueCopy = [...pendingExtSeiQueue];
+    setPendingExtSeiQueue([]);
+    queueCopy.forEach(({ numeroProcesso, hydrantIds }) => {
+      const count = batchUpdateSeiRef.current?.(hydrantIds, numeroProcesso) || 0;
+      if (count > 0) {
+        window.postMessage({ type: 'NETUNO_SEI_PROCESS_APPLIED', numeroProcesso }, '*');
+        toast.success(`Processo SEI ${numeroProcesso} vinculado automaticamente a ${count} hidrante(s)!`);
+      }
+    });
+  }, [hidrantes.length, pendingExtSeiQueue]);
+
   const handleCloseEditHydrant = () => {
     setEditingHydrante(null);
     const url = new URL(window.location.href);

@@ -697,6 +697,11 @@ const MissionReportPanel = ({ hidrantes, currentMission, onClose, currentUser, a
       origem: 'CBMDF/DIVIS/SEHUR/SUOMA',
       destino: 'CBMDF/COESP/GPCIU/SEHUR',
       seiDocNumber: '',
+      hydrantIds: sortedHidrantesCaesb.map(h => ({
+        _internalId: h._internalId || null,
+        codHidrante: h.codHidrante || null,
+        nomHidrante: h.nomHidrante || null
+      })),
       htmlContent: document.getElementById('report-content-to-print')?.innerHTML || '',
       memorandoMinuta: minutaText
     };
@@ -986,6 +991,12 @@ const MissionReportPanel = ({ hidrantes, currentMission, onClose, currentUser, a
       currentUser={currentUser}
       memorandoMinuta={minutaText}
       getReportFile={handleGetCaesbReportFile}
+      hydrantIds={sortedHidrantesCaesb.map(h => ({
+        _internalId: h._internalId || null,
+        codHidrante: h.codHidrante || null,
+        nomHidrante: h.nomHidrante || null
+      }))}
+      onApplySeiToHydrants={(seiNum) => onBatchUpdateSeiProcess ? onBatchUpdateSeiProcess(sortedHidrantesCaesb, seiNum) : 0}
     />
   )}
   

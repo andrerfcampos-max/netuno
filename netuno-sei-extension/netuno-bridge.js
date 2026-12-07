@@ -19,7 +19,7 @@ function getLocalNetunoPackage() {
   return null;
 }
 
-// Escuta mensagens do Netuno App com pacotes de relatório CAESB
+// Escuta mensagens do Netuno App com pacotes de relatório CAESB e confirmações de vínculo SEI
 window.addEventListener('message', (event) => {
   if (event.data && event.data.type === 'NETUNO_SEI_SEND_PACKAGE') {
     const payload = event.data.payload;
@@ -36,7 +36,35 @@ window.addEventListener('message', (event) => {
       });
     }
   }
+
+  if (event.data && event.data.type === 'NETUNO_SEI_PROCESS_APPLIED') {
+    const numProc = String(event.data.numeroProcesso || '').trim();
+    if (numProc && chrome.runtime?.id) {
+      chrome.storage.local.get(['netuno_sei_pending_hydrant_updates'], (res) => {
+        const list = Array.isArray(res?.netuno_sei_pending_hydrant_updates)
+          ? res.netuno_sei_pending_hydrant_updates
+          : [];
+        const remaining = list.filter((item) => item.numeroProcesso !== numProc);
+        chrome.storage.local.set({ netuno_sei_pending_hydrant_updates: remaining });
+      });
+    }
+  }
 });
+
+// Entrega atualizações pendentes de Processos SEI gerados enquanto o Netuno estava fechado/inativo
+function flushPendingSeiUpdates() {
+  if (!chrome.runtime?.id) return;
+  chrome.storage.local.get(['netuno_sei_pending_hydrant_updates'], (res) => {
+    const list = Array.isArray(res?.netuno_sei_pending_hydrant_updates)
+      ? res.netuno_sei_pending_hydrant_updates
+      : [];
+    list.forEach((entry) => {
+      window.postMessage({ type: 'NETUNO_SEI_PROCESS_CREATED', payload: entry }, '*');
+    });
+  });
+}
+
+setTimeout(flushPendingSeiUpdates, 1500);
 
 // Responde a solicitações diretas do Popup / Background da extensão
 if (chrome.runtime?.onMessage) {
@@ -53,6 +81,11 @@ if (chrome.runtime?.onMessage) {
         return true;
       }
       sendResponse({ success: false, package: null });
+    }
+
+    if (request.action === 'netuno_apply_sei_to_hydrants' && request.data) {
+      window.postMessage({ type: 'NETUNO_SEI_PROCESS_CREATED', payload: request.data }, '*');
+      sendResponse({ success: true });
     }
   });
 }

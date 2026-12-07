@@ -1387,6 +1387,18 @@ async function executeFullAutomation(pkg) {
 
     logAutomation(`Processo ${numeroProcesso} (ID ${idProcedimento}) criado com sucesso.`);
 
+    // Notifica o Netuno (via background/bridge) para vincular automaticamente o nº do processo aos hidrantes do relatório CAESB
+    try {
+      if (chrome.runtime?.id && numeroProcesso) {
+        chrome.runtime.sendMessage({
+          action: 'netuno_sei_process_created',
+          numeroProcesso: String(numeroProcesso).trim(),
+          cidade,
+          hydrantIds: Array.isArray(pkg?.hydrantIds) ? pkg.hydrantIds : []
+        });
+      }
+    } catch (_) {}
+
     // =========================================================================
     // ETAPA 2: Anexar Relatório Oficial CAESB (Gabarito Entries 421 -> 637)
     // =========================================================================

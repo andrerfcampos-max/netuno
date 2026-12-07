@@ -26,7 +26,56 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
       .catch(err => sendResponse({ success: false, error: err.message }));
     return true;
   }
+
+  if (request.action === 'netuno_sei_process_created') {
+    handleSeiProcessCreated(request)
+      .then(res => sendResponse(res))
+      .catch(err => sendResponse({ success: false, error: err.message }));
+    return true;
+  }
 });
+
+async function handleSeiProcessCreated(request) {
+  const numeroProcesso = String(request.numeroProcesso || '').trim();
+  const hydrantIds = Array.isArray(request.hydrantIds) ? request.hydrantIds : [];
+  if (!numeroProcesso || hydrantIds.length === 0) {
+    return { success: false, reason: 'missing_data' };
+  }
+
+  const entry = {
+    numeroProcesso,
+    cidade: request.cidade || '',
+    hydrantIds,
+    createdAt: new Date().toISOString()
+  };
+
+  // Salva na fila pendente para garantir entrega mesmo se a aba do Netuno estiver fechada
+  const stored = await chrome.storage.local.get(['netuno_sei_pending_hydrant_updates']);
+  const pending = Array.isArray(stored.netuno_sei_pending_hydrant_updates)
+    ? stored.netuno_sei_pending_hydrant_updates
+    : [];
+  const filtered = pending.filter(item => item.numeroProcesso !== numeroProcesso);
+  filtered.push(entry);
+  await chrome.storage.local.set({ netuno_sei_pending_hydrant_updates: filtered });
+
+  // Notifica imediatamente todas as abas abertas do Netuno
+  const tabs = await chrome.tabs.query({
+    url: [
+      'https://netuno-eight.vercel.app/*',
+      'http://localhost/*',
+      'http://127.0.0.1/*'
+    ]
+  });
+  for (const tab of tabs) {
+    try {
+      chrome.tabs.sendMessage(tab.id, {
+        action: 'netuno_apply_sei_to_hydrants',
+        data: entry
+      });
+    } catch (_) {}
+  }
+  return { success: true, deliveredToTabs: tabs.length };
+}
 
 // Busca em qualquer aba aberta do Netuno o pacote mais recente no localStorage
 async function syncPackageFromOpenNetunoTabs() {
