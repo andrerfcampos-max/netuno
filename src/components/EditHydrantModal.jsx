@@ -1,10 +1,11 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
-import { X, ImagePlus, Save, MapPin, LocateFixed, Loader2, Sparkles, Navigation, Check, Camera, Image as ImageIcon, Trash2, Crosshair } from 'lucide-react';
+import { X, ImagePlus, Save, MapPin, LocateFixed, Loader2, Sparkles, Navigation, Check, Camera, Image as ImageIcon, Trash2, Crosshair, FileText } from 'lucide-react';
 import { MapContainer, TileLayer, Marker, useMapEvents, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import { RA_LIST, normalizeRAName, generateNextHydrantCode } from '../utils/raList';
 import { isValidDFCoordinate } from '../utils/geoUtils';
 import { fixEncoding } from '../utils/textUtils';
+import { getHydrantCurrentProblemSnapshot } from '../utils/problemUtils';
 
 const redPinIcon = L.divIcon({
   className: 'custom-red-marker-icon bg-transparent border-0',
@@ -108,7 +109,9 @@ const EditHydrantModal = ({ hidrante, onClose, onSave, onDeleteHydrant, currentU
     dscPontoReferencia: fixEncoding(hidrante.dscPontoReferencia || ''),
     numLatitude: parsedLat.toFixed(6),
     numLongitude: parsedLng.toFixed(6),
-    fotoPerfil: hidrante.fotoPerfil || ''
+    fotoPerfil: hidrante.fotoPerfil || '',
+    processoSei: fixEncoding(hidrante.processoSei || ''),
+    processoSeiProblema: fixEncoding(hidrante.processoSeiProblema || '')
   });
 
   const [isLocatingGPS, setIsLocatingGPS] = useState(false);
@@ -463,9 +466,23 @@ const EditHydrantModal = ({ hidrante, onClose, onSave, onDeleteHydrant, currentU
     let lng = parseFloat(String(formData.numLongitude).replace(/,/g, '.'));
     if (lng > 0) lng = -lng;
 
+    const cleanSei = String(formData.processoSei || '').trim();
+    const prevSei = String(hidrante.processoSei || '').trim();
+    const currentProblemSnap = getHydrantCurrentProblemSnapshot(hidrante);
+    let finalSeiProblem = '';
+    if (cleanSei) {
+      if (cleanSei !== prevSei || !String(formData.processoSeiProblema || '').trim()) {
+        finalSeiProblem = currentProblemSnap || String(formData.processoSeiProblema || '').trim();
+      } else {
+        finalSeiProblem = String(formData.processoSeiProblema || '').trim();
+      }
+    }
+
     onSave({
       ...hidrante,
       ...formData,
+      processoSei: cleanSei,
+      processoSeiProblema: finalSeiProblem,
       _originalInternalId: hidrante._internalId,
       _originalCode: hidrante.codHidrante,
       _originalNom: hidrante.nomHidrante,
@@ -797,6 +814,43 @@ const EditHydrantModal = ({ hidrante, onClose, onSave, onDeleteHydrant, currentU
                 <span className="text-[10px] sm:text-[11px] text-slate-400 italic leading-tight">
                   Dica: Arraste o mapa livremente. Toque em qualquer ponto ou arraste o pino vermelho para ajustar a posição exata.
                 </span>
+
+                {/* Campo Processo SEI (exibido para hidrantes com problema ou com processo já vinculado) */}
+                {!isNew && (getHydrantCurrentProblemSnapshot(hidrante) || formData.processoSei) && (
+                  <div className="mt-1 p-2.5 rounded-lg bg-amber-950/30 border border-amber-500/40 flex flex-col gap-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="text-[10px] sm:text-xs text-amber-300 font-bold uppercase flex items-center gap-1.5">
+                        <FileText size={13} className="text-amber-400 shrink-0" />
+                        <span>Processo SEI (Manutenção CAESB)</span>
+                      </label>
+                      {formData.processoSei && (
+                        <button
+                          type="button"
+                          onClick={() => setFormData(prev => ({ ...prev, processoSei: '', processoSeiProblema: '' }))}
+                          className="text-[10px] text-slate-400 hover:text-red-300 underline cursor-pointer"
+                        >
+                          Limpar
+                        </button>
+                      )}
+                    </div>
+                    {getHydrantCurrentProblemSnapshot(hidrante) && (
+                      <div className="text-[10px] text-amber-200/90 bg-amber-950/50 px-2 py-1 rounded border border-amber-500/20 truncate" title={getHydrantCurrentProblemSnapshot(hidrante)}>
+                        <strong>Problema atual:</strong> {getHydrantCurrentProblemSnapshot(hidrante)}
+                      </div>
+                    )}
+                    <input
+                      type="text"
+                      name="processoSei"
+                      value={formData.processoSei}
+                      onChange={handleChange}
+                      placeholder="Ex: 00053-00012345/2026-10"
+                      className="bg-slate-900 border border-amber-500/40 rounded py-1.5 px-2 text-xs sm:text-sm text-white font-mono focus:outline-none focus:border-amber-400"
+                    />
+                    <span className="text-[10px] text-slate-400 leading-tight">
+                      No próximo Relatório CAESB, será enfatizado se este hidrante já foi registrado neste processo pelo mesmo problema.
+                    </span>
+                  </div>
+                )}
               </div>
 
               {/* Container do Mapa com Satélite, Navegação Livre e Botões de Controle */}

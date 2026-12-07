@@ -1,6 +1,6 @@
 import React, { useMemo, useState, useRef, useEffect } from 'react';
 import { X, Maximize2, Minimize2, Printer, Copy, MessageCircle, Download, FileSpreadsheet, Building2, ShieldHalf, ArrowUp, ArrowDown, Share2, ChevronDown, Check, FileText, ExternalLink, Loader2 } from 'lucide-react';
-import { extractProblemsList, sanitizeProblem, isHidranteRemovido, isExcluidoRelatorioCaesb } from '../utils/problemUtils';
+import { extractProblemsList, sanitizeProblem, isHidranteRemovido, isExcluidoRelatorioCaesb, getHydrantSeiRecurrence } from '../utils/problemUtils';
 import { normalizeRAName, getRARoman } from '../utils/raList';
 import { fixEncoding } from '../utils/textUtils';
 import { printGeneralReport, printCaesbReport, generateCaesbReportHtml, generateDocHash, extractPhotos } from '../utils/officialPrintUtils';
@@ -9,12 +9,17 @@ import { isHydrantInSet } from '../utils/idMapping';
 import { SeiIntegrationModal } from './SeiIntegrationModal';
 import { formatDateOnly, parseDateToTimestamp } from '../utils/dateUtils';
 
-const MissionReportPanel = ({ hidrantes, currentMission, onClose, currentUser, activeFilters = null }) => {
+const MissionReportPanel = ({ hidrantes, currentMission, onClose, currentUser, activeFilters = null, onBatchUpdateSeiProcess }) => {
   const [isMaximized, setIsMaximized] = useState(false);
   const panelRef = useRef(null);
   const [copied, setCopied] = useState(false);
   const [copiedMinuta, setCopiedMinuta] = useState(false);
   const [seiDocNumber, setSeiDocNumber] = useState('');
+  const [batchSeiNumber, setBatchSeiNumber] = useState('');
+  const [keepExistingSei, setKeepExistingSei] = useState(true);
+  const [batchSeiFeedback, setBatchSeiFeedback] = useState('');
+  const [editingRowSeiKey, setEditingRowSeiKey] = useState(null);
+  const [editingRowSeiValue, setEditingRowSeiValue] = useState('');
   const [minutaText, setMinutaText] = useState('');
   const [isExportMenuOpen, setIsExportMenuOpen] = useState(false);
   const [showSeiModal, setShowSeiModal] = useState(false);
@@ -545,9 +550,16 @@ const MissionReportPanel = ({ hidrantes, currentMission, onClose, currentUser, a
           </td>`;
         } else {
           // CAESB: Problemas e Observações
+          const seiInfo = getHydrantSeiRecurrence(h);
+          const seiHtml = seiInfo.hasSei
+            ? (seiInfo.isSameProblem
+                ? `<div style="margin-top: 4px; padding: 4px 6px; background: #fef3c7; border: 1px solid #d97706; border-left: 3px solid #b45309; color: #78350f; font-size: 9.5px; font-weight: bold;">⚠️ JÁ REGISTRADO NO PROCESSO SEI Nº ${seiInfo.processoSei} PELO MESMO PROBLEMA</div>`
+                : `<div style="margin-top: 4px; color: #475569; font-size: 9px;">🏛️ SEI anterior: ${seiInfo.processoSei}</div>`)
+            : '';
           html += `<td style="padding: 6px;">
             <div style="color: #dc2626; font-weight: bold;">${prob || 'INOPERANTE (Necessita Reparo)'}</div>
             ${obs ? `<div style="color: #475569; font-size: 10px; margin-top: 2px; font-style: italic;"><strong>Obs:</strong> ${obs}</div>` : ''}
+            ${seiHtml}
           </td>`;
         }
 
@@ -570,7 +582,11 @@ const MissionReportPanel = ({ hidrantes, currentMission, onClose, currentUser, a
       text += `RESUMO: Total: ${total} | Operantes: ${operantes} (${operantesPercent}%) | Inoperantes: ${inoperantes} (${inoperantesPercent}%)\n\n`;
       text += `CÓDIGO\tENDEREÇO\tSITUAÇÃO\tPROBLEMAS\n`;
       currentData.forEach(h => {
-        text += `${h.nomHidrante || h.codHidrante}\t${h.dscEndereco || h.dscLocalidade || '-'}\t${h.flgAtivo ? 'OPERANTE' : 'INOPERANTE'}\t${h.problemasHidrante ? sanitizeProblem(h.problemasHidrante) : (!h.flgAtivo ? 'INOPERANTE' : '-')}\n`;
+        const seiInfo = getHydrantSeiRecurrence(h);
+        const seiNote = (reportType === 'caesb' && seiInfo.hasSei && seiInfo.isSameProblem)
+          ? ` [REINCIDÊNCIA - JÁ REGISTRADO NO PROCESSO SEI Nº ${seiInfo.processoSei} PELO MESMO PROBLEMA]`
+          : '';
+        text += `${h.nomHidrante || h.codHidrante}\t${h.dscEndereco || h.dscLocalidade || '-'}\t${h.flgAtivo ? 'OPERANTE' : 'INOPERANTE'}\t${h.problemasHidrante ? sanitizeProblem(h.problemasHidrante) : (!h.flgAtivo ? 'INOPERANTE' : '-')}${seiNote}\n`;
       });
 
       const blobHtml = new Blob([html], { type: 'text/html' });
@@ -622,7 +638,11 @@ const MissionReportPanel = ({ hidrantes, currentMission, onClose, currentUser, a
         const status = h.flgAtivo 
           ? (probs.length > 0 ? `🟢 Operante (Avarias: ${probs.join(', ')})` : '🟢 Operante')
           : `🔴 Inoperante${probText}`;
-        text += `• ${id} (${status})\n`;
+        const seiInfo = getHydrantSeiRecurrence(h);
+        const seiTag = (reportType === 'caesb' && seiInfo.hasSei && seiInfo.isSameProblem)
+          ? ` ⚠️ _Já registrado no SEI ${seiInfo.processoSei} (mesmo problema)_`
+          : '';
+        text += `• ${id} (${status})${seiTag}\n`;
       });
       text += `\n`;
     }
@@ -1597,6 +1617,70 @@ const MissionReportPanel = ({ hidrantes, currentMission, onClose, currentUser, a
           <h3 className="text-lg font-bold text-slate-200 mb-4 print-text-black border-b border-slate-700 print-border-gray pb-2 flex items-center gap-2">
             {reportType === 'interno' ? 'Relação Geral de Hidrantes' : 'Lista de Hidrantes com Problemas'}
           </h3>
+
+          {/* Barra de Registro de Processo SEI em Lote (exclusiva do Relatório CAESB para Gestor/Admin) */}
+          {reportType === 'caesb' && isGestorOrAdmin && currentData.length > 0 && onBatchUpdateSeiProcess && (
+            <div className="no-print mb-4 p-3.5 rounded-xl bg-amber-950/30 border border-amber-500/40 flex flex-col gap-2.5 shadow-md">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                  <h4 className="text-xs sm:text-sm font-bold text-amber-300 flex items-center gap-1.5">
+                    <FileText size={15} className="text-amber-400 shrink-0" />
+                    <span>Registrar Processo SEI nos Hidrantes deste Relatório</span>
+                  </h4>
+                  <p className="text-[11px] text-slate-300 mt-0.5">
+                    Insira o número do Processo SEI para vincular a todos os <strong>{currentData.length}</strong> hidrantes relacionados abaixo. No próximo relatório CAESB, os que permanecerem com o mesmo problema serão enfatizados.
+                  </p>
+                </div>
+              </div>
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                <input
+                  type="text"
+                  value={batchSeiNumber}
+                  onChange={(e) => setBatchSeiNumber(e.target.value)}
+                  placeholder="Ex: 00053-00012345/2026-10"
+                  className="flex-1 bg-slate-900 border border-amber-500/40 rounded-lg px-3 py-2 text-xs sm:text-sm text-white font-mono focus:outline-none focus:border-amber-400"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    const cleanSei = batchSeiNumber.trim();
+                    if (!cleanSei) {
+                      alert('Informe o número do Processo SEI.');
+                      return;
+                    }
+                    const targets = keepExistingSei
+                      ? currentData.filter(h => !String(h.processoSei || '').trim())
+                      : currentData;
+                    if (targets.length === 0) {
+                      setBatchSeiFeedback('Todos os hidrantes deste relatório já possuem Processo SEI registrado. Desmarque a opção abaixo para sobrescrever.');
+                      setTimeout(() => setBatchSeiFeedback(''), 5000);
+                      return;
+                    }
+                    const count = onBatchUpdateSeiProcess(targets, cleanSei);
+                    setBatchSeiFeedback(`✅ Processo SEI ${cleanSei} vinculado a ${count ?? targets.length} hidrante(s)!`);
+                    setTimeout(() => setBatchSeiFeedback(''), 5000);
+                  }}
+                  className="px-4 py-2 bg-amber-600 hover:bg-amber-500 text-white font-bold rounded-lg text-xs sm:text-sm transition-colors shadow-md cursor-pointer shrink-0"
+                >
+                  Aplicar Processo SEI
+                </button>
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                <label className="flex items-center gap-1.5 text-slate-300 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={keepExistingSei}
+                    onChange={(e) => setKeepExistingSei(e.target.checked)}
+                    className="accent-amber-500 rounded"
+                  />
+                  <span>Manter Processo SEI anterior nos hidrantes que já possuem registro</span>
+                </label>
+                {batchSeiFeedback && (
+                  <span className="text-emerald-300 font-bold">{batchSeiFeedback}</span>
+                )}
+              </div>
+            </div>
+          )}
           <div className="w-full border border-slate-700/80 rounded-xl shadow-md overflow-hidden bg-slate-900/50 print-bg-white print-border-black">
             <table className="w-full text-left text-xs sm:text-sm text-slate-300 print-text-black print-table border-collapse">
               <thead className="text-xs text-slate-400 uppercase bg-slate-800/90 border-b border-slate-700 print-bg-gray print-text-black">
@@ -1682,7 +1766,7 @@ const MissionReportPanel = ({ hidrantes, currentMission, onClose, currentUser, a
                         </>
                       ) : (
                         <>
-                          {/* CAESB: Problemas e Observações */}
+                          {/* CAESB: Problemas e Observações + Destaque de Reincidência SEI */}
                           <td className="px-3 py-2.5 text-xs font-bold text-red-400 print-text-black print-border align-top">
                             <div className="leading-tight">
                               {prob || 'INOPERANTE (Necessita Manutenção)'}
@@ -1693,6 +1777,71 @@ const MissionReportPanel = ({ hidrantes, currentMission, onClose, currentUser, a
                                 {obs}
                               </div>
                             )}
+                            {(() => {
+                              const seiInfo = getHydrantSeiRecurrence(h);
+                              const rowKey = h._internalId || h.codHidrante || h.nomHidrante || String(i);
+                              const isEditingRow = editingRowSeiKey === rowKey;
+                              return (
+                                <>
+                                  {seiInfo.hasSei && seiInfo.isSameProblem && (
+                                    <div className="mt-1.5 p-2 rounded-lg bg-amber-950/80 border border-amber-400/70 border-l-4 border-l-amber-400 text-amber-200 print-bg-transparent print-text-black text-[11px] font-bold leading-snug">
+                                      <div>⚠️ JÁ REGISTRADO NO PROCESSO SEI Nº <span className="font-mono text-white print-text-black">{seiInfo.processoSei}</span></div>
+                                      <div className="text-[10px] font-normal text-amber-300/90 print-text-black mt-0.5">
+                                        Hidrante reincidente: já encaminhado anteriormente pelo mesmo problema.
+                                      </div>
+                                    </div>
+                                  )}
+                                  {seiInfo.hasSei && !seiInfo.isSameProblem && (
+                                    <div className="mt-1 text-[10px] font-normal text-slate-400 print-text-black">
+                                      🏛️ Processo SEI anterior: <span className="font-mono font-semibold">{seiInfo.processoSei}</span>
+                                    </div>
+                                  )}
+                                  {isGestorOrAdmin && onBatchUpdateSeiProcess && (
+                                    <div className="no-print mt-1.5">
+                                      {isEditingRow ? (
+                                        <div className="flex items-center gap-1">
+                                          <input
+                                            type="text"
+                                            value={editingRowSeiValue}
+                                            onChange={(e) => setEditingRowSeiValue(e.target.value)}
+                                            placeholder="Nº Processo SEI"
+                                            className="w-40 bg-slate-900 border border-amber-500/50 rounded px-2 py-0.5 text-[11px] text-white font-mono focus:outline-none focus:border-amber-400"
+                                          />
+                                          <button
+                                            type="button"
+                                            onClick={() => {
+                                              onBatchUpdateSeiProcess([h], editingRowSeiValue.trim(), { allowClear: true });
+                                              setEditingRowSeiKey(null);
+                                            }}
+                                            className="px-2 py-0.5 bg-amber-600 hover:bg-amber-500 text-white rounded text-[10px] font-bold cursor-pointer"
+                                          >
+                                            Salvar
+                                          </button>
+                                          <button
+                                            type="button"
+                                            onClick={() => setEditingRowSeiKey(null)}
+                                            className="px-1.5 py-0.5 bg-slate-700 hover:bg-slate-600 text-slate-300 rounded text-[10px] cursor-pointer"
+                                          >
+                                            ✕
+                                          </button>
+                                        </div>
+                                      ) : (
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            setEditingRowSeiKey(rowKey);
+                                            setEditingRowSeiValue(seiInfo.processoSei || '');
+                                          }}
+                                          className="text-[10px] font-semibold text-amber-300/90 hover:text-amber-200 underline cursor-pointer"
+                                        >
+                                          {seiInfo.hasSei ? '✏️ Editar Processo SEI' : '+ Inserir Processo SEI'}
+                                        </button>
+                                      )}
+                                    </div>
+                                  )}
+                                </>
+                              );
+                            })()}
                           </td>
                         </>
                       )}

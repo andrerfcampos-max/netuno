@@ -160,3 +160,54 @@ export const isHidranteCercadoBloqueado = (h) => {
 
 /** Hidrantes que ficam de fora do relatório CAESB (removido/não encontrado ou cercado/bloqueado). */
 export const isExcluidoRelatorioCaesb = (h) => isHidranteRemovido(h) || isHidranteCercadoBloqueado(h);
+
+/**
+ * Retorna a descrição resumida dos problemas atuais de um hidrante para registro de Processo SEI.
+ */
+export const getHydrantCurrentProblemSnapshot = (h) => {
+  if (!h) return '';
+  const probs = sanitizeProblem(h.problemasHidrante || '');
+  if (probs) return probs;
+  if (h.flgAtivo === false) return 'INOPERANTE (Necessita Manutenção)';
+  return '';
+};
+
+/**
+ * Verifica se um hidrante já possui Processo SEI registrado e se o problema atual
+ * coincide com o problema registrado naquele processo (reincidência).
+ */
+export const getHydrantSeiRecurrence = (h) => {
+  if (!h) {
+    return { hasSei: false, processoSei: '', isSameProblem: false, registeredProblem: '' };
+  }
+  const processoSei = String(h.processoSei || '').trim();
+  if (!processoSei) {
+    return { hasSei: false, processoSei: '', isSameProblem: false, registeredProblem: '' };
+  }
+
+  const registeredProblem = String(h.processoSeiProblema || '').trim();
+  const currentProbs = extractProblemsList(h.problemasHidrante || '');
+  const hasCurrentIssue = !h.flgAtivo || currentProbs.length > 0;
+
+  if (!hasCurrentIssue) {
+    return { hasSei: true, processoSei, isSameProblem: false, registeredProblem };
+  }
+
+  // Se o processo foi salvo sem snapshot de problema, assume que se refere ao problema atual
+  if (!registeredProblem) {
+    return { hasSei: true, processoSei, isSameProblem: true, registeredProblem: '' };
+  }
+
+  const regProbs = extractProblemsList(registeredProblem);
+  if (regProbs.length === 0 || currentProbs.length === 0) {
+    const currentSnapshot = getHydrantCurrentProblemSnapshot(h).toLowerCase();
+    const isSameFallback =
+      registeredProblem.toLowerCase() === currentSnapshot ||
+      (!h.flgAtivo && registeredProblem.toLowerCase().includes('inoperante'));
+    return { hasSei: true, processoSei, isSameProblem: isSameFallback, registeredProblem };
+  }
+
+  const currentSet = new Set(currentProbs);
+  const isSameProblem = regProbs.some((p) => currentSet.has(p));
+  return { hasSei: true, processoSei, isSameProblem, registeredProblem };
+};

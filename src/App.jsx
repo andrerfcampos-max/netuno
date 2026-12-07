@@ -33,7 +33,7 @@ import { processOfflineQueue, reconcileLocalChangesToCloud, fetchMissionsFromClo
 import { isCloudConfigured } from './services/supabase';
 import { normalizeRAName, RA_LIST } from './utils/raList';
 import { isValidDFCoordinate, calculateDistanceMeters } from './utils/geoUtils';
-import { extractProblemsList, isHidranteRemovido } from './utils/problemUtils';
+import { extractProblemsList, isHidranteRemovido, getHydrantCurrentProblemSnapshot } from './utils/problemUtils';
 import { fixEncoding } from './utils/textUtils';
 import { getLastKnownLocation, startGlobalGeoTracking, subscribeLocation } from './utils/geoTracker';
 import { optimizeRouteEuclidean } from './utils/routeOptimization';
@@ -669,6 +669,67 @@ syncPreferences({ filters: newFilters });
     const url = new URL(window.location.href);
     url.searchParams.delete('modal');
     window.history.replaceState({}, '', url.pathname + url.search);
+  };
+
+  const handleBatchUpdateSeiProcess = (targetHydrants = [], seiNumber = '', options = {}) => {
+    const cleanSei = String(seiNumber || '').trim();
+    if (!cleanSei && !options.allowClear) return 0;
+    if (!Array.isArray(targetHydrants) || targetHydrants.length === 0) return 0;
+
+    const targetKeySet = new Set();
+    targetHydrants.forEach((th) => {
+      getHydrantAllIds(th).forEach((k) => {
+        if (k) targetKeySet.add(String(k).trim().toUpperCase());
+      });
+    });
+
+    const changes = loadHydrantChanges();
+    const updatedEntities = [];
+
+    const newHidrantes = hidrantes.map((h) => {
+      const hKeys = getHydrantAllIds(h).map((k) => String(k).trim().toUpperCase());
+      const matches = hKeys.some((k) => targetKeySet.has(k));
+      if (!matches) return h;
+
+      const updated = {
+        ...h,
+        processoSei: cleanSei,
+        processoSeiProblema: cleanSei ? getHydrantCurrentProblemSnapshot(h) : ''
+      };
+      const saveKey = updated._internalId || updated.codHidrante || updated.nomHidrante;
+      if (saveKey) {
+        changes.updated[saveKey] = updated;
+      }
+      updatedEntities.push(updated);
+      return updated;
+    });
+
+    if (updatedEntities.length === 0) return 0;
+
+    saveHydrantChanges(changes);
+    setHidrantes(newHidrantes);
+    updatedEntities.forEach((entity) => syncHydrantMutationToCloud('update', entity));
+
+    const codesList = updatedEntities
+      .slice(0, 10)
+      .map((e) => e.nomHidrante || e.codHidrante)
+      .filter(Boolean)
+      .join(', ');
+    const extraCount = updatedEntities.length > 10 ? ` e mais ${updatedEntities.length - 10}` : '';
+
+    logAuditEvent({
+      entityType: 'hidrante',
+      action: 'edit',
+      title: cleanSei
+        ? `Processo SEI vinculado (${updatedEntities.length} ${updatedEntities.length === 1 ? 'hidrante' : 'hidrantes'})`
+        : `Processo SEI removido (${updatedEntities.length} ${updatedEntities.length === 1 ? 'hidrante' : 'hidrantes'})`,
+      entityId: updatedEntities.length === 1 ? (updatedEntities[0].nomHidrante || updatedEntities[0].codHidrante) : 'LOTE_SEI',
+      entityName: codesList + extraCount,
+      author: currentUser,
+      details: cleanSei ? `Processo SEI: ${cleanSei}` : 'Processo SEI limpo'
+    });
+
+    return updatedEntities.length;
   };
 
   const handleCloseEditHydrant = () => {
@@ -3486,6 +3547,7 @@ syncPreferences({ filters: filters });
               currentUser={currentUser}
               isMissionReport={reportMode === 'mission'}
               activeFilters={activeFilters}
+              onBatchUpdateSeiProcess={handleBatchUpdateSeiProcess}
             />
           </div>
         )}

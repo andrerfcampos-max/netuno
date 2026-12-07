@@ -1,6 +1,6 @@
 import { fixEncoding } from './textUtils';
 import { normalizeRAName } from './raList';
-import { sanitizeProblem, isHidranteRemovido, isExcluidoRelatorioCaesb, extractProblemsList } from './problemUtils';
+import { sanitizeProblem, isHidranteRemovido, isExcluidoRelatorioCaesb, extractProblemsList, getHydrantSeiRecurrence } from './problemUtils';
 import { getHydrantPhoto } from './hydrantPhotoUtils';
 import { formatDateOnly, formatDateTimeDisplay } from './dateUtils';
 import { optimizeAllReportPhotos } from './imageCompressor';
@@ -1280,9 +1280,13 @@ export const generateCaesbReportHtml = ({
 
   // Regra institucional: hidrante com defeito de "removido ou não encontrado" não deve aparecer no relatório CAESB, apenas no relatório geral
   const caesbData = currentData.filter(h => !isExcluidoRelatorioCaesb(h));
+  const reincidentesCount = caesbData.filter(h => {
+    const r = getHydrantSeiRecurrence(h);
+    return r.hasSei && r.isSameProblem;
+  }).length;
 
   const rowsHtml = caesbData.length === 0 
-    ? `<tr><td colspan="4" style="text-align:center; padding: 24px; font-weight: bold; color: #64748b;">Nenhum hidrante com pendência ou defeito registrado para o relatório CAESB.</td></tr>`
+    ? `<tr><td colspan="5" style="text-align:center; padding: 24px; font-weight: bold; color: #64748b;">Nenhum hidrante com pendência ou defeito registrado para o relatório CAESB.</td></tr>`
     : caesbData.map((h, idx) => {
     const code = h.nomHidrante || h.codHidrante || '-';
     const dataVis = formatDateOnly(h.datHoraUltimaVistoria || h.datHoraVistoria);
@@ -1291,11 +1295,18 @@ export const generateCaesbReportHtml = ({
     const isOp = Boolean(h.flgAtivo);
     const prob = h.problemasHidrante ? sanitizeProblem(h.problemasHidrante) : (!isOp ? 'INOPERANTE (Necessita Manutenção)' : '');
     const obs = h.dscObservacao || h.observacoes || h.obsVistoria || '';
+    const seiInfo = getHydrantSeiRecurrence(h);
     const ra = normalizeRAName(h.dscLocalidade) || '';
     const lat = typeof h.numLatitude === 'number' ? h.numLatitude.toFixed(6) : (h.numLatitude || '');
     const lng = typeof h.numLongitude === 'number' ? h.numLongitude.toFixed(6) : (h.numLongitude || '');
     const coordStr = (lat && lng && lat !== '-' && lng !== '-') ? `${lat}, ${lng}` : '';
     const wazeLink = (lat && lng && lat !== '-' && lng !== '-') ? `https://waze.com/ul?ll=${lat},${lng}&navigate=yes` : '';
+
+    const seiHtml = seiInfo.hasSei
+      ? (seiInfo.isSameProblem
+          ? `<div class="sei-recurrence-box"><strong>⚠️ JÁ REGISTRADO NO PROCESSO SEI Nº ${fixEncoding(seiInfo.processoSei)}</strong><br/><span>Hidrante reincidente: já encaminhado anteriormente pelo mesmo problema.</span></div>`
+          : `<div class="sei-prev-box">🏛️ Processo SEI anterior: <strong>${fixEncoding(seiInfo.processoSei)}</strong></div>`)
+      : '';
 
     return `
       <tr>
@@ -1316,6 +1327,7 @@ export const generateCaesbReportHtml = ({
             <strong>⚠️ Defeito Constatado:</strong>
             <div class="prob-name">${prob || 'Defeito não especificado'}</div>
             ${obs ? `<div class="obs-box"><em>Obs: ${obs}</em></div>` : ''}
+            ${seiHtml}
           </div>
         </td>
         <td class="col-local text-center">
@@ -1613,6 +1625,41 @@ export const generateCaesbReportHtml = ({
           border: 1px solid #fde68a;
           padding: 3px 8px;
           border-radius: 4px;
+        }
+        .sei-recurrence-box {
+          margin-top: 6px;
+          padding: 6px 8px;
+          background: #fef3c7;
+          border: 1.5px solid #d97706;
+          border-left: 4px solid #b45309;
+          border-radius: 4px;
+          color: #78350f;
+          font-size: 9.5px;
+          line-height: 1.35;
+          -webkit-print-color-adjust: exact !important;
+          print-color-adjust: exact !important;
+        }
+        .sei-prev-box {
+          margin-top: 5px;
+          padding: 3px 6px;
+          background: #f1f5f9;
+          border: 1px solid #cbd5e1;
+          border-radius: 3px;
+          color: #475569;
+          font-size: 9px;
+        }
+        .sei-alert-banner {
+          margin-bottom: 14px;
+          padding: 8px 12px;
+          background: #fffbeb;
+          border: 1.5px solid #f59e0b;
+          border-left: 5px solid #d97706;
+          border-radius: 6px;
+          color: #78350f;
+          font-size: 10px;
+          font-weight: 600;
+          -webkit-print-color-adjust: exact !important;
+          print-color-adjust: exact !important;
         }
 
         .bar-container {
@@ -2001,6 +2048,12 @@ export const generateCaesbReportHtml = ({
           </div>
         ` : ''}
       </div>
+
+      ${reincidentesCount > 0 ? `
+        <div class="sei-alert-banner avoid-break">
+          ⚠️ <strong>ATENÇÃO — REINCIDÊNCIA EM PROCESSO SEI:</strong> ${reincidentesCount} ${reincidentesCount === 1 ? 'hidrante relacionado nesta lista já foi registrado' : 'hidrantes relacionados nesta lista já foram registrados'} em Processo SEI anterior pelo mesmo problema (destacado em amarelo na relação abaixo).
+        </div>
+      ` : ''}
 
       ${multiCityHtml}
       ${chartsHtml}

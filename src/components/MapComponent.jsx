@@ -6,7 +6,7 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { Navigation, LocateFixed, Map as MapIcon, MapPin, ClipboardPlus, Edit, Edit3, Minimize2, Maximize2, Plus, Share2, AlertTriangle, Wrench, Route as RouteIcon, Check, X, History, Hash, ArrowLeft, Focus } from 'lucide-react';
 import { isValidDFCoordinate } from '../utils/geoUtils';
-import { sanitizeProblem } from '../utils/problemUtils';
+import { sanitizeProblem, getHydrantSeiRecurrence } from '../utils/problemUtils';
 import { fixEncoding } from '../utils/textUtils';
 import { setCachedLocation, getLastKnownLocation } from '../utils/geoTracker';
 import { optimizeRouteEuclidean } from '../utils/routeOptimization';
@@ -1782,6 +1782,28 @@ const MapComponent = ({
                 </div>
               )}
 
+              {/* Tarja de Processo SEI (Reincidência / Registro) */}
+              {(() => {
+                const seiInfo = getHydrantSeiRecurrence(selectedHydrant);
+                if (!seiInfo.hasSei) return null;
+                return (
+                  <div
+                    onClick={() => isGestor && onEdit && onEdit(selectedHydrant)}
+                    className={`p-1.5 rounded-lg border font-bold text-[10px] flex items-center justify-between gap-1.5 ${
+                      seiInfo.isSameProblem
+                        ? 'bg-amber-950/85 border-amber-400/70 text-amber-200'
+                        : 'bg-slate-900/80 border-amber-500/40 text-amber-300'
+                    } ${isGestor ? 'cursor-pointer hover:brightness-110' : ''}`}
+                    title={isGestor ? 'Clique para editar o Processo SEI' : undefined}
+                  >
+                    <span className="truncate">
+                      🏛️ SEI: <span className="font-mono text-white">{seiInfo.processoSei}</span>
+                      {seiInfo.isSameProblem ? ' • Mesmo problema já registrado' : ''}
+                    </span>
+                  </div>
+                );
+              })()}
+
               {/* Metadados: Vistoria Vigente + Histórico + GPS */}
               <div className="flex items-center justify-between gap-1 pt-1 border-t border-slate-700/50 text-[10px]">
                 <div className="flex items-center gap-1.5 min-w-0">
@@ -2055,6 +2077,28 @@ const MapComponent = ({
                   <span className="leading-tight">{fixEncoding(sanitizeProblem(selectedHydrant.problemasHidrante))}</span>
                 </div>
               )}
+
+              {/* Tarja de Processo SEI (Reincidência / Registro) */}
+              {(() => {
+                const seiInfo = getHydrantSeiRecurrence(selectedHydrant);
+                if (!seiInfo.hasSei) return null;
+                return (
+                  <div
+                    onClick={() => isGestor && onEdit && onEdit(selectedHydrant)}
+                    className={`mt-1 p-2 rounded-lg border font-bold text-xs flex items-center justify-between gap-2 ${
+                      seiInfo.isSameProblem
+                        ? 'bg-amber-950/85 border-amber-400/70 text-amber-200'
+                        : 'bg-slate-900/80 border-amber-500/40 text-amber-300'
+                    } ${isGestor ? 'cursor-pointer hover:brightness-110' : ''}`}
+                    title={isGestor ? 'Clique para editar o Processo SEI' : undefined}
+                  >
+                    <span className="leading-tight">
+                      🏛️ Processo SEI: <span className="font-mono text-white">{seiInfo.processoSei}</span>
+                      {seiInfo.isSameProblem ? ' • Já registrado pelo mesmo problema' : ''}
+                    </span>
+                  </div>
+                );
+              })()}
 
               <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-700/50 text-[11px]">
                 <div>
