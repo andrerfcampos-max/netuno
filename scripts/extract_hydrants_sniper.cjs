@@ -26,6 +26,7 @@ const fs = require('fs');
 const path = require('path');
 const xlsx = require('xlsx');
 const jpeg = require('jpeg-js');
+const { createClient } = require('@supabase/supabase-js');
 
 const ROOT = path.join(__dirname, '..');
 const envPath = path.join(ROOT, '.env');
@@ -35,6 +36,12 @@ if (fs.existsSync(envPath)) {
     if (m) process.env[m[1]] = (m[2] || '').trim().replace(/^['"]|['"]$/g, '');
   });
 }
+
+const SUPABASE_URL = process.env.VITE_SUPABASE_URL || 'https://ixxgleaxmiffflsqaapc.supabase.co';
+const SUPABASE_KEY = process.env.VITE_SUPABASE_ANON_KEY || 'sb_publishable_nfAn0i2h5mK-ku2LMuXTYQ_xmdWjNZm';
+const PROFILE_BUCKET = 'hidrantes-perfil';
+const PROFILE_PUBLIC_BASE = `${SUPABASE_URL}/storage/v1/object/public/${PROFILE_BUCKET}`;
+const supabaseClient = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: false } });
 
 const GOOGLE_MAPS_API_KEY = (process.env.GOOGLE_MAPS_API_KEY || '').trim();
 const GEMINI_KEYS = (process.env.GEMINI_API_KEY || '').split(',').map(k => k.trim()).filter(Boolean);
@@ -498,8 +505,19 @@ async function finalize(st) {
     if (!opts.dryRun) {
       const dir = path.join(ROOT, 'public', 'hidrantes', c.folder);
       fs.mkdirSync(dir, { recursive: true });
-      fs.writeFileSync(path.join(dir, `${c.nom}.jpeg`), await downloadStreetView(meta.carLat, meta.carLng, heading, 50, 800, 600));
-      fs.writeFileSync(path.join(dir, `${c.nom}_hd.jpeg`), await downloadStreetView(meta.carLat, meta.carLng, heading, 50, 1200, 900));
+      const stdBuf = await downloadStreetView(meta.carLat, meta.carLng, heading, 50, 800, 600);
+      const hdBuf = await downloadStreetView(meta.carLat, meta.carLng, heading, 50, 1200, 900);
+      fs.writeFileSync(path.join(dir, `${c.nom}.jpeg`), stdBuf);
+      fs.writeFileSync(path.join(dir, `${c.nom}_hd.jpeg`), hdBuf);
+      for (const [suffix, buf] of [[`${c.nom}.jpeg`, stdBuf], [`${c.nom}_hd.jpeg`, hdBuf]]) {
+        const storagePath = `${c.folder}/${suffix}`;
+        const { error: upErr } = await supabaseClient.storage
+          .from(PROFILE_BUCKET)
+          .upload(storagePath, buf, { contentType: 'image/jpeg', cacheControl: '31536000', upsert: true });
+        if (upErr) {
+          console.warn(`   ⚠️ Falha ao subir ${storagePath} para o Supabase Storage: ${upErr.message}`);
+        }
+      }
     }
     approved.push({
       nom: c.nom, codHidrante: c.cod, folderName: c.folder, confianca: r.confianca, descricao: r.descricao, referencia: r.referencia,
@@ -518,7 +536,7 @@ async function finalize(st) {
     const allRows = xlsx.utils.sheet_to_json(workbook.Sheets[sheetName]);
     const byNom = {};
     allRows.forEach(row => { byNom[row.nomHidrante] = row; });
-    for (const { c } of found) if (byNom[c.nom]) byNom[c.nom].fotoPerfil = `/hidrantes/${c.folder}/${c.nom}.jpeg`;
+    for (const { c } of found) if (byNom[c.nom]) byNom[c.nom].fotoPerfil = `${PROFILE_PUBLIC_BASE}/${c.folder}/${c.nom}.jpeg`;
     const wb = xlsx.utils.book_new();
     xlsx.utils.book_append_sheet(wb, xlsx.utils.json_to_sheet(allRows), sheetName);
     xlsx.writeFile(wb, DB_PATH_PUBLIC);
@@ -576,9 +594,6 @@ function integrate(found, reportPath, ra) {
   const git = (...a) => execFileSync('git', a, { cwd: ROOT, stdio: 'inherit' });
   const files = [DB_PATH_PUBLIC, DB_PATH_ROOT, reportPath,
     path.join(ROOT, 'public', 'hidrantes_df_oficial.json'), path.join(ROOT, 'public', 'hidrantes_df_oficial.csv')];
-  for (const { c } of found) {
-    files.push(path.join(ROOT, 'public', 'hidrantes', c.folder, `${c.nom}.jpeg`), path.join(ROOT, 'public', 'hidrantes', c.folder, `${c.nom}_hd.jpeg`));
-  }
   try {
     console.log('\n🏗️  Integrando na main (build, commit, push)...');
     execSync('npm run build', { cwd: ROOT, stdio: 'inherit' });

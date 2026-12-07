@@ -1028,3 +1028,6 @@ Estas implementações foram extraídas do *Relatório Final Consolidado de QA e
 
 ### [07/12/2026] Etapa 111 Concluída
 - **Migração de Fotos de Vistoria para Supabase Storage e Fila Offline em IndexedDB**: buckets `vistorias-fotos` e `hidrantes-perfil` configurados em `supabase/schema.sql`, upload automático de Base64 para Storage em `syncService.js` (salvando apenas URLs no Postgres) e remoção de Base64 da fila offline do `localStorage` usando `IndexedDB` (`photoStorage.js`).
+
+### [07/12/2026] Etapa 112 Concluída
+- **Migração de Fotos de Perfil para Supabase Storage (hidrantes-perfil) e Remoção de Binários do Git/Vercel**: 1.446 fotos de perfil (padrão e HD) enviadas para o bucket `hidrantes-perfil`, `fotoPerfil` atualizado em `base-de-dados.xlsx` e `hidrantes_df_oficial.json/.csv`, `hydrantPhotoUtils.js`, `syncService.js` e `extract_hydrants_sniper.cjs` atualizados, e binários `.jpeg` removidos do controle do Git/Vercel.

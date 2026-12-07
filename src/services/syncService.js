@@ -7,6 +7,7 @@ import { saveOfflinePhotoBundle, getOfflinePhotoBundle, deleteOfflinePhotoBundle
 // SUPABASE STORAGE: UPLOAD DE FOTOS DE VISTORIAS (EVITA BASE64 NO POSTGRES)
 // ============================================================================
 const STORAGE_BUCKET_VISTORIAS = 'vistorias-fotos';
+const STORAGE_BUCKET_PERFIL = 'hidrantes-perfil';
 const IDB_PHOTO_PREFIX = '__IDB_PHOTO__:';
 const uploadedDataUrlCache = new Map();
 
@@ -26,11 +27,12 @@ const dataUrlToBlob = (dataUrl) => {
   return { blob: new Blob([bytes], { type: contentType }), contentType, ext };
 };
 
-const uploadInspectionPhotoToStorage = async (client, dataUrl, hydrantKey, suffix = '0') => {
+const uploadInspectionPhotoToStorage = async (client, dataUrl, hydrantKey, suffix = '0', bucket = STORAGE_BUCKET_VISTORIAS) => {
   if (!isBase64Image(dataUrl)) return dataUrl;
   const cleanUrl = dataUrl.trim();
-  if (uploadedDataUrlCache.has(cleanUrl)) {
-    return uploadedDataUrlCache.get(cleanUrl);
+  const cacheKey = `${bucket}:${cleanUrl}`;
+  if (uploadedDataUrlCache.has(cacheKey)) {
+    return uploadedDataUrlCache.get(cacheKey);
   }
 
   try {
@@ -40,7 +42,7 @@ const uploadInspectionPhotoToStorage = async (client, dataUrl, hydrantKey, suffi
     const filePath = `${safeKey}/${Date.now()}_${sanitizeKey(suffix)}.${converted.ext}`;
 
     const { error } = await client.storage
-      .from(STORAGE_BUCKET_VISTORIAS)
+      .from(bucket)
       .upload(filePath, converted.blob, {
         contentType: converted.contentType,
         cacheControl: '31536000',
@@ -48,15 +50,15 @@ const uploadInspectionPhotoToStorage = async (client, dataUrl, hydrantKey, suffi
       });
 
     if (error) {
-      console.warn('[Storage] Erro ao enviar foto para vistorias-fotos:', error.message);
+      console.warn(`[Storage] Erro ao enviar foto para ${bucket}:`, error.message);
       return null;
     }
 
-    const { data } = client.storage.from(STORAGE_BUCKET_VISTORIAS).getPublicUrl(filePath);
+    const { data } = client.storage.from(bucket).getPublicUrl(filePath);
     const publicUrl = data?.publicUrl || null;
     if (publicUrl) {
       if (uploadedDataUrlCache.size > 150) uploadedDataUrlCache.clear();
-      uploadedDataUrlCache.set(cleanUrl, publicUrl);
+      uploadedDataUrlCache.set(cacheKey, publicUrl);
     }
     return publicUrl;
   } catch (err) {
@@ -88,6 +90,12 @@ const uploadHydrantBase64Photos = async (client, entity) => {
   };
 
   const cloned = { ...entity };
+
+  if (isBase64Image(cloned.fotoPerfil)) {
+    const url = await uploadInspectionPhotoToStorage(client, cloned.fotoPerfil.trim(), hydrantKey, 'perfil', STORAGE_BUCKET_PERFIL);
+    if (!url) return { ok: false, data: entity };
+    cloned.fotoPerfil = url;
+  }
 
   if (isBase64Image(cloned.fotoVistoria)) {
     const url = await resolvePhoto(cloned.fotoVistoria);

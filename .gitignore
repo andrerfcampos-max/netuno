@@ -34,3 +34,9 @@ task_queue.json
 
 # Estado dos lotes do Sniper V9 (retomada)
 .sniper_estado/
+
+# Fotos de perfil migradas para o Supabase Storage (bucket hidrantes-perfil)
+public/hidrantes/**/*.jpeg
+public/hidrantes/**/*.jpg
+public/hidrantes/**/*.png
+public/hidrantes/**/*.webp

@@ -5,6 +5,18 @@
  * eliminando delays e telas em branco pós-login ou durante a navegação em rotas.
  */
 
+const PROFILE_STORAGE_BASE_URL = 'https://ixxgleaxmiffflsqaapc.supabase.co/storage/v1/object/public/hidrantes-perfil';
+
+const resolveProfileStorageUrl = (val) => {
+  if (!val || typeof val !== 'string') return null;
+  const trimmed = val.trim();
+  if (!trimmed) return null;
+  if (trimmed.startsWith('/hidrantes/')) {
+    return `${PROFILE_STORAGE_BASE_URL}/${trimmed.slice('/hidrantes/'.length)}`;
+  }
+  return trimmed;
+};
+
 /**
  * Retorna o caminho da foto de perfil ou miniatura de fachada do hidrante.
  * @param {Object} h - Objeto do hidrante
@@ -15,34 +27,34 @@ export const getHydrantPhoto = (h) => {
   
   // 1. Foto direta gravada no objeto (perfil, cloud ou base64)
   if (h.fotoPerfil && typeof h.fotoPerfil === 'string' && h.fotoPerfil.trim() !== '') {
-    return h.fotoPerfil.trim();
+    return resolveProfileStorageUrl(h.fotoPerfil);
   }
 
-  // 2. Mapeamento tático pelas RAs com fotos locais calibradas no Street View Sniper
+  // 2. Mapeamento tático pelas RAs com fotos calibradas no Supabase Storage (hidrantes-perfil)
   const nom = String(h.nomHidrante || '').toUpperCase().trim();
   if (nom.startsWith('ARN')) {
-    return `/hidrantes/arniqueira/${nom}.jpeg`;
+    return `${PROFILE_STORAGE_BASE_URL}/arniqueira/${nom}.jpeg`;
   }
   if (nom.startsWith('ACL')) {
-    return `/hidrantes/aguas_claras/${nom}.jpeg`;
+    return `${PROFILE_STORAGE_BASE_URL}/aguas_claras/${nom}.jpeg`;
   }
   if (nom.startsWith('BRZ')) {
-    return `/hidrantes/brazlandia/${nom}.jpeg`;
+    return `${PROFILE_STORAGE_BASE_URL}/brazlandia/${nom}.jpeg`;
   }
   if (nom.startsWith('CAN') || nom.startsWith('CDG')) {
-    return `/hidrantes/candangolandia/${nom}.jpeg`;
+    return `${PROFILE_STORAGE_BASE_URL}/candangolandia/${nom}.jpeg`;
   }
   if (nom.startsWith('LAS') || nom.startsWith('LGS')) {
-    return `/hidrantes/lago_sul/${nom}.jpeg`;
+    return `${PROFILE_STORAGE_BASE_URL}/lago_sul/${nom}.jpeg`;
   }
   if (nom.startsWith('OCT') || nom.startsWith('SUD')) {
-    return `/hidrantes/sudoeste/${nom}.jpeg`;
+    return `${PROFILE_STORAGE_BASE_URL}/sudoeste/${nom}.jpeg`;
   }
   if (nom.startsWith('CEI') || nom.startsWith('CEL')) {
-    return `/hidrantes/ceilandia/${nom}.jpeg`;
+    return `${PROFILE_STORAGE_BASE_URL}/ceilandia/${nom}.jpeg`;
   }
   if (nom.startsWith('GAM')) {
-    return `/hidrantes/gama/${nom}.jpeg`;
+    return `${PROFILE_STORAGE_BASE_URL}/gama/${nom}.jpeg`;
   }
 
   // 3. Fallbacks secundários de fotos
