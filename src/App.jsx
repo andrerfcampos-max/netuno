@@ -1536,11 +1536,13 @@ syncPreferences({ filters: filters });
       delete sanitized._pendingOfflineSync;
     }
 
-    // Persiste fotos no IndexedDB local de alta capacidade para redundância offline
+    // Persiste fotos no IndexedDB local de alta capacidade para redundância offline (ou remove se todas foram excluídas)
     if (Array.isArray(sanitized.fotosVistoria) && sanitized.fotosVistoria.length > 0) {
       savePhotosToIndexedDB(idKey, sanitized.fotosVistoria);
     } else if (sanitized.fotoVistoria) {
       savePhotosToIndexedDB(idKey, [sanitized.fotoVistoria]);
+    } else {
+      savePhotosToIndexedDB(idKey, []);
     }
 
     changes.updated[idKey] = sanitized;
@@ -1767,6 +1769,13 @@ syncPreferences({ filters: filters });
 
     const changes = loadHydrantChanges();
     const idKey = reverted._internalId || reverted.codHidrante || reverted.nomHidrante;
+    if (Array.isArray(reverted.fotosVistoria) && reverted.fotosVistoria.length > 0) {
+      savePhotosToIndexedDB(idKey, reverted.fotosVistoria);
+    } else if (reverted.fotoVistoria) {
+      savePhotosToIndexedDB(idKey, [reverted.fotoVistoria]);
+    } else {
+      savePhotosToIndexedDB(idKey, []);
+    }
     changes.updated[idKey] = reverted;
     saveHydrantChanges(changes);
 

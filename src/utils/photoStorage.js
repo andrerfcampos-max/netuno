@@ -31,12 +31,42 @@ const openPhotoDB = () => {
 };
 
 /**
+ * Remove as fotos associadas a um hidrante ou vistoria do IndexedDB
+ */
+export const deletePhotosFromIndexedDB = async (inspectionId) => {
+  try {
+    const db = await openPhotoDB();
+    if (!db || !inspectionId) return false;
+
+    return new Promise((resolve) => {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      const store = tx.objectStore(STORE_NAME);
+      store.delete(String(inspectionId));
+
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => {
+        console.warn('[photoStorage] Erro ao remover fotos do IndexedDB:', tx.error);
+        resolve(false);
+      };
+    });
+  } catch (err) {
+    console.warn('[photoStorage] Falha ao remover do IndexedDB:', err);
+    return false;
+  }
+};
+
+/**
  * Salva uma ou mais fotos associadas a um hidrante ou vistoria no IndexedDB
  */
 export const savePhotosToIndexedDB = async (inspectionId, photos = []) => {
   try {
+    const validPhotos = Array.isArray(photos) ? photos.filter(Boolean) : [];
+    if (validPhotos.length === 0) {
+      return deletePhotosFromIndexedDB(inspectionId);
+    }
+
     const db = await openPhotoDB();
-    if (!db || !photos || photos.length === 0) return false;
+    if (!db) return false;
 
     return new Promise((resolve) => {
       const tx = db.transaction(STORE_NAME, 'readwrite');
@@ -44,7 +74,7 @@ export const savePhotosToIndexedDB = async (inspectionId, photos = []) => {
 
       const entry = {
         id: String(inspectionId),
-        photos: photos.filter(Boolean),
+        photos: validPhotos,
         timestamp: Date.now()
       };
 

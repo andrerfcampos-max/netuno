@@ -195,17 +195,22 @@ const InspectionModal = ({ hidrante, isEditing = false, onClose, onSave, current
 
   // Recupera fotos locais do IndexedDB na edição caso não estejam no cache do localStorage
   React.useEffect(() => {
-    if (isEditing && (!fotos || fotos.length === 0)) {
-      const idKey = hidrante?._internalId || hidrante?.codHidrante || hidrante?.nomHidrante;
-      if (idKey) {
-        getPhotosFromIndexedDB(idKey).then(saved => {
-          if (saved && Array.isArray(saved) && saved.length > 0) {
-            setFotos(saved);
-          }
-        });
-      }
+    if (!isEditing || (initialData.fotos && initialData.fotos.length > 0)) {
+      return;
     }
-  }, [isEditing, hidrante?._internalId, hidrante?.codHidrante, hidrante?.nomHidrante, fotos]);
+    const idKey = hidrante?._internalId || hidrante?.codHidrante || hidrante?.nomHidrante;
+    if (!idKey) return;
+
+    let cancelled = false;
+    getPhotosFromIndexedDB(idKey).then(saved => {
+      if (!cancelled && saved && Array.isArray(saved) && saved.length > 0) {
+        setFotos(saved);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [isEditing, hidrante?._internalId, hidrante?.codHidrante, hidrante?.nomHidrante, initialData.fotos]);
 
   const isGestor = currentUser?.role === 'gestor' || currentUser?.role === 'admin';
   const canDeleteInspection = isGestor || currentUser?.role === 'vistoriador';
