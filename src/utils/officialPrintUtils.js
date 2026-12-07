@@ -1705,6 +1705,16 @@ export const generateCaesbReportHtml = ({
           padding: 5px 6px;
           vertical-align: middle;
         }
+        .data-table tr {
+          page-break-inside: avoid;
+          break-inside: avoid;
+        }
+        .data-table tfoot.print-footer-spacer td {
+          border: none !important;
+          padding: 0 !important;
+          height: 22px;
+          background: transparent !important;
+        }
         .data-table tbody tr:nth-child(even) { background: #fafafa; }
         .col-seq { width: 3.5%; text-align: center; font-weight: bold; color: #64748b; }
         .col-code { width: 17%; }
@@ -2073,6 +2083,9 @@ export const generateCaesbReportHtml = ({
           <tbody>
             ${rowsHtml}
           </tbody>
+          <tfoot class="print-footer-spacer">
+            <tr><td colspan="5"></td></tr>
+          </tfoot>
         </table>
       </div>
 
