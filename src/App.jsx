@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect, useRef, Suspense, lazy } from 'react';
-import { FolderOpen, PlusCircle, Calculator, LogOut, List, Navigation, BarChart3, Building2, Map as MapIcon, ShieldAlert, RefreshCw, Bell, History, Route as RouteIcon, X, FileSpreadsheet, CalendarRange, Eye, EyeOff, Sparkles, Share2 } from 'lucide-react';
+import { FolderOpen, PlusCircle, Calculator, LogOut, List, Navigation, BarChart3, Building2, Map as MapIcon, ShieldAlert, RefreshCw, Bell, History, Route as RouteIcon, X, FileSpreadsheet, CalendarRange, Eye, EyeOff, Sparkles, Share2, Layers } from 'lucide-react';
 import { ToastContainer, toast } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
 import MapComponent from './components/MapComponent';
@@ -25,6 +25,7 @@ const DownloadDatabaseModal = lazyWithRetry(() => import('./components/DownloadD
 const ShareAppModal = lazyWithRetry(() => import('./components/ShareAppModal'));
 const CityInspectionPlanningModal = lazyWithRetry(() => import('./components/CityInspectionPlanningModal'));
 const BatchInspectionModal = lazyWithRetry(() => import('./components/BatchInspectionModal'));
+const CoverageDiagnosisModal = lazyWithRetry(() => import('./components/CoverageDiagnosisModal'));
 import { applyBatchInspection, buildHydrantIndex, normalizeHydrantCode, parseBatchDate, batchAuditId } from './utils/batchInspectionCore';
 import { logAuditEvent, getUnreadAuditCount, mergeAuditLogs } from './utils/auditLogger';
 import { loadPreloadedDatabase } from './utils/xlsxParser';
@@ -479,6 +480,7 @@ syncPreferences({ activeView: view });
   const [isSystemHistoryOpen, setIsSystemHistoryOpen] = useState(false);
   const [isCityPlanningOpen, setIsCityPlanningOpen] = useState(false);
   const [isBatchInspectionOpen, setIsBatchInspectionOpen] = useState(false);
+  const [isCoverageDiagnosisOpen, setIsCoverageDiagnosisOpen] = useState(false);
   const [unreadAuditCount, setUnreadAuditCount] = useState(0);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isDownloadDbModalOpen, setIsDownloadDbModalOpen] = useState(false);
@@ -634,6 +636,8 @@ syncPreferences({ filters: newFilters });
       setIsMissionManagerOpen(true);
     } else if ((modal === 'planejamento' || modal === 'planejamento-cidades' || modal === 'city-planning') && (currentUser?.role === 'gestor' || currentUser?.role === 'admin')) {
       setIsCityPlanningOpen(true);
+    } else if ((modal === 'cobertura-df' || modal === 'areas-descobertas' || modal === 'coverage-diagnosis') && (currentUser?.role === 'gestor' || currentUser?.role === 'admin')) {
+      setIsCoverageDiagnosisOpen(true);
     } else if ((modal === 'lote-ia' || modal === 'vistorias-lote') && currentUser?.role === 'admin') {
       setIsBatchInspectionOpen(true);
     }
@@ -661,6 +665,13 @@ syncPreferences({ filters: newFilters });
 
   const handleCloseTechnicalStudy = () => {
     setIsTechnicalStudyOpen(false);
+    const url = new URL(window.location.href);
+    url.searchParams.delete('modal');
+    window.history.replaceState({}, '', url.pathname + url.search);
+  };
+
+  const handleCloseCoverageDiagnosis = () => {
+    setIsCoverageDiagnosisOpen(false);
     const url = new URL(window.location.href);
     url.searchParams.delete('modal');
     window.history.replaceState({}, '', url.pathname + url.search);
@@ -2916,6 +2927,32 @@ syncPreferences({ filters: filters });
 
                       {(currentUser.role === 'admin' || currentUser.role === 'gestor') && (
                         <a 
+                          href="?modal=cobertura-df"
+                          onClick={(e) => {
+                            if (!e.ctrlKey && !e.metaKey && e.button === 0) {
+                              e.preventDefault();
+                              setIsCoverageDiagnosisOpen(true);
+                              setIsMenuOpen(false);
+                            }
+                          }}
+                          className="flex items-start gap-3 w-full px-3 py-2.5 text-left bg-slate-800/70 hover:bg-slate-700/80 border border-slate-700/60 rounded-xl transition-all group"
+                        >
+                          <div className="w-8 h-8 rounded-lg bg-cyan-950/40 border border-cyan-500/30 flex items-center justify-center text-cyan-400 shrink-0 mt-0.5 group-hover:border-cyan-500/60 transition-colors">
+                            <Layers size={17} />
+                          </div>
+                          <div className="flex flex-col min-w-0">
+                            <span className="text-sm font-semibold text-slate-100 group-hover:text-white transition-colors">
+                              Diagnóstico de Áreas Descobertas
+                            </span>
+                            <span className="text-[11px] text-slate-400 font-normal leading-tight mt-0.5 group-hover:text-slate-300 transition-colors">
+                              Mapa exclusivo de cobertura NBR 12.218 e déficit por RA/bairro
+                            </span>
+                          </div>
+                        </a>
+                      )}
+
+                      {(currentUser.role === 'admin' || currentUser.role === 'gestor') && (
+                        <a 
                           href="?modal=inconsistentes"
                           onClick={(e) => {
                             if (!e.ctrlKey && !e.metaKey && e.button === 0) {
@@ -3791,6 +3828,17 @@ syncPreferences({ filters: filters });
           <TechnicalStudyModal
             isOpen={isTechnicalStudyOpen}
             onClose={handleCloseTechnicalStudy}
+            hidrantes={hidrantes}
+            currentUser={currentUser}
+          />
+        </Suspense>
+      )}
+
+      {isCoverageDiagnosisOpen && (
+        <Suspense fallback={null}>
+          <CoverageDiagnosisModal
+            isOpen={isCoverageDiagnosisOpen}
+            onClose={handleCloseCoverageDiagnosis}
             hidrantes={hidrantes}
             currentUser={currentUser}
           />

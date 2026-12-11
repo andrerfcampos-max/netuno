@@ -1039,3 +1039,10 @@ Estas implementações foram extraídas do *Relatório Final Consolidado de QA e
   - `content.js`: layout responsivo mobile, modal interno `<iframe>` same-origin para assinatura eletrônica no celular (evitando bloqueio de pop-up) com fechamento e tramitação automáticos pós-assinatura, e ponte bidirecional `window.NetunoAndroid`.
 - **Aplicativo Android Dedicado M3 (`android-sei-app/` -> `public/downloads/Netuno-SEI.apk`):**
   - App Android nativo ultraleve (`60,7 KB`, assinado v2/v3, Android 8 a 15+) com barra superior de alternância instantânea (`🚒 Netuno` | `🏛️ SEI DF`), geração automática em segundo plano do PDF vetorial A4 do Relatório CAESB via `PdfDocument` Skia C++ (sem upload manual de PDF e sem corte de linhas de tabela), injeção automática com suporte OTA (`public/sei/sei_automation.js`) e retorno imediato do número do processo SEI criado para os hidrantes na aba Netuno.
+
+
+### [11/12/2026] Etapa 114 Concluída (TASK-311)
+- **Módulo de Diagnóstico de Áreas Urbanas Descobertas (`src/components/CoverageDiagnosisModal.jsx` + `public/data/diagnostico_cobertura_df.json`):**
+  - Novo item no menu para Gestor e Admin (**`Diagnóstico de Áreas Descobertas`**, deep link `?modal=cobertura-df`), com identidade visual ciano/índigo e mapa exclusivo de leitura isolado do mapa operacional principal.
+  - Base geoespacial simplificada carregada sob demanda (`public/data/diagnostico_cobertura_df.json`), consolidando as `37` poligonais oficiais de RAs e os `692` setores censitários urbanos descobertos (`160` bairros/localidades agrupadas) extraídos da IDE/DF (SEDUH) e OpenStreetMap, com indicador preliminar de presença de rede geral de água (`mo_agua_rg`) e exclusão de imóveis rurais isolados.
+  - Mapa exclusivo com motor HTML5 Canvas (`CanvasCoverageLayer`) para ligar/desligar instantaneamente os ~3.000 raios de cobertura (`150 m`, `300 m`, `500 m`) a 60 FPS, chave `Mapa Limpo` / `Satélite`, delimitação poligonal de início/fim das RAs e bairros clicados, linhas tracejadas dinâmicas até os `3` hidrantes operantes mais próximos da borda da área e impressão oficial em PDF A4.

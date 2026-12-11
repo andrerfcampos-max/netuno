@@ -672,6 +672,12 @@
       "status": "completed",
       "name": "Integração Unificada da Extensão SEI no Menu de Relatórios e Aplicativo Android Dedicado Netuno-SEI.apk (M3)",
       "prompt": "Unificar o menu suspenso do Relatório CAESB (MissionReportPanel.jsx) substituindo 'Enviar Direto ao SEI (1 Toque)' e 'Instruções Manuais SEI' por um único item 'Autuar Processo no SEI', conectado diretamente à extensão Chrome (netuno-sei-extension v2.6 com foco automático na aba aberta do SEI e vínculo dos hydrantIds) e ao novo Aplicativo Android Dedicado (android-sei-app -> public/downloads/Netuno-SEI.apk) com WebView duplo (Netuno + SEI DF), gerador nativo de PDF vetorial A4 (PdfDocument Skia C++ sem corte de linhas), modal interno de assinatura eletrônica compatível com mobile e atualização OTA do motor SEI em public/sei/sei_automation.js."
+    },
+    {
+      "id": 114,
+      "status": "completed",
+      "name": "Diagnóstico Visual de Áreas Urbanas Descobertas e Mapa Exclusivo de Raio de Cobertura (NBR 12.218)",
+      "prompt": "Implementar o módulo de Diagnóstico Preliminar de Áreas Urbanas Descobertas no DF (CoverageDiagnosisModal.jsx + item de menu 'Diagnóstico de Áreas Descobertas' para Gestor/Admin com deep link ?modal=cobertura-df), totalmente isolado do mapa operacional principal: 1) Gerar base geoespacial simplificada sob demanda em public/data/diagnostico_cobertura_df.json cruzando os setores censitários urbanos/adensados e as 37 poligonais oficiais de RAs da IDE/DF (SEDUH) com OpenStreetMap DF (descartando edificações rurais isoladas); 2) Painel de relatório clicável (Ranking por RA, Bairros/Setores Descobertos e Texto Metodológico) com filtro preliminar por indício de Rede Geral de Água e exportação/impressão em PDF A4; 3) Mapa exclusivo em HTML5 Canvas (60 FPS) com botão ligar/desligar 'Plotar Raio de Cobertura' (150m, 300m, 500m), alternância Mapa Limpo / Satélite, delimitação poligonal exata de onde começa e termina cada RA/bairro clicado e linhas tracejadas dinâmicas até os 3 hidrantes operantes mais próximos da base viva. Validar com npm run build."
     }
   ]
 }

@@ -1,0 +1,1714 @@
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import {
+  X,
+  Search,
+  Map as MapIcon,
+  List,
+  Printer,
+  Eye,
+  EyeOff,
+  Layers,
+  Droplets,
+  AlertTriangle,
+  ChevronRight,
+  ChevronLeft,
+  RotateCcw,
+  FileText
+} from 'lucide-react';
+import { MapContainer, TileLayer, Polygon, Polyline, Marker, Popup, Tooltip, useMap } from 'react-leaflet';
+import L from 'leaflet';
+import 'leaflet/dist/leaflet.css';
+import { isValidDFCoordinate, calculateDistanceMeters } from '../utils/geoUtils';
+import { executePrintHtml, generateDocHash } from '../utils/officialPrintUtils';
+
+const DF_DEFAULT_BOUNDS = [
+  [-16.06, -48.29],
+  [-15.50, -47.31]
+];
+
+function isHydrantActive(h) {
+  return h.flgAtivo === true || h.flgAtivo === 'SIM' || h.flgAtivo === 'S' || h.flgAtivo === 1 || h.flgAtivo === '1';
+}
+
+function formatNum(n) {
+  return Number(n || 0).toLocaleString('pt-BR');
+}
+
+function formatDist(meters) {
+  const m = Math.round(Number(meters) || 0);
+  if (m >= 1500) {
+    return `${(m / 1000).toFixed(2).replace('.', ',')} km (${formatNum(m)} m)`;
+  }
+  return `${formatNum(m)} m`;
+}
+
+function formatDistShort(meters) {
+  const m = Math.round(Number(meters) || 0);
+  if (m >= 2000) {
+    return `${(m / 1000).toFixed(1).replace('.', ',')} km`;
+  }
+  return `${formatNum(m)} m`;
+}
+
+/**
+ * Camada imperativa em HTML5 Canvas para plotar/ocultar instantaneamente
+ * ~3.000 raios de cobertura de hidrantes operantes a 60 FPS sem sobrecarregar o React DOM.
+ */
+const CanvasCoverageLayer = ({ activeHydrants, radiusMeters, showRadius, showPoints = true }) => {
+  const map = useMap();
+  const rendererRef = useRef(null);
+  const circlesGroupRef = useRef(null);
+  const dotsGroupRef = useRef(null);
+  const circleInstancesRef = useRef([]);
+  const latestOptsRef = useRef({ radiusMeters, showRadius, showPoints });
+  latestOptsRef.current = { radiusMeters, showRadius, showPoints };
+
+  // Inicializa renderer Canvas dedicado e recria camadas apenas quando a lista de hidrantes muda
+  useEffect(() => {
+    if (!map) return;
+
+    if (!rendererRef.current) {
+      rendererRef.current = L.canvas({ padding: 0.5 });
+    }
+    const renderer = rendererRef.current;
+
+    if (circlesGroupRef.current) {
+      circlesGroupRef.current.remove();
+    }
+    if (dotsGroupRef.current) {
+      dotsGroupRef.current.remove();
+    }
+
+    const cGroup = L.layerGroup();
+    const dGroup = L.layerGroup();
+    const circles = [];
+    const initialRadius = latestOptsRef.current.radiusMeters;
+
+    for (let i = 0; i < activeHydrants.length; i++) {
+      const h = activeHydrants[i];
+      const circle = L.circle([h.lat, h.lng], {
+        renderer,
+        radius: initialRadius,
+        color: '#10b981',
+        weight: 1,
+        opacity: 0.45,
+        fillColor: '#10b981',
+        fillOpacity: 0.16,
+        interactive: false
+      });
+      circles.push(circle);
+      cGroup.addLayer(circle);
+
+      const dot = L.circleMarker([h.lat, h.lng], {
+        renderer,
+        radius: 3,
+        color: '#064e3b',
+        weight: 1,
+        fillColor: '#34d399',
+        fillOpacity: 0.9,
+        interactive: false
+      });
+      dGroup.addLayer(dot);
+    }
+
+    circleInstancesRef.current = circles;
+    circlesGroupRef.current = cGroup;
+    dotsGroupRef.current = dGroup;
+
+    if (latestOptsRef.current.showRadius) cGroup.addTo(map);
+    if (latestOptsRef.current.showPoints) dGroup.addTo(map);
+
+    return () => {
+      cGroup.remove();
+      dGroup.remove();
+    };
+  }, [map, activeHydrants]);
+
+  // Liga/desliga os raios instantaneamente (< 2ms)
+  useEffect(() => {
+    if (!map || !circlesGroupRef.current) return;
+    if (showRadius) {
+      if (!map.hasLayer(circlesGroupRef.current)) {
+        circlesGroupRef.current.addTo(map);
+      }
+    } else if (map.hasLayer(circlesGroupRef.current)) {
+      circlesGroupRef.current.removeFrom(map);
+    }
+  }, [map, showRadius]);
+
+  // Liga/desliga os pontos centrais dos hidrantes
+  useEffect(() => {
+    if (!map || !dotsGroupRef.current) return;
+    if (showPoints) {
+      if (!map.hasLayer(dotsGroupRef.current)) {
+        dotsGroupRef.current.addTo(map);
+      }
+    } else if (map.hasLayer(dotsGroupRef.current)) {
+      dotsGroupRef.current.removeFrom(map);
+    }
+  }, [map, showPoints]);
+
+  // Atualiza o raio em tempo real sem recriar os elementos
+  useEffect(() => {
+    const list = circleInstancesRef.current;
+    for (let i = 0; i < list.length; i++) {
+      list[i].setRadius(radiusMeters);
+    }
+  }, [radiusMeters]);
+
+  return null;
+};
+
+/**
+ * Controlador de câmera e redimensionamento do mapa exclusivo
+ */
+const MapCameraController = ({ targetBounds, triggerKey, mobilePane }) => {
+  const map = useMap();
+
+  useEffect(() => {
+    if (!map) return;
+    const t = setTimeout(() => {
+      map.invalidateSize();
+    }, 80);
+    return () => clearTimeout(t);
+  }, [map, mobilePane]);
+
+  useEffect(() => {
+    if (!map || !targetBounds) return;
+    const t = setTimeout(() => {
+      map.invalidateSize();
+      try {
+        map.fitBounds(targetBounds, {
+          padding: [38, 38],
+          maxZoom: 16,
+          animate: true,
+          duration: 0.65
+        });
+      } catch (err) {
+        console.warn('fitBounds warning:', err);
+      }
+    }, 60);
+    return () => clearTimeout(t);
+  }, [map, targetBounds, triggerKey]);
+
+  return null;
+};
+
+function createNearestHydrantIcon(rank, code, distMeters) {
+  const colors = ['#f59e0b', '#38bdf8', '#a78bfa'];
+  const bg = colors[rank - 1] || '#f59e0b';
+  return L.divIcon({
+    className: 'coverage-nearest-hydrant-icon',
+    html: `
+      <div style="display:flex;flex-direction:column;align-items:center;transform:translate(-50%,-50%);pointer-events:auto;">
+        <div style="
+          background:#0f172a;
+          color:#f8fafc;
+          border:1.5px solid ${bg};
+          border-radius:6px;
+          padding:2px 6px;
+          font-size:10px;
+          font-weight:800;
+          white-space:nowrap;
+          box-shadow:0 3px 10px rgba(0,0,0,0.65);
+          margin-bottom:3px;
+          line-height:1.2;
+        ">
+          <span style="color:${bg};">${rank}º</span> ${code} • <span style="color:#fde047;">${formatDistShort(distMeters)}</span>
+        </div>
+        <div style="
+          width:20px;
+          height:20px;
+          border-radius:50%;
+          background:#10b981;
+          border:3px solid ${bg};
+          box-shadow:0 0 0 3px rgba(15,23,42,0.85), 0 0 12px ${bg};
+        "></div>
+      </div>
+    `,
+    iconSize: [0, 0],
+    iconAnchor: [0, 0]
+  });
+}
+
+function createAreaLabelIcon(title, subtitle, hasWater) {
+  const borderColor = hasWater ? '#fb7185' : '#c084fc';
+  return L.divIcon({
+    className: 'coverage-area-label-icon',
+    html: `
+      <div style="
+        transform:translate(-50%,-50%);
+        background:rgba(15,23,42,0.92);
+        border:1.5px solid ${borderColor};
+        border-radius:8px;
+        padding:4px 8px;
+        color:#fff;
+        text-align:center;
+        white-space:nowrap;
+        box-shadow:0 4px 14px rgba(0,0,0,0.7);
+        pointer-events:none;
+      ">
+        <div style="font-size:11px;font-weight:800;color:#fecdd3;line-height:1.2;">${title}</div>
+        <div style="font-size:9.5px;font-weight:600;color:#cbd5e1;margin-top:1px;">${subtitle}</div>
+      </div>
+    `,
+    iconSize: [0, 0],
+    iconAnchor: [0, 0]
+  });
+}
+
+const CoverageDiagnosisModal = ({ isOpen, onClose, hidrantes = [], currentUser: _currentUser }) => {
+  const [dataset, setDataset] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState(null);
+
+  // Abas do relatório: 'ras' | 'localities' | 'methodology'
+  const [activeTab, setActiveTab] = useState('localities');
+  // Mobile view switcher: 'list' | 'map'
+  const [mobilePane, setMobilePane] = useState('list');
+
+  // Filtros da lista
+  const [searchTerm, setSearchTerm] = useState('');
+  const [raFilter, setRaFilter] = useState('');
+  // Sugestão B: 'all' | 'with_water' | 'without_water'
+  const [waterFilter, setWaterFilter] = useState('all');
+
+  // Controles do Mapa Exclusivo
+  const [showCoverageRadius, setShowCoverageRadius] = useState(true);
+  const [radiusMeters, setRadiusMeters] = useState(300); // 150 | 300 | 500
+  const [showUncoveredPolygons, setShowUncoveredPolygons] = useState(true);
+  // Sugestão C: 'clean' | 'satellite'
+  const [baseMap, setBaseMap] = useState('clean');
+
+  // Seleção sincronizada Lista <-> Mapa
+  const [selectedRAName, setSelectedRAName] = useState(null);
+  const [selectedLocalityId, setSelectedLocalityId] = useState(null);
+  const [cameraBounds, setCameraBounds] = useState(DF_DEFAULT_BOUNDS);
+  const [cameraTrigger, setCameraTrigger] = useState(0);
+
+  // Carrega o dataset estático sob demanda apenas quando o modal abre
+  const fetchDataset = useCallback(async () => {
+    setLoading(true);
+    setLoadError(null);
+    try {
+      const res = await fetch('/data/diagnostico_cobertura_df.json');
+      if (!res.ok) throw new Error(`Falha HTTP ${res.status}`);
+      const json = await res.json();
+      setDataset(json);
+    } catch (err) {
+      console.error('Erro ao carregar diagnostico_cobertura_df.json:', err);
+      setLoadError('Não foi possível carregar os polígonos do diagnóstico de cobertura.');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (isOpen && !dataset && !loading) {
+      fetchDataset();
+    }
+  }, [isOpen, dataset, loading, fetchDataset]);
+
+  // Fechar no ESC
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKey = (e) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isOpen, onClose]);
+
+  // Hidrantes operantes válidos da base viva do Netuno
+  const activeHydrants = useMemo(() => {
+    return (hidrantes || [])
+      .filter((h) => isValidDFCoordinate(h.numLatitude, h.numLongitude) && isHydrantActive(h))
+      .map((h) => ({
+        id: h._internalId || h.nomHidrante || h.codHidrante,
+        code: String(h.nomHidrante || h.codHidrante || 'S/COD').trim(),
+        ra: String(h.dscLocalidade || '').trim(),
+        address: String(h.dscEndereco || '').trim(),
+        lat: parseFloat(h.numLatitude),
+        lng: parseFloat(h.numLongitude)
+      }));
+  }, [hidrantes]);
+
+  // Índices rápidos do dataset
+  const sectorsById = useMemo(() => {
+    const map = new Map();
+    if (!dataset?.sectors) return map;
+    for (const s of dataset.sectors) map.set(s.id, s);
+    return map;
+  }, [dataset]);
+
+  const localityBySectorId = useMemo(() => {
+    const map = new Map();
+    if (!dataset?.localities) return map;
+    for (const loc of dataset.localities) {
+      for (const sid of loc.sectorIds) {
+        map.set(sid, loc);
+      }
+    }
+    return map;
+  }, [dataset]);
+
+  const raByName = useMemo(() => {
+    const map = new Map();
+    if (!dataset?.ras) return map;
+    for (const r of dataset.ras) map.set(r.name, r);
+    return map;
+  }, [dataset]);
+
+  const isMacro500 = radiusMeters >= 500;
+
+  // Lista filtrada de RAs
+  const filteredRAs = useMemo(() => {
+    if (!dataset?.ras) return [];
+    const term = searchTerm.trim().toLowerCase();
+    return dataset.ras
+      .filter((r) => {
+        if (term && !r.name.toLowerCase().includes(term)) return false;
+        const popDesc = isMacro500 ? r.popDesc500 : r.popDesc300;
+        const popWater = isMacro500 ? r.popDesc500ComAgua : r.popDesc300ComAgua;
+        if (waterFilter === 'with_water' && popWater <= 0) return false;
+        if (waterFilter === 'without_water' && popDesc - popWater <= 0) return false;
+        return true;
+      })
+      .sort((a, b) => {
+        const pa = isMacro500 ? a.popDesc500 : a.popDesc300;
+        const pb = isMacro500 ? b.popDesc500 : b.popDesc300;
+        return pb - pa || b.popUrbana - a.popUrbana;
+      });
+  }, [dataset, searchTerm, waterFilter, isMacro500]);
+
+  // Lista filtrada de Bairros / Localidades Descobertas
+  const filteredLocalities = useMemo(() => {
+    if (!dataset?.localities) return [];
+    const term = searchTerm.trim().toLowerCase();
+    return dataset.localities
+      .filter((loc) => {
+        const pop = isMacro500 ? loc.pop500 : loc.pop300;
+        if (pop <= 0) return false;
+        if (raFilter && loc.ra !== raFilter) return false;
+        if (waterFilter === 'with_water' && !loc.hasWaterNetwork) return false;
+        if (waterFilter === 'without_water' && loc.hasWaterNetwork && loc.waterCoveragePct >= 50) return false;
+        if (term) {
+          const hay = `${loc.name} ${loc.ra}`.toLowerCase();
+          if (!hay.includes(term)) return false;
+        }
+        return true;
+      })
+      .sort((a, b) => {
+        const pa = isMacro500 ? a.pop500 : a.pop300;
+        const pb = isMacro500 ? b.pop500 : b.pop300;
+        return pb - pa || b.maxDist - a.maxDist;
+      });
+  }, [dataset, searchTerm, raFilter, waterFilter, isMacro500]);
+
+  const selectedRA = selectedRAName ? raByName.get(selectedRAName) || null : null;
+  const selectedLocality = useMemo(() => {
+    if (!selectedLocalityId || !dataset?.localities) return null;
+    return dataset.localities.find((l) => l.id === selectedLocalityId) || null;
+  }, [dataset, selectedLocalityId]);
+
+  // Polígonos visíveis de setores descobertos conforme o corte ativo (300m vs 500m)
+  const visibleUncoveredSectors = useMemo(() => {
+    if (!dataset?.sectors) return [];
+    const threshold = isMacro500 ? 500 : 300;
+    return dataset.sectors.filter((s) => {
+      // Sempre exibe setores pertencentes à localidade selecionada
+      if (selectedLocality && selectedLocality.sectorIds.includes(s.id)) return true;
+      if (s.baselineDist <= threshold) return false;
+      if (waterFilter === 'with_water' && !s.hasWaterNetwork) return false;
+      if (waterFilter === 'without_water' && s.hasWaterNetwork) return false;
+      return true;
+    });
+  }, [dataset, isMacro500, waterFilter, selectedLocality]);
+
+  // Calcula em tempo real os 3 hidrantes operantes mais próximos da borda real da área selecionada
+  const nearestHydrantLinks = useMemo(() => {
+    if (!activeHydrants.length) return [];
+
+    let sampleVertices = [];
+    if (selectedLocality) {
+      for (const sid of selectedLocality.sectorIds) {
+        const sec = sectorsById.get(sid);
+        if (sec?.rings?.[0]) {
+          const ring = sec.rings[0];
+          const step = Math.max(1, Math.floor(ring.length / 18));
+          for (let i = 0; i < ring.length; i += step) {
+            sampleVertices.push(ring[i]);
+          }
+        }
+      }
+      if (!sampleVertices.length && selectedLocality.center) {
+        sampleVertices.push(selectedLocality.center);
+      }
+    } else if (selectedRA) {
+      // Se selecionou uma RA inteira que quase não tem hidrantes (ex.: Água Quente, Arapoanga, 26 de Setembro)
+      const raUncovered = visibleUncoveredSectors.filter((s) => s.ra === selectedRA.name);
+      if (raUncovered.length > 0 && raUncovered.length <= 30) {
+        for (const sec of raUncovered) {
+          if (sec.center) sampleVertices.push(sec.center);
+        }
+      } else {
+        return [];
+      }
+    } else {
+      return [];
+    }
+
+    if (!sampleVertices.length) return [];
+
+    // Avalia distância mínima de cada hidrante operante até a borda mais próxima da área selecionada
+    const candidates = [];
+    for (let i = 0; i < activeHydrants.length; i++) {
+      const h = activeHydrants[i];
+      let bestDist = Infinity;
+      let bestVertex = sampleVertices[0];
+      for (let j = 0; j < sampleVertices.length; j++) {
+        const v = sampleVertices[j];
+        const d = calculateDistanceMeters(v[0], v[1], h.lat, h.lng);
+        if (d < bestDist) {
+          bestDist = d;
+          bestVertex = v;
+        }
+      }
+      candidates.push({
+        hydrant: h,
+        distMeters: Math.round(bestDist),
+        fromLatLng: bestVertex,
+        toLatLng: [h.lat, h.lng]
+      });
+    }
+
+    candidates.sort((a, b) => a.distMeters - b.distMeters);
+    return candidates.slice(0, 3);
+  }, [activeHydrants, selectedLocality, selectedRA, sectorsById, visibleUncoveredSectors]);
+
+  // Ações de clique e enquadramento inteligente
+  const handleResetOverview = useCallback(() => {
+    setSelectedLocalityId(null);
+    setSelectedRAName(null);
+    setRaFilter('');
+    setCameraBounds(DF_DEFAULT_BOUNDS);
+    setCameraTrigger((k) => k + 1);
+  }, []);
+
+  const handleSelectRA = useCallback((ra, switchMobileToMap = true) => {
+    if (!ra) return;
+    setSelectedLocalityId(null);
+    setSelectedRAName(ra.name);
+    if (ra.bbox) {
+      setCameraBounds([
+        [ra.bbox[0], ra.bbox[1]],
+        [ra.bbox[2], ra.bbox[3]]
+      ]);
+      setCameraTrigger((k) => k + 1);
+    }
+    if (switchMobileToMap) setMobilePane('map');
+  }, []);
+
+  const handleSelectLocality = useCallback(
+    (loc, switchMobileToMap = true) => {
+      if (!loc) return;
+      setSelectedLocalityId(loc.id);
+      setSelectedRAName(loc.ra);
+
+      // Enquadramento inteligente: se o hidrante mais próximo estiver a <= 2,8 km,
+      // inclui tanto o polígono do bairro quanto o hidrante mais próximo no mesmo quadro!
+      let minLat = loc.bbox[0];
+      let minLng = loc.bbox[1];
+      let maxLat = loc.bbox[2];
+      let maxLng = loc.bbox[3];
+
+      if (activeHydrants.length > 0 && loc.center) {
+        let nearest = null;
+        let minD = Infinity;
+        for (let i = 0; i < activeHydrants.length; i++) {
+          const h = activeHydrants[i];
+          const d = calculateDistanceMeters(loc.center[0], loc.center[1], h.lat, h.lng);
+          if (d < minD) {
+            minD = d;
+            nearest = h;
+          }
+        }
+        if (nearest && minD <= 2800) {
+          if (nearest.lat < minLat) minLat = nearest.lat;
+          if (nearest.lng < minLng) minLng = nearest.lng;
+          if (nearest.lat > maxLat) maxLat = nearest.lat;
+          if (nearest.lng > maxLng) maxLng = nearest.lng;
+        }
+      }
+
+      // Garante margem mínima para setores muito compactos
+      const latPad = Math.max(0.0025, (maxLat - minLat) * 0.15);
+      const lngPad = Math.max(0.0025, (maxLng - minLng) * 0.15);
+      setCameraBounds([
+        [minLat - latPad, minLng - lngPad],
+        [maxLat + latPad, maxLng + lngPad]
+      ]);
+      setCameraTrigger((k) => k + 1);
+      if (switchMobileToMap) setMobilePane('map');
+    },
+    [activeHydrants]
+  );
+
+  const handleFrameWithNearestHydrants = useCallback(() => {
+    const baseBBox = selectedLocality?.bbox || selectedRA?.bbox;
+    if (!baseBBox) return;
+    let [minLat, minLng, maxLat, maxLng] = baseBBox;
+    for (const link of nearestHydrantLinks) {
+      const [hLat, hLng] = link.toLatLng;
+      if (hLat < minLat) minLat = hLat;
+      if (hLng < minLng) minLng = hLng;
+      if (hLat > maxLat) maxLat = hLat;
+      if (hLng > maxLng) maxLng = hLng;
+    }
+    setCameraBounds([
+      [minLat - 0.003, minLng - 0.003],
+      [maxLat + 0.003, maxLng + 0.003]
+    ]);
+    setCameraTrigger((k) => k + 1);
+  }, [selectedLocality, selectedRA, nearestHydrantLinks]);
+
+  const handleFocusOnlyArea = useCallback(() => {
+    const baseBBox = selectedLocality?.bbox || selectedRA?.bbox;
+    if (!baseBBox) return;
+    setCameraBounds([
+      [baseBBox[0] - 0.0018, baseBBox[1] - 0.0018],
+      [baseBBox[2] + 0.0018, baseBBox[3] + 0.0018]
+    ]);
+    setCameraTrigger((k) => k + 1);
+  }, [selectedLocality, selectedRA]);
+
+  // Navegação rápida Anterior / Próxima área descoberta
+  const handleStepLocality = useCallback(
+    (delta) => {
+      if (!filteredLocalities.length) return;
+      const idx = filteredLocalities.findIndex((l) => l.id === selectedLocalityId);
+      const nextIdx =
+        idx === -1
+          ? 0
+          : (idx + delta + filteredLocalities.length) % filteredLocalities.length;
+      handleSelectLocality(filteredLocalities[nextIdx], true);
+    },
+    [filteredLocalities, selectedLocalityId, handleSelectLocality]
+  );
+
+  // Sugestão D: Impressão / Exportação PDF A4 Oficial
+  const handlePrintReport = useCallback(() => {
+    if (!dataset) return;
+    const nowStr = new Date().toLocaleString('pt-BR');
+    const docHash = generateDocHash(`COBERTURA-DF-${nowStr}-${activeHydrants.length}`);
+    const corteLabel = isMacro500 ? '500 m (Diagnóstico Macro)' : '300 m (Padrão Urbano NBR 12.218)';
+    const popDescTotal = isMacro500 ? dataset.meta.popUncovered500 : dataset.meta.popUncovered300;
+    const popWaterTotal = isMacro500
+      ? dataset.meta.popUncovered500WithWater
+      : dataset.meta.popUncovered300WithWater;
+    const pctDescTotal = ((popDescTotal / dataset.meta.totalUrbanPop) * 100).toFixed(1);
+    const pctWater = popDescTotal > 0 ? ((popWaterTotal / popDescTotal) * 100).toFixed(1) : '0.0';
+
+    const raRowsHtml = dataset.ras
+      .filter((r) => (isMacro500 ? r.popDesc500 : r.popDesc300) > 0)
+      .sort((a, b) => (isMacro500 ? b.popDesc500 - a.popDesc500 : b.popDesc300 - a.popDesc300))
+      .map((r, idx) => {
+        const pDesc = isMacro500 ? r.popDesc500 : r.popDesc300;
+        const pPct = isMacro500 ? r.pctDesc500 : r.pctDesc300;
+        const pAgua = isMacro500 ? r.popDesc500ComAgua : r.popDesc300ComAgua;
+        const sDesc = isMacro500 ? r.setoresDesc500 : r.setoresDesc300;
+        return `
+          <tr>
+            <td style="text-align:center;">${idx + 1}</td>
+            <td><strong>${r.name}</strong></td>
+            <td style="text-align:right;">${formatNum(r.popUrbana)}</td>
+            <td style="text-align:right;font-weight:700;color:#b91c1c;">${formatNum(pDesc)}</td>
+            <td style="text-align:right;">${String(pPct).replace('.', ',')}%</td>
+            <td style="text-align:right;">${formatNum(pAgua)}</td>
+            <td style="text-align:center;">${sDesc} / ${r.setoresUrbanos}</td>
+          </tr>
+        `;
+      })
+      .join('');
+
+    const locRowsHtml = filteredLocalities
+      .slice(0, 45)
+      .map((l, idx) => {
+        const pDesc = isMacro500 ? l.pop500 : l.pop300;
+        const sDesc = isMacro500 ? l.sectors500 : l.sectors300;
+        return `
+          <tr>
+            <td style="text-align:center;">${idx + 1}</td>
+            <td><strong>${l.name}</strong></td>
+            <td>${l.ra}</td>
+            <td style="text-align:right;font-weight:700;">${formatNum(pDesc)}</td>
+            <td style="text-align:center;">${sDesc}</td>
+            <td style="text-align:right;">${formatNum(l.maxDist)} m</td>
+            <td style="text-align:center;">${l.hasWaterNetwork ? `Sim (${l.waterCoveragePct}%)` : 'Não ident.'}</td>
+          </tr>
+        `;
+      })
+      .join('');
+
+    const html = `
+      <!DOCTYPE html>
+      <html lang="pt-BR">
+      <head>
+        <meta charset="UTF-8" />
+        <title>Diagnóstico Preliminar de Áreas Urbanas Descobertas - DF</title>
+        <style>
+          @page { size: A4 portrait; margin: 14mm 12mm; }
+          body { font-family: Arial, Helvetica, sans-serif; color: #0f172a; font-size: 10.5px; line-height: 1.4; margin: 0; }
+          .header { border-bottom: 2px solid #0f172a; padding-bottom: 8px; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: flex-end; }
+          .title { font-size: 14px; font-weight: 800; text-transform: uppercase; margin: 0; }
+          .subtitle { font-size: 10px; color: #475569; margin: 2px 0 0 0; }
+          .meta { text-align: right; font-size: 9px; color: #475569; }
+          .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 12px; }
+          .kpi { border: 1px solid #cbd5e1; border-radius: 6px; padding: 7px 9px; background: #f8fafc; }
+          .kpi-label { font-size: 8.5px; text-transform: uppercase; color: #64748b; font-weight: 700; }
+          .kpi-val { font-size: 14px; font-weight: 800; color: #0f172a; margin-top: 2px; }
+          .note { background: #fffbeb; border: 1px solid #f59e0b; border-radius: 6px; padding: 8px 10px; margin-bottom: 12px; font-size: 9.5px; }
+          h2 { font-size: 11.5px; text-transform: uppercase; border-left: 3.5px solid #0284c7; padding-left: 7px; margin: 14px 0 6px 0; }
+          table { width: 100%; border-collapse: collapse; margin-bottom: 12px; font-size: 9.5px; }
+          th, td { border: 1px solid #cbd5e1; padding: 4px 6px; }
+          th { background: #e2e8f0; font-weight: 700; text-align: left; text-transform: uppercase; font-size: 8.5px; }
+          tr { page-break-inside: avoid; }
+        </style>
+      </head>
+      <body>
+        <div class="header">
+          <div>
+            <p class="title">CBMDF • Sistema Netuno — Diagnóstico Preliminar de Áreas Descobertas</p>
+            <p class="subtitle">Levantamento Espacial Urbano (IDE/DF SEDUH + OpenStreetMap) • Critério de Corte: ${corteLabel}</p>
+          </div>
+          <div class="meta">
+            <div>Emissão: ${nowStr}</div>
+            <div>Hash: ${docHash}</div>
+          </div>
+        </div>
+
+        <div class="kpis">
+          <div class="kpi">
+            <div class="kpi-label">População Urbana DF</div>
+            <div class="kpi-val">${formatNum(dataset.meta.totalUrbanPop)}</div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-label">Pop. Descoberta (&gt; ${isMacro500 ? '500m' : '300m'})</div>
+            <div class="kpi-val" style="color:#b91c1c;">${formatNum(popDescTotal)} (${pctDescTotal.replace('.', ',')}%)</div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-label">Indício de Rede Geral</div>
+            <div class="kpi-val" style="color:#0369a1;">${formatNum(popWaterTotal)} (${pctWater.replace('.', ',')}%)</div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-label">Hidrantes Operantes</div>
+            <div class="kpi-val" style="color:#047857;">${formatNum(activeHydrants.length)}</div>
+          </div>
+        </div>
+
+        <div class="note">
+          <strong>Ressalva Técnica Importante (Esboço Preliminar):</strong> O indicador de presença de Rede Geral de Água deriva dos setores censitários oficiais da IDE/DF (SEDUH). Antes da projeção executiva de novos hidrantes pela ABNT NBR 12.218, é indispensável validar junto à <strong>CAESB</strong> a existência de tubulação com diâmetro nominal e pressão compatíveis em cada logradouro. Áreas rurais isoladas foram descartadas deste levantamento.
+        </div>
+
+        <h2>1. Ranking por Região Administrativa (RAs com Déficit Identificado)</h2>
+        <table>
+          <thead>
+            <tr>
+              <th style="width:28px;text-align:center;">#</th>
+              <th>Região Administrativa</th>
+              <th style="text-align:right;">Pop. Urbana</th>
+              <th style="text-align:right;">Pop. Descoberta</th>
+              <th style="text-align:right;">% Desc.</th>
+              <th style="text-align:right;">Pop. c/ Indício Rede Geral</th>
+              <th style="text-align:center;">Setores Desc.</th>
+            </tr>
+          </thead>
+          <tbody>${raRowsHtml}</tbody>
+        </table>
+
+        <h2>2. Principais Bairros, Setores e Localidades Urbanas Descobertas (Top 45)</h2>
+        <table>
+          <thead>
+            <tr>
+              <th style="width:28px;text-align:center;">#</th>
+              <th>Bairro / Setor Urbano</th>
+              <th>Região Administrativa</th>
+              <th style="text-align:right;">Pop. Descoberta</th>
+              <th style="text-align:center;">Setores</th>
+              <th style="text-align:right;">Dist. Máx. Ativo</th>
+              <th style="text-align:center;">Indício Rede Geral</th>
+            </tr>
+          </thead>
+          <tbody>${locRowsHtml}</tbody>
+        </table>
+      </body>
+      </html>
+    `;
+
+    executePrintHtml(html, 'Diagnostico_Areas_Descobertas_DF');
+  }, [dataset, activeHydrants.length, isMacro500, filteredLocalities]);
+
+  if (!isOpen) return null;
+
+  const meta = dataset?.meta;
+  const kpiPopDesc = meta ? (isMacro500 ? meta.popUncovered500 : meta.popUncovered300) : 0;
+  const kpiPopWater = meta
+    ? isMacro500
+      ? meta.popUncovered500WithWater
+      : meta.popUncovered300WithWater
+    : 0;
+  const kpiPctDesc = meta?.totalUrbanPop
+    ? ((kpiPopDesc / meta.totalUrbanPop) * 100).toFixed(1).replace('.', ',')
+    : '0,0';
+  const kpiPctWater = kpiPopDesc > 0 ? Math.round((kpiPopWater / kpiPopDesc) * 100) : 0;
+
+  return (
+    <div className="fixed inset-0 z-[220] bg-slate-950 text-slate-100 flex flex-col overflow-hidden select-none">
+      {/* CABEÇALHO EXCLUSIVO — IDENTIDADE VISUAL CIANO/ÍNDIGO DISTINTA DO MAPA PRINCIPAL */}
+      <header className="shrink-0 bg-gradient-to-r from-slate-950 via-cyan-950/70 to-slate-950 border-b border-cyan-500/40 px-3 sm:px-5 py-2.5 flex items-center justify-between gap-2 shadow-lg">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="w-9 h-9 rounded-xl bg-cyan-500/15 border border-cyan-400/40 flex items-center justify-center text-cyan-300 shrink-0 shadow-inner">
+            <Layers size={19} />
+          </div>
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 border border-cyan-400/40">
+                Mapa Exclusivo de Diagnóstico • Somente Leitura
+              </span>
+              <span className="hidden md:inline text-[10px] font-semibold text-amber-300/90 bg-amber-500/10 border border-amber-500/30 px-2 py-0.5 rounded-full">
+                Esboço Inicial Pré-CAESB (NBR 12.218)
+              </span>
+            </div>
+            <h1 className="text-sm sm:text-base font-black text-white truncate mt-0.5">
+              Áreas Urbanas Cobertas e Descobertas por Hidrantes — DF
+            </h1>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          {(selectedRA || selectedLocality) && (
+            <button
+              type="button"
+              onClick={handleResetOverview}
+              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-semibold text-cyan-300 cursor-pointer transition-colors"
+              title="Voltar para visão geral de todo o Distrito Federal"
+            >
+              <RotateCcw size={14} />
+              <span className="hidden sm:inline">Visão Geral DF</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={handlePrintReport}
+            disabled={!dataset}
+            className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg bg-cyan-900/60 hover:bg-cyan-800/70 disabled:opacity-40 border border-cyan-500/40 text-xs font-semibold text-cyan-100 cursor-pointer transition-colors"
+            title="Imprimir ou salvar relatório diagnóstico em PDF A4"
+          >
+            <Printer size={14} />
+            <span className="hidden sm:inline">Imprimir / PDF</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onClose}
+            className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-red-950/70 border border-slate-700 hover:border-red-500/50 text-slate-300 hover:text-red-300 text-xs font-bold cursor-pointer transition-colors"
+            title="Fechar diagnóstico e voltar ao Netuno"
+          >
+            <X size={16} />
+            <span className="hidden sm:inline">Fechar</span>
+          </button>
+        </div>
+      </header>
+
+      {/* CHAVE SELETORA MOBILE (LISTA <-> MAPA EXCLUSIVO) */}
+      <div className="lg:hidden shrink-0 bg-slate-900 border-b border-slate-800 px-3 py-1.5 flex items-center gap-2">
+        <button
+          type="button"
+          onClick={() => setMobilePane('list')}
+          className={`flex-1 flex items-center justify-center gap-1.5 py-1.5 rounded-lg text-xs font-bold border transition-all cursor-pointer ${
+            mobilePane === 'list'
+              ? 'bg-cyan-600 text-white border-cyan-400 shadow'
+              : 'bg-slate-800/80 text-slate-300 border-slate-700'
+          }`}
+        >
+          <List size={14} />
+          <span>Relatório Clicável</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setMobilePane('map')}
+          className={`flex-1 flex items-center justify-center gap-1.5 py-1.5 rounded-lg text-xs font-bold border transition-all cursor-pointer ${
+            mobilePane === 'map'
+              ? 'bg-cyan-600 text-white border-cyan-400 shadow'
+              : 'bg-slate-800/80 text-slate-300 border-slate-700'
+          }`}
+        >
+          <MapIcon size={14} />
+          <span>Mapa de Cobertura</span>
+        </button>
+      </div>
+
+      {/* CORPO PRINCIPAL: PAINEL ESQUERDO (TEXTO/LISTAS CLICÁVEIS) + PAINEL DIREITO (MAPA EXCLUSIVO) */}
+      <div className="flex-1 flex min-h-0 overflow-hidden relative">
+        {/* ================= COLUNA ESQUERDA: RELATÓRIO E LISTAS CLICÁVEIS ================= */}
+        <aside
+          className={`${
+            mobilePane === 'list' ? 'flex' : 'hidden'
+          } lg:flex flex-col w-full lg:w-[420px] xl:w-[460px] shrink-0 bg-slate-900/95 border-r border-slate-800 min-h-0`}
+        >
+          {/* KPIs Executivos */}
+          <div className="p-2.5 border-b border-slate-800 grid grid-cols-3 gap-1.5 shrink-0 bg-slate-950/60">
+            <div className="bg-slate-900 border border-slate-800 rounded-xl p-2">
+              <div className="text-[10px] font-bold uppercase text-slate-400">Pop. Urbana DF</div>
+              <div className="text-sm font-black text-white mt-0.5">
+                {meta ? formatNum(meta.totalUrbanPop) : '...'}
+              </div>
+              <div className="text-[10px] text-emerald-400 font-semibold">
+                {formatNum(activeHydrants.length)} hidrantes ativos
+              </div>
+            </div>
+
+            <div className="bg-slate-900 border border-rose-500/30 rounded-xl p-2">
+              <div className="text-[10px] font-bold uppercase text-rose-300">
+                Descoberta (&gt;{isMacro500 ? '500m' : '300m'})
+              </div>
+              <div className="text-sm font-black text-rose-400 mt-0.5">
+                {meta ? formatNum(kpiPopDesc) : '...'}
+              </div>
+              <div className="text-[10px] text-rose-300/80 font-semibold">
+                {kpiPctDesc}% da pop. urbana
+              </div>
+            </div>
+
+            <div className="bg-slate-900 border border-cyan-500/30 rounded-xl p-2">
+              <div className="text-[10px] font-bold uppercase text-cyan-300">Indício Rede Água</div>
+              <div className="text-sm font-black text-cyan-300 mt-0.5">{kpiPctWater}%</div>
+              <div className="text-[10px] text-slate-400 font-medium truncate" title="Segundo setores censitários da IDE/DF">
+                {formatNum(kpiPopWater)} hab. (esboço)
+              </div>
+            </div>
+          </div>
+
+          {/* Abas de Navegação do Relatório */}
+          <div className="px-2.5 pt-2 pb-1.5 border-b border-slate-800 flex flex-col gap-2 shrink-0">
+            <div className="grid grid-cols-3 gap-1 bg-slate-950 p-1 rounded-xl border border-slate-800">
+              <button
+                type="button"
+                onClick={() => setActiveTab('localities')}
+                className={`py-1.5 px-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                  activeTab === 'localities'
+                    ? 'bg-cyan-600 text-white shadow'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                Bairros ({filteredLocalities.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('ras')}
+                className={`py-1.5 px-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                  activeTab === 'ras'
+                    ? 'bg-cyan-600 text-white shadow'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                Por RA ({filteredRAs.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('methodology')}
+                className={`py-1.5 px-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                  activeTab === 'methodology'
+                    ? 'bg-cyan-600 text-white shadow'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                Texto &amp; Estudo
+              </button>
+            </div>
+
+            {activeTab !== 'methodology' && (
+              <>
+                {/* Busca textual */}
+                <div className="relative">
+                  <Search
+                    size={14}
+                    className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
+                  />
+                  <input
+                    type="text"
+                    value={searchTerm}
+                    onChange={(e) => setSearchTerm(e.target.value)}
+                    placeholder={
+                      activeTab === 'ras'
+                        ? 'Filtrar Região Administrativa...'
+                        : 'Buscar bairro, quadra, setor ou RA...'
+                    }
+                    className="w-full pl-8 pr-7 py-1.5 bg-slate-950 border border-slate-700/80 focus:border-cyan-400 rounded-lg text-xs text-white placeholder-slate-500 outline-none select-text"
+                  />
+                  {searchTerm && (
+                    <button
+                      type="button"
+                      onClick={() => setSearchTerm('')}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white cursor-pointer"
+                    >
+                      <X size={13} />
+                    </button>
+                  )}
+                </div>
+
+                {/* Filtros rápidos: RA ativa + Esboço de Rede Geral (Sugestão B) */}
+                <div className="flex items-center gap-1 flex-wrap">
+                  <button
+                    type="button"
+                    onClick={() => setWaterFilter('all')}
+                    className={`px-2 py-0.5 rounded-md text-[11px] font-semibold border cursor-pointer transition-colors ${
+                      waterFilter === 'all'
+                        ? 'bg-cyan-500/20 text-cyan-200 border-cyan-400/50'
+                        : 'bg-slate-800/70 text-slate-400 border-slate-700 hover:text-slate-200'
+                    }`}
+                  >
+                    Todas
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setWaterFilter('with_water')}
+                    className={`px-2 py-0.5 rounded-md text-[11px] font-semibold border cursor-pointer transition-colors flex items-center gap-1 ${
+                      waterFilter === 'with_water'
+                        ? 'bg-sky-500/20 text-sky-200 border-sky-400/50'
+                        : 'bg-slate-800/70 text-slate-400 border-slate-700 hover:text-slate-200'
+                    }`}
+                    title="Setores com moradores atendidos por rede geral de água segundo o Censo/IDE-DF (esboço inicial)"
+                  >
+                    <Droplets size={11} />
+                    <span>C/ Indício Rede Geral</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setWaterFilter('without_water')}
+                    className={`px-2 py-0.5 rounded-md text-[11px] font-semibold border cursor-pointer transition-colors ${
+                      waterFilter === 'without_water'
+                        ? 'bg-purple-500/20 text-purple-200 border-purple-400/50'
+                        : 'bg-slate-800/70 text-slate-400 border-slate-700 hover:text-slate-200'
+                    }`}
+                    title="Setores com baixa ou nenhuma cobertura de rede geral identificada no censo"
+                  >
+                    S/ Rede Identificada
+                  </button>
+
+                  {raFilter && activeTab === 'localities' && (
+                    <button
+                      type="button"
+                      onClick={() => setRaFilter('')}
+                      className="ml-auto px-2 py-0.5 rounded-md text-[11px] font-bold bg-amber-500/20 text-amber-300 border border-amber-400/40 flex items-center gap-1 cursor-pointer"
+                    >
+                      <span>RA: {raFilter}</span>
+                      <X size={11} />
+                    </button>
+                  )}
+                </div>
+              </>
+            )}
+          </div>
+
+          {/* Conteúdo Rolável da Aba Selecionada */}
+          <div className="flex-1 overflow-y-auto overscroll-contain p-2.5 space-y-2">
+            {loading && (
+              <div className="py-12 text-center text-slate-400 text-xs">
+                Carregando malha urbana e setores da IDE/DF...
+              </div>
+            )}
+
+            {loadError && (
+              <div className="p-4 rounded-xl bg-red-950/50 border border-red-500/40 text-xs text-red-200 space-y-2">
+                <p>{loadError}</p>
+                <button
+                  type="button"
+                  onClick={fetchDataset}
+                  className="px-3 py-1.5 rounded-lg bg-red-600 text-white font-bold cursor-pointer"
+                >
+                  Tentar Novamente
+                </button>
+              </div>
+            )}
+
+            {/* ABA 1: BAIRROS E SETORES CONSOLIDADOS CLICÁVEIS */}
+            {!loading && dataset && activeTab === 'localities' && (
+              <>
+                <div className="text-[11px] text-slate-400 px-1 flex items-center justify-between">
+                  <span>Clique em um bairro/setor para delimitar a área no mapa:</span>
+                  <span className="text-cyan-400 font-semibold">
+                    Corte &gt; {isMacro500 ? '500 m' : '300 m'}
+                  </span>
+                </div>
+
+                {filteredLocalities.length === 0 && (
+                  <div className="py-10 text-center text-xs text-slate-500">
+                    Nenhum bairro/setor descoberto encontrado para o filtro atual.
+                  </div>
+                )}
+
+                {filteredLocalities.map((loc, idx) => {
+                  const isSelected = selectedLocalityId === loc.id;
+                  const pop = isMacro500 ? loc.pop500 : loc.pop300;
+                  const secCount = isMacro500 ? loc.sectors500 : loc.sectors300;
+                  return (
+                    <div
+                      key={loc.id}
+                      onClick={() => handleSelectLocality(loc, true)}
+                      className={`w-full text-left rounded-xl p-2.5 border transition-all cursor-pointer ${
+                        isSelected
+                          ? 'bg-cyan-950/70 border-cyan-400 shadow-md ring-1 ring-cyan-400/50'
+                          : 'bg-slate-800/55 hover:bg-slate-800 border-slate-700/70 hover:border-slate-600'
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-slate-950 text-slate-400 border border-slate-700">
+                              #{idx + 1}
+                            </span>
+                            <span className="text-[10px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded bg-cyan-950 text-cyan-300 border border-cyan-500/30">
+                              {loc.ra}
+                            </span>
+                          </div>
+                          <h3 className="text-xs sm:text-sm font-bold text-white mt-1 leading-snug">
+                            {loc.name}
+                          </h3>
+                        </div>
+
+                        <div className="text-right shrink-0">
+                          <div className="text-xs sm:text-sm font-black text-rose-400">
+                            {formatNum(pop)} hab.
+                          </div>
+                          <div className="text-[10px] text-slate-400">
+                            {secCount} {secCount === 1 ? 'setor' : 'setores'}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="mt-2 pt-1.5 border-t border-slate-700/50 flex items-center justify-between gap-2 flex-wrap text-[10px]">
+                        <span
+                          className={`px-1.5 py-0.5 rounded font-semibold border ${
+                            loc.hasWaterNetwork && loc.waterCoveragePct >= 50
+                              ? 'bg-sky-950/60 text-sky-300 border-sky-500/30'
+                              : 'bg-purple-950/60 text-purple-300 border-purple-500/30'
+                          }`}
+                        >
+                          {loc.hasWaterNetwork
+                            ? `Indício Rede Geral: ${loc.waterCoveragePct}%`
+                            : 'Sem Rede Geral no Censo'}
+                        </span>
+
+                        <span className="text-amber-300 font-semibold">
+                          Hidrante +próx: ~{formatDistShort(loc.maxDist)}
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </>
+            )}
+
+            {/* ABA 2: RANKING POR REGIÃO ADMINISTRATIVA (RA) */}
+            {!loading && dataset && activeTab === 'ras' && (
+              <>
+                <div className="text-[11px] text-slate-400 px-1">
+                  Clique em uma RA para ver onde começa/termina seu perímetro e suas manchas descobertas:
+                </div>
+
+                {filteredRAs.map((ra, idx) => {
+                  const isSelected = selectedRAName === ra.name && !selectedLocalityId;
+                  const popDesc = isMacro500 ? ra.popDesc500 : ra.popDesc300;
+                  const pctDesc = isMacro500 ? ra.pctDesc500 : ra.pctDesc300;
+                  const secDesc = isMacro500 ? ra.setoresDesc500 : ra.setoresDesc300;
+                  const pctCovered = Math.max(0, Math.min(100, 100 - pctDesc));
+                  const is26 = /26 DE SETEMBRO/i.test(ra.name);
+
+                  return (
+                    <div
+                      key={ra.id}
+                      onClick={() => handleSelectRA(ra, true)}
+                      className={`rounded-xl p-2.5 border transition-all cursor-pointer ${
+                        isSelected
+                          ? 'bg-cyan-950/70 border-cyan-400 shadow-md ring-1 ring-cyan-400/50'
+                          : 'bg-slate-800/55 hover:bg-slate-800 border-slate-700/70 hover:border-slate-600'
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-[10px] font-mono font-bold text-slate-400">
+                              #{idx + 1}
+                            </span>
+                            <h3 className="text-xs sm:text-sm font-extrabold text-white truncate">
+                              {ra.name}
+                            </h3>
+                          </div>
+                          <div className="text-[10px] text-slate-400 mt-0.5">
+                            Pop. urbana analisada: <strong className="text-slate-200">{formatNum(ra.popUrbana)}</strong>
+                            {is26 ? ' (expansão urbana pós-censo)' : ''}
+                          </div>
+                        </div>
+
+                        <div className="text-right shrink-0">
+                          <div
+                            className={`text-xs sm:text-sm font-black ${
+                              popDesc > 0 ? 'text-rose-400' : 'text-emerald-400'
+                            }`}
+                          >
+                            {popDesc > 0 ? `${formatNum(popDesc)} desc.` : '100% coberta'}
+                          </div>
+                          <div className="text-[10px] text-slate-400">
+                            {String(pctDesc).replace('.', ',')}% s/ cobertura ({secDesc}/{ra.setoresUrbanos})
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Barra visual de cobertura */}
+                      <div className="mt-2 h-1.5 w-full bg-rose-950/80 rounded-full overflow-hidden flex">
+                        <div
+                          className="h-full bg-emerald-500 transition-all"
+                          style={{ width: `${pctCovered}%` }}
+                        />
+                      </div>
+
+                      {popDesc > 0 && (
+                        <div className="mt-2 flex items-center justify-between text-[10px]">
+                          <span className="text-slate-400">
+                            Área RA: {String(ra.areaKm2).replace('.', ',')} km²
+                          </span>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setRaFilter(ra.name);
+                              setActiveTab('localities');
+                              handleSelectRA(ra, false);
+                            }}
+                            className="text-cyan-300 hover:text-cyan-200 font-bold flex items-center gap-0.5 cursor-pointer"
+                          >
+                            <span>Listar bairros desta RA</span>
+                            <ChevronRight size={12} />
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </>
+            )}
+
+            {/* ABA 3: TEXTO COMPLETO DO DIAGNÓSTICO E METODOLOGIA */}
+            {!loading && dataset && activeTab === 'methodology' && (
+              <div className="space-y-3 text-xs text-slate-300 leading-relaxed select-text p-1">
+                <div className="p-3 rounded-xl bg-cyan-950/40 border border-cyan-500/30 space-y-1.5">
+                  <div className="font-extrabold text-cyan-300 uppercase text-[11px] flex items-center gap-1.5">
+                    <FileText size={14} />
+                    <span>Objetivo deste Diagnóstico Preliminar</span>
+                  </div>
+                  <p>
+                    Identificar visualmente quais <strong>cidades, bairros e manchas urbanas consolidadas</strong> do Distrito Federal encontram-se descobertas por hidrantes operantes segundo os raios de referência da <strong>ABNT NBR 12.218</strong>, descartando pequenas edificações rurais isoladas.
+                  </p>
+                </div>
+
+                <div className="p-3 rounded-xl bg-amber-950/35 border border-amber-500/35 space-y-1.5">
+                  <div className="font-extrabold text-amber-300 uppercase text-[11px] flex items-center gap-1.5">
+                    <AlertTriangle size={14} />
+                    <span>Esboço de Rede de Água (Pré-Validação CAESB)</span>
+                  </div>
+                  <p>
+                    A camada vetorial detalhada de tubulações da CAESB (<code>SistemaAbastecimentoAguaDF</code>) possui acesso institucional restrito. Como <strong>esboço inicial</strong>, cruzamos a variável oficial de <strong>Rede Geral de Distribuição de Água</strong> por setor censitário da <strong>IDE/DF (SEDUH)</strong>:
+                  </p>
+                  <ul className="list-disc pl-4 space-y-1 text-[11px] text-slate-300">
+                    <li>
+                      <strong>97% da população urbana descoberta (&gt; 500 m)</strong> já reside em setores com presença de rede geral de água — forte indício de viabilidade para futuro estudo.
+                    </li>
+                    <li>
+                      Na etapa seguinte (Estudo Técnico Executivo), cada área pré-selecionada deverá ter o <strong>diâmetro nominal da rede (ex.: &ge; 100 mm)</strong> e a pressão confirmados junto à CAESB antes de projetar novos hidrantes.
+                    </li>
+                  </ul>
+                </div>
+
+                <div className="p-3 rounded-xl bg-slate-800/60 border border-slate-700 space-y-2">
+                  <div className="font-extrabold text-white uppercase text-[11px]">
+                    Atalhos Rápidos para Regiões Críticas no Mapa
+                  </div>
+                  <p className="text-[11px] text-slate-400">
+                    Toque em qualquer localidade abaixo para enquadrá-la imediatamente no mapa exclusivo:
+                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {[
+                      'CEILÂNDIA',
+                      'SOBRADINHO II',
+                      'SOL NASCENTE E POR DO SOL',
+                      'ARAPOANGA',
+                      'AGUA QUENTE',
+                      'JARDIM BOTÂNICO',
+                      'PARK WAY',
+                      'PONTE ALTA',
+                      'ARNIQUEIRA',
+                      '26 DE SETEMBRO'
+                    ].map((raKey) => {
+                      const raObj = raByName.get(raKey);
+                      if (!raObj) return null;
+                      return (
+                        <button
+                          key={raKey}
+                          type="button"
+                          onClick={() => handleSelectRA(raObj, true)}
+                          className="px-2 py-1 rounded-lg bg-slate-900 hover:bg-cyan-950 border border-slate-600 hover:border-cyan-400 text-[11px] font-bold text-cyan-300 cursor-pointer transition-colors"
+                        >
+                          {raObj.name}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="p-3 rounded-xl bg-slate-800/60 border border-slate-700 space-y-1.5 text-[11px]">
+                  <div className="font-extrabold text-white uppercase">Como Ler o Mapa Exclusivo</div>
+                  <p>
+                    <strong className="text-emerald-400">1. Círculos Verdes:</strong> Raio de atuação de cada hidrante operante (150 m, 300 m ou 500 m). Use o botão <em>Plotar Raio</em> no topo do mapa para ligar ou desligar.
+                  </p>
+                  <p>
+                    <strong className="text-cyan-300">2. Contorno Azul Tracejado:</strong> Delimita exatamente onde começa e onde termina a Região Administrativa selecionada.
+                  </p>
+                  <p>
+                    <strong className="text-rose-400">3. Polígonos Vermelhos / Roxos:</strong> Delimitam as quadras/setores urbanos descobertos (vermelho = com indício de rede geral; roxo = sem rede geral identificada no censo).
+                  </p>
+                  <p>
+                    <strong className="text-amber-300">4. Linhas Tracejadas Amarelas:</strong> Conectam a borda da área descoberta selecionada aos <strong>3 hidrantes operantes mais próximos</strong>, informando a distância real em metros.
+                  </p>
+                </div>
+              </div>
+            )}
+          </div>
+        </aside>
+
+        {/* ================= COLUNA DIREITA: MAPA EXCLUSIVO DE COBERTURA ================= */}
+        <section
+          className={`${
+            mobilePane === 'map' ? 'flex' : 'hidden'
+          } lg:flex flex-1 flex-col relative min-h-0 bg-slate-950`}
+        >
+          {/* BARRA FLUTUANTE SUPERIOR DE CONTROLES DO MAPA EXCLUSIVO */}
+          <div className="absolute top-2.5 left-2.5 right-2.5 z-[500] pointer-events-none flex flex-wrap items-center justify-between gap-2">
+            {/* Grupo 1: Plotar / Não Plotar Raio de Cobertura + Seletor de Metragem */}
+            <div className="pointer-events-auto flex flex-wrap items-center gap-1.5 bg-slate-950/92 backdrop-blur-md border border-slate-700/90 rounded-xl p-1.5 shadow-xl">
+              <button
+                type="button"
+                onClick={() => setShowCoverageRadius((v) => !v)}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-extrabold border transition-all cursor-pointer ${
+                  showCoverageRadius
+                    ? 'bg-emerald-600 hover:bg-emerald-500 text-white border-emerald-400 shadow-sm'
+                    : 'bg-slate-800 hover:bg-slate-700 text-slate-300 border-slate-600'
+                }`}
+                title="Ativar ou desativar a plotagem do raio de cobertura de todos os hidrantes operantes"
+              >
+                {showCoverageRadius ? <Eye size={14} /> : <EyeOff size={14} />}
+                <span>{showCoverageRadius ? 'Raio Plotado' : 'Plotar Raio'}</span>
+              </button>
+
+              {/* Seletor de Raio NBR 12.218 */}
+              <div className="flex items-center bg-slate-900 rounded-lg p-0.5 border border-slate-700">
+                {[
+                  { r: 150, label: '150m' },
+                  { r: 300, label: '300m' },
+                  { r: 500, label: '500m' }
+                ].map((opt) => (
+                  <button
+                    key={opt.r}
+                    type="button"
+                    onClick={() => {
+                      setRadiusMeters(opt.r);
+                      if (!showCoverageRadius) setShowCoverageRadius(true);
+                    }}
+                    className={`px-2 py-1 rounded-md text-[11px] font-bold transition-colors cursor-pointer ${
+                      radiusMeters === opt.r
+                        ? 'bg-emerald-500/25 text-emerald-300 border border-emerald-500/50'
+                        : 'text-slate-400 hover:text-white'
+                    }`}
+                    title={`Definir raio de atuação de cada hidrante para ${opt.r} metros`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+
+              {/* Mostrar/Ocultar manchas descobertas */}
+              <button
+                type="button"
+                onClick={() => setShowUncoveredPolygons((v) => !v)}
+                className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
+                  showUncoveredPolygons
+                    ? 'bg-rose-950/80 text-rose-200 border-rose-500/50'
+                    : 'bg-slate-800 text-slate-400 border-slate-700'
+                }`}
+                title="Mostrar ou ocultar os polígonos vermelhos das áreas urbanas descobertas"
+              >
+                <span>Manchas Descobertas</span>
+              </button>
+            </div>
+
+            {/* Grupo 2: Mapa Limpo vs Satélite (Sugestão C) */}
+            <div className="pointer-events-auto flex items-center bg-slate-950/92 backdrop-blur-md border border-slate-700/90 rounded-xl p-1 shadow-xl">
+              <button
+                type="button"
+                onClick={() => setBaseMap('clean')}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer transition-colors ${
+                  baseMap === 'clean'
+                    ? 'bg-cyan-600 text-white'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                Mapa Limpo
+              </button>
+              <button
+                type="button"
+                onClick={() => setBaseMap('satellite')}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer transition-colors ${
+                  baseMap === 'satellite'
+                    ? 'bg-cyan-600 text-white'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                Satélite
+              </button>
+            </div>
+          </div>
+
+          {/* MAPA LEAFLET EXCLUSIVO (ISOLADO DO MAPA OPERACIONAL PRINCIPAL) */}
+          <div className="flex-1 w-full h-full relative">
+            <MapContainer
+              bounds={DF_DEFAULT_BOUNDS}
+              preferCanvas={true}
+              zoomControl={false}
+              className="w-full h-full z-10"
+              style={{ background: '#0b1120' }}
+            >
+              {baseMap === 'clean' ? (
+                <TileLayer
+                  key="clean-tiles"
+                  url="https://mt0.google.com/vt/lyrs=m&hl=pt-BR&x={x}&y={y}&z={z}"
+                  maxZoom={20}
+                  attribution="Google Maps"
+                />
+              ) : (
+                <TileLayer
+                  key="sat-tiles"
+                  url="https://mt0.google.com/vt/lyrs=y&hl=pt-BR&x={x}&y={y}&z={z}"
+                  maxZoom={20}
+                  attribution="Google Hybrid"
+                />
+              )}
+
+              <MapCameraController
+                targetBounds={cameraBounds}
+                triggerKey={cameraTrigger}
+                mobilePane={mobilePane}
+              />
+
+              {/* 1. Raios de Cobertura em HTML5 Canvas (Liga/Desliga instantâneo) */}
+              <CanvasCoverageLayer
+                activeHydrants={activeHydrants}
+                radiusMeters={radiusMeters}
+                showRadius={showCoverageRadius}
+                showPoints={true}
+              />
+
+              {/* 2. Perímetro Oficial da RA Selecionada (Onde começa e termina a cidade/RA) */}
+              {selectedRA && selectedRA.rings?.length > 0 && (
+                <Polygon
+                  positions={selectedRA.rings}
+                  pathOptions={{
+                    color: '#22d3ee',
+                    weight: selectedLocality ? 2 : 3.5,
+                    dashArray: '8, 6',
+                    fillColor: '#06b6d4',
+                    fillOpacity: selectedLocality ? 0.02 : 0.06,
+                    interactive: false
+                  }}
+                />
+              )}
+
+              {/* 3. Polígonos das Áreas Urbanas Descobertas (Onde começa e termina cada mancha) */}
+              {showUncoveredPolygons &&
+                visibleUncoveredSectors.map((sec) => {
+                  const isInSelectedLocality =
+                    selectedLocality && selectedLocality.sectorIds.includes(sec.id);
+                  const isInSelectedRA =
+                    !selectedLocality && selectedRA && sec.ra === selectedRA.name;
+                  const dimmed =
+                    (selectedLocality && !isInSelectedLocality) ||
+                    (!selectedLocality && selectedRA && !isInSelectedRA);
+
+                  const baseFill = sec.hasWaterNetwork ? '#ef4444' : '#a855f7';
+                  const highlightStroke = sec.hasWaterNetwork ? '#fde047' : '#e9d5ff';
+
+                  return (
+                    <Polygon
+                      key={sec.id}
+                      positions={sec.rings}
+                      pathOptions={{
+                        color: isInSelectedLocality
+                          ? highlightStroke
+                          : sec.hasWaterNetwork
+                            ? '#dc2626'
+                            : '#9333ea',
+                        weight: isInSelectedLocality ? 3 : isInSelectedRA ? 2 : 1.1,
+                        fillColor: baseFill,
+                        fillOpacity: isInSelectedLocality
+                          ? 0.45
+                          : dimmed
+                            ? 0.1
+                            : isInSelectedRA
+                              ? 0.38
+                              : 0.28
+                      }}
+                      eventHandlers={{
+                        click: () => {
+                          const parentLoc = localityBySectorId.get(sec.id);
+                          if (parentLoc) {
+                            handleSelectLocality(parentLoc, false);
+                          }
+                        }
+                      }}
+                    >
+                      <Tooltip sticky direction="top" opacity={0.95}>
+                        <div className="text-xs leading-tight">
+                          <div className="font-bold">{sec.refName}</div>
+                          <div>RA: {sec.ra}</div>
+                          <div>População do setor: {formatNum(sec.pop)} hab.</div>
+                          <div>
+                            {sec.hasWaterNetwork
+                              ? `Com indício de Rede Geral (${formatNum(sec.aguaRede)} mor.)`
+                              : 'Sem Rede Geral identificada no censo'}
+                          </div>
+                        </div>
+                      </Tooltip>
+                    </Polygon>
+                  );
+                })}
+
+              {/* 4. Etiqueta Central da Área Selecionada */}
+              {selectedLocality && selectedLocality.center && (
+                <Marker
+                  position={selectedLocality.center}
+                  icon={createAreaLabelIcon(
+                    selectedLocality.name,
+                    `${formatNum(isMacro500 ? selectedLocality.pop500 : selectedLocality.pop300)} hab. • ${
+                      selectedLocality.hasWaterNetwork
+                        ? `Rede Geral ~${selectedLocality.waterCoveragePct}%`
+                        : 'S/ Rede no Censo'
+                    }`,
+                    selectedLocality.hasWaterNetwork
+                  )}
+                  interactive={false}
+                />
+              )}
+
+              {/* 5. Linhas Tracejadas e Pinos dos 3 Hidrantes Operantes Mais Próximos */}
+              {nearestHydrantLinks.map((link, idx) => {
+                const colors = ['#f59e0b', '#38bdf8', '#a78bfa'];
+                const lineColor = colors[idx] || '#f59e0b';
+                return (
+                  <React.Fragment key={`nearest-${link.hydrant.id}-${idx}`}>
+                    <Polyline
+                      positions={[link.fromLatLng, link.toLatLng]}
+                      pathOptions={{
+                        color: lineColor,
+                        weight: idx === 0 ? 3 : 2.2,
+                        dashArray: '7, 6',
+                        opacity: 0.95
+                      }}
+                    />
+                    <Marker
+                      position={link.toLatLng}
+                      icon={createNearestHydrantIcon(
+                        idx + 1,
+                        link.hydrant.code,
+                        link.distMeters
+                      )}
+                    >
+                      <Popup>
+                        <div className="text-xs text-slate-900 space-y-1">
+                          <div className="font-extrabold text-sm">
+                            {idx + 1}º Hidrante Operante Mais Próximo: {link.hydrant.code}
+                          </div>
+                          <div>
+                            <strong>Distância até a borda da área:</strong>{' '}
+                            {formatDist(link.distMeters)}
+                          </div>
+                          {link.hydrant.ra && (
+                            <div>
+                              <strong>RA do Hidrante:</strong> {link.hydrant.ra}
+                            </div>
+                          )}
+                          {link.hydrant.address && (
+                            <div>
+                              <strong>Endereço:</strong> {link.hydrant.address}
+                            </div>
+                          )}
+                        </div>
+                      </Popup>
+                    </Marker>
+                  </React.Fragment>
+                );
+              })}
+            </MapContainer>
+          </div>
+
+          {/* PAINEL INFERIOR FLUTUANTE: LEGENDA VISUAL + CARD DE INSPEÇÃO DA ÁREA CLICADA */}
+          <div className="absolute bottom-2.5 left-2.5 right-2.5 z-[500] pointer-events-none flex flex-col sm:flex-row items-stretch sm:items-end justify-between gap-2">
+            {/* Legenda Visual Compacta */}
+            <div className="pointer-events-auto bg-slate-950/90 backdrop-blur-md border border-slate-700/80 rounded-xl px-3 py-2 shadow-xl text-[10px] text-slate-200 flex flex-wrap items-center gap-x-3 gap-y-1">
+              <span className="flex items-center gap-1.5">
+                <span className="w-3 h-3 rounded-full bg-emerald-500/35 border border-emerald-400 inline-block" />
+                <span>Coberto (Raio {radiusMeters}m)</span>
+              </span>
+              <span className="flex items-center gap-1.5">
+                <span className="w-3 h-3 rounded-sm bg-rose-500/55 border border-rose-400 inline-block" />
+                <span>Descoberto (c/ indício rede)</span>
+              </span>
+              <span className="flex items-center gap-1.5">
+                <span className="w-3 h-3 rounded-sm bg-purple-500/55 border border-purple-400 inline-block" />
+                <span>Descoberto (s/ rede censo)</span>
+              </span>
+              <span className="flex items-center gap-1.5">
+                <span className="w-3.5 h-0 border-t-2 border-dashed border-cyan-400 inline-block" />
+                <span>Limite RA</span>
+              </span>
+            </div>
+
+            {/* Card Detalhado da Seleção Atual (RA ou Bairro) */}
+            {(selectedLocality || selectedRA) && (
+              <div className="pointer-events-auto bg-slate-950/95 backdrop-blur-md border border-cyan-500/50 rounded-xl p-2.5 shadow-2xl w-full sm:w-auto sm:min-w-[320px] sm:max-w-[430px] space-y-1.5">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="text-[10px] font-bold uppercase text-cyan-300">
+                      {selectedLocality
+                        ? `Bairro / Setor em ${selectedLocality.ra}`
+                        : 'Região Administrativa Selecionada'}
+                    </div>
+                    <div className="text-xs sm:text-sm font-black text-white truncate">
+                      {selectedLocality ? selectedLocality.name : selectedRA?.name}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={handleFocusOnlyArea}
+                      className="px-2 py-1 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-600 text-[10px] font-bold text-slate-200 cursor-pointer"
+                      title="Dar zoom focado apenas nos limites da área selecionada"
+                    >
+                      Focar Área
+                    </button>
+                    {nearestHydrantLinks.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={handleFrameWithNearestHydrants}
+                        className="px-2 py-1 rounded-md bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-[10px] font-bold text-amber-200 cursor-pointer"
+                        title="Enquadrar a área junto com os hidrantes operantes mais próximos"
+                      >
+                        Ver c/ Hidrantes
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {/* Lista dos 3 hidrantes operantes mais próximos */}
+                {nearestHydrantLinks.length > 0 ? (
+                  <div className="pt-1 border-t border-slate-800 space-y-1">
+                    <div className="text-[10px] font-bold text-slate-400">
+                      Hidrantes operantes mais próximos da borda desta área:
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {nearestHydrantLinks.map((link, idx) => (
+                        <button
+                          key={link.hydrant.id}
+                          type="button"
+                          onClick={() => {
+                            setCameraBounds([
+                              [
+                                Math.min(link.fromLatLng[0], link.toLatLng[0]) - 0.002,
+                                Math.min(link.fromLatLng[1], link.toLatLng[1]) - 0.002
+                              ],
+                              [
+                                Math.max(link.fromLatLng[0], link.toLatLng[0]) + 0.002,
+                                Math.max(link.fromLatLng[1], link.toLatLng[1]) + 0.002
+                              ]
+                            ]);
+                            setCameraTrigger((k) => k + 1);
+                          }}
+                          className="px-2 py-0.5 rounded-md bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[10px] font-bold text-slate-200 cursor-pointer"
+                        >
+                          <span className="text-amber-400">{idx + 1}º</span> {link.hydrant.code} •{' '}
+                          <span className="text-emerald-300">{formatDistShort(link.distMeters)}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ) : (
+                  selectedRA && (
+                    <div className="text-[10px] text-slate-400 pt-1 border-t border-slate-800 flex items-center justify-between">
+                      <span>
+                        Pop. descoberta:{' '}
+                        <strong className="text-rose-300">
+                          {formatNum(isMacro500 ? selectedRA.popDesc500 : selectedRA.popDesc300)} hab.
+                        </strong>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRaFilter(selectedRA.name);
+                          setActiveTab('localities');
+                          setMobilePane('list');
+                        }}
+                        className="text-cyan-300 font-bold cursor-pointer"
+                      >
+                        Selecionar bairro específico →
+                      </button>
+                    </div>
+                  )
+                )}
+
+                {/* Navegação Mobile Rápida (Anterior / Lista / Próxima) */}
+                <div className="lg:hidden pt-1.5 border-t border-slate-800 flex items-center justify-between gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setMobilePane('list')}
+                    className="px-2.5 py-1 rounded-lg bg-slate-800 text-[11px] font-bold text-slate-200 cursor-pointer"
+                  >
+                    ← Lista
+                  </button>
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => handleStepLocality(-1)}
+                      className="px-2 py-1 rounded-lg bg-slate-800 text-[11px] font-bold text-cyan-300 cursor-pointer flex items-center gap-0.5"
+                    >
+                      <ChevronLeft size={13} />
+                      <span>Anterior</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleStepLocality(1)}
+                      className="px-2 py-1 rounded-lg bg-cyan-700 text-[11px] font-bold text-white cursor-pointer flex items-center gap-0.5"
+                    >
+                      <span>Próximo</span>
+                      <ChevronRight size={13} />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        </section>
+      </div>
+    </div>
+  );
+};
+
+export default CoverageDiagnosisModal;
