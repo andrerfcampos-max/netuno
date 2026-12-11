@@ -256,7 +256,7 @@ export default async function handler(req, res) {
     }
 
     // ==========================================
-    // 6. ETAPA GRANULAR: Tramitar Processo para SUTEC
+    // 6. ETAPA GRANULAR: Tramitar Processo para CBMDF/COESP/GPCIU/CMD
     // ==========================================
     if (action === 'step_tramitar') {
       const { sessionToken, idProcedimento, unidadeDestinoId } = payload || {};
@@ -269,7 +269,7 @@ export default async function handler(req, res) {
       try {
         const tramitacao = await client.tramitarProcesso({
           idProcedimento,
-          unidadeDestinoId: unidadeDestinoId || '110037655'
+          unidadeDestinoId: unidadeDestinoId || 'CBMDF/COESP/GPCIU/CMD'
         });
 
         return res.status(200).json({
@@ -284,7 +284,7 @@ export default async function handler(req, res) {
         return res.status(500).json({
           success: false,
           step: 'tramitar',
-          error: tramitarErr.message || 'Falha ao tramitar processo para a SUTEC.',
+          error: tramitarErr.message || 'Falha ao tramitar processo para CBMDF/COESP/GPCIU/CMD.',
           technicalDetails: {
             action: 'step_tramitar',
             message: tramitarErr.message,
@@ -409,24 +409,24 @@ export default async function handler(req, res) {
         });
       }
 
-      // 2. Tramitar Processo para a SUTEC (110037655)
+      // 2. Tramitar Processo para CBMDF/COESP/GPCIU/CMD
       let tramitacao;
       try {
         tramitacao = await client.tramitarProcesso({
           idProcedimento,
-          unidadeDestinoId: unidadeDestinoId || '110037655'
+          unidadeDestinoId: unidadeDestinoId || 'CBMDF/COESP/GPCIU/CMD'
         });
       } catch (tramitarErr) {
         console.error('[API SEI] Erro ao tramitar processo:', tramitarErr.message);
         return res.status(500).json({
           success: false,
-          error: `[Tramitação SUTEC] ${tramitarErr.message}`
+          error: `[Tramitação Destino] ${tramitarErr.message}`
         });
       }
 
       return res.status(200).json({
         success: true,
-        message: 'Processo SEI criado, relatório anexado, memorando assinado e tramitado com sucesso para a SUTEC!',
+        message: 'Processo SEI criado, relatório anexado, memorando assinado e tramitado com sucesso para CBMDF/COESP/GPCIU/CMD!',
         idProcedimento,
         unidadeDestino: tramitacao.destinoNome
       });

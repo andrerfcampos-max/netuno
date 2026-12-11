@@ -13,7 +13,7 @@ export class SeiClient {
     this.cookiesByDomain = new Map();
     this.sessionState = {
       usuario: '',
-      unidadeAtual: '110037654', // CBMDF/DIVIS/SEHUR/SUOMA
+      unidadeAtual: '110001072', // CBMDF/COESP/GPCIU/SEHUR
       infraSistema: '100000100',
       infraHash: null,
       idUsuario: null,
@@ -313,19 +313,19 @@ export class SeiClient {
       this.sessionState.unidadeAtual = unidadeMatch[1];
     }
 
-    // Se o usuário não estiver na SUOMA (110037654), tenta alternar para SUOMA se disponível na lista de unidades
-    const suomaId = '110037654';
-    if (this.sessionState.unidadeAtual !== suomaId && seiMainRes.text.includes(suomaId)) {
+    // Se o usuário não estiver na unidade CBMDF/COESP/GPCIU/SEHUR (110001072), tenta alternar se disponível na lista de unidades
+    const sehurId = '110001072';
+    if (this.sessionState.unidadeAtual !== sehurId && seiMainRes.text.includes(sehurId)) {
       try {
-        const switchUrl = `${this.seiUrl}/sei/controlador.php?acao=infra_unidade_selecionar&id_infra_unidade=${suomaId}&infra_sistema=${this.sessionState.infraSistema}&infra_hash=${this.sessionState.infraHash}`;
+        const switchUrl = `${this.seiUrl}/sei/controlador.php?acao=infra_unidade_selecionar&id_infra_unidade=${sehurId}&infra_sistema=${this.sessionState.infraSistema}&infra_hash=${this.sessionState.infraHash}`;
         const switchRes = await this.request(switchUrl);
         const switchHash = this.extractInfraHash(switchRes.url) || this.extractInfraHash(switchRes.text);
         if (switchHash) {
           this.sessionState.infraHash = switchHash;
         }
-        this.sessionState.unidadeAtual = suomaId;
+        this.sessionState.unidadeAtual = sehurId;
       } catch (switchErr) {
-        console.warn('[SeiService] Aviso ao alternar para unidade SUOMA:', switchErr.message);
+        console.warn('[SeiService] Aviso ao alternar para unidade CBMDF/COESP/GPCIU/SEHUR:', switchErr.message);
       }
     }
 
@@ -770,8 +770,8 @@ export class SeiClient {
     };
   }
 
-  // --- 6. Tramitar/Enviar Processo para Unidade de Destino (CBMDF/COESP/GPCIU/SEHUR) ---
-  async tramitarProcesso({ idProcedimento, unidadeDestinoId = '110037655' }) {
+  // --- 6. Tramitar/Enviar Processo para Unidade de Destino (CBMDF/COESP/GPCIU/CMD) ---
+  async tramitarProcesso({ idProcedimento, unidadeDestinoId = 'CBMDF/COESP/GPCIU/CMD' }) {
     const hash = this.sessionState.infraHash;
     const unidade = this.sessionState.unidadeAtual;
     const sistema = this.sessionState.infraSistema;
@@ -780,6 +780,49 @@ export class SeiClient {
     const urlEnviar = `${this.seiUrl}/sei/controlador.php?acao=procedimento_enviar&id_procedimento=${idProcedimento}&infra_sistema=${sistema}&infra_unidade_atual=${unidade}&infra_hash=${hash}`;
     const formEnviar = await this.request(urlEnviar);
     this.sessionState.infraHash = this.extractInfraHash(formEnviar.url) || hash;
+
+    let resolvedDestinoId = String(unidadeDestinoId || 'CBMDF/COESP/GPCIU/CMD').trim();
+    let resolvedDestinoDesc = resolvedDestinoId === 'CBMDF/COESP/GPCIU/CMD'
+      ? 'CBMDF/COESP/GPCIU/CMD - Comando do GPCIU'
+      : resolvedDestinoId;
+
+    if (!/^\d+$/.test(resolvedDestinoId)) {
+      const targetSigla = resolvedDestinoId.toUpperCase();
+      formEnviar.$('#selUnidades option, select[name="selUnidades"] option').each((_, el) => {
+        const val = String(formEnviar.$(el).attr('value') || '').trim();
+        const txt = String(formEnviar.$(el).text() || '').trim();
+        if (/^\d+$/.test(val) && txt.toUpperCase().includes(targetSigla)) {
+          resolvedDestinoId = val;
+          resolvedDestinoDesc = txt;
+          return false;
+        }
+      });
+
+      if (!/^\d+$/.test(resolvedDestinoId)) {
+        const matchAjax = formEnviar.text.match(/controlador_ajax\.php\?acao_ajax=unidade_auto_completar[^"'\s<>)]+/i);
+        if (matchAjax) {
+          const ajaxUrl = new URL(matchAjax[0], urlEnviar).toString();
+          const ajaxRes = await this.request(ajaxUrl, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/x-www-form-urlencoded; charset=iso-8859-1',
+              'Referer': urlEnviar
+            },
+            body: new URLSearchParams({ palavras_pesquisa: targetSigla }).toString()
+          });
+          const itemMatches = [...ajaxRes.text.matchAll(/<item\b[^>]*id="(\d+)"[^>]*descricao="([^"]*)"/gi)];
+          const exact = itemMatches.find(m => m[2].toUpperCase().includes(targetSigla)) || itemMatches[0];
+          if (exact) {
+            resolvedDestinoId = exact[1];
+            resolvedDestinoDesc = exact[2] || resolvedDestinoDesc;
+          }
+        }
+      }
+
+      if (!/^\d+$/.test(resolvedDestinoId)) {
+        throw new Error(`Unidade de destino "${targetSigla}" não encontrada automaticamente no SEI.`);
+      }
+    }
 
     // Mapeamento extraído do formulário de tramitação
     const form = formEnviar.$('form#frmProcedimentoEnviar').length ? formEnviar.$('form#frmProcedimentoEnviar') : formEnviar.$('form');
@@ -798,10 +841,10 @@ export class SeiClient {
 
     postParams.set('hdnInfraTipoPagina', '2');
     postParams.set('sbmEnviar', 'Enviar');
-    postParams.set('selUnidades', unidadeDestinoId);
-    postParams.set('chkSinManterAberto', 'on'); // Mantém o processo aberto na unidade geradora (SUOMA)
+    postParams.set('selUnidades', resolvedDestinoId);
+    postParams.set('chkSinManterAberto', 'on'); // Mantém o processo aberto na unidade geradora (CBMDF/COESP/GPCIU/SEHUR)
     postParams.set('hdnIdProtocolos', idProcedimento);
-    postParams.set('hdnUnidades', `${unidadeDestinoId}±CBMDF/COESP/GPCIU/SEHUR - Seção de Hidrantes Urbanos`);
+    postParams.set('hdnUnidades', `${resolvedDestinoId}±${resolvedDestinoDesc}`);
 
     const submitUrl = formAction
       ? new URL(formAction, urlEnviar).toString()
@@ -819,7 +862,7 @@ export class SeiClient {
     const erroTramitar = this.extractSeiErrorMessage(submitEnviar);
     if (erroTramitar && erroTramitar !== 'Erro na operação do SEI.') {
       if (erroTramitar.toLowerCase().includes('erro') || erroTramitar.toLowerCase().includes('permissão') || erroTramitar.toLowerCase().includes('inválid')) {
-        throw new Error(`Falha na tramitação para CBMDF/COESP/GPCIU/SEHUR: ${erroTramitar}`);
+        throw new Error(`Falha na tramitação para ${resolvedDestinoDesc}: ${erroTramitar}`);
       }
     }
 
@@ -828,8 +871,8 @@ export class SeiClient {
     return {
       success: true,
       idProcedimento,
-      unidadeDestinoId,
-      destinoNome: 'CBMDF/COESP/GPCIU/SEHUR'
+      unidadeDestinoId: resolvedDestinoId,
+      destinoNome: resolvedDestinoDesc
     };
   }
 }

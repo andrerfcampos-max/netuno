@@ -50,7 +50,9 @@ const RA_CATALOG = [
   { name: 'Vicente Pires', roman: 'XXX' }
 ];
 
+const DEFAULT_DESTINO_ID = 'CBMDF/COESP/GPCIU/CMD';
 const DESTINO_UNIDADES = [
+  { id: 'CBMDF/COESP/GPCIU/CMD', sigla: 'CBMDF/COESP/GPCIU/CMD', descricao: 'CBMDF/COESP/GPCIU/CMD - Comando do GPCIU' },
   { id: '110037655', sigla: 'CBMDF/DIVIS/SEHUR/SUTEC', descricao: 'CBMDF/DIVIS/SEHUR/SUTEC - Subseção Técnica' },
   { id: '110001072', sigla: 'CBMDF/COESP/GPCIU/SEHUR', descricao: 'CBMDF/COESP/GPCIU/SEHUR - Seção de Hidrante Urbano' }
 ];
@@ -392,7 +394,7 @@ function getInfraUnidade() {
   if (urlMatch) return urlMatch[1];
 
   const htmlMatch = document.documentElement.innerHTML.match(/infra_unidade_atual=(\d+)/i);
-  return htmlMatch ? htmlMatch[1] : '110037654'; // Fallback SUOMA
+  return htmlMatch ? htmlMatch[1] : '110001072'; // Fallback CBMDF/COESP/GPCIU/SEHUR
 }
 
 function getInfraSistema() {
@@ -551,7 +553,7 @@ function renderFloatingCard(pkg) {
   `;
 
   const currentCity = activePackage?.cidade || '';
-  const currentDestinoId = activePackage?.destinoId || '110037655';
+  const currentDestinoId = activePackage?.destinoId || DEFAULT_DESTINO_ID;
 
   const placeholderOption = `<option value="" ${!currentCity ? 'selected' : ''}>— Detectada automaticamente pelo PDF —</option>`;
   const raOptionsHtml = placeholderOption + RA_CATALOG.map(ra => {
@@ -711,7 +713,7 @@ function renderFloatingCard(pkg) {
         fileName: file.name,
         fileSize: file.size,
         pdfBase64: base64,
-        destinoId: selectDestino.value || '110037655',
+        destinoId: selectDestino.value || DEFAULT_DESTINO_ID,
         memorandoMinuta: generateSeiMemorandoMinutaText({ cidade: chosenCity, raRomano: chosenRoman }),
         dataCriacao: new Date().toISOString(),
         uploadedAt: Date.now(),
@@ -735,7 +737,7 @@ function renderFloatingCard(pkg) {
       ...(activePackage || {}),
       cidade: chosenCity,
       raRomano: chosenRoman,
-      destinoId: selectDestino.value || '110037655',
+      destinoId: selectDestino.value || DEFAULT_DESTINO_ID,
       memorandoMinuta: generateSeiMemorandoMinutaText({ cidade: chosenCity, raRomano: chosenRoman })
     };
     saveActivePackageToStorage(updatedPkg);
@@ -774,7 +776,7 @@ function renderFloatingCard(pkg) {
 function executePlayWithLoadedPackage() {
   const selectRa = document.getElementById('select-netuno-ra');
   const selectDestino = document.getElementById('select-netuno-destino');
-  const chosenDestinoId = selectDestino?.value || activePackage?.destinoId || '110037655';
+  const chosenDestinoId = selectDestino?.value || activePackage?.destinoId || DEFAULT_DESTINO_ID;
 
   const finalCity = activePackage.cidade || selectRa?.value || 'Brasília';
   const finalRoman = activePackage.raRomano || getRARomanByName(finalCity);
@@ -1504,7 +1506,7 @@ async function executeFullAutomation(pkg) {
     const matchUserUnit = htmlDocReceber.match(/infraFormatarTamanhoBytes\(arr\['tamanho'\]\)\s*,\s*'([^']*)'\s*,\s*'([^']*)'/i) ||
                           htmlDocReceberInit.match(/infraFormatarTamanhoBytes\(arr\['tamanho'\]\)\s*,\s*'([^']*)'\s*,\s*'([^']*)'/i);
     const idUsuarioUpload = matchUserUnit ? matchUserUnit[1] : '1997400';
-    const siglaUnidadeUpload = matchUserUnit ? matchUserUnit[2] : 'CBMDF/DIVIS/SEHUR/SUOMA';
+    const siglaUnidadeUpload = matchUserUnit ? matchUserUnit[2] : 'CBMDF/COESP/GPCIU/SEHUR';
 
     updateStatus('⏳ 2/4: Enviando arquivo PDF do Relatório de Vistoria CAESB...', '#38bdf8');
 
@@ -1769,9 +1771,9 @@ async function executeFullAutomation(pkg) {
     }
 
     // =========================================================================
-    // ETAPA 4: Painel de Conclusão, Assinatura e Envio Automático para SUTEC (Entry 1607 -> 1661)
+    // ETAPA 4: Painel de Conclusão, Assinatura e Envio Automático para Destino (Entry 1607 -> 1661)
     // =========================================================================
-    const destinoEscolhidoId = document.getElementById('select-netuno-destino')?.value || pkg.destinoId || '110037655';
+    const destinoEscolhidoId = document.getElementById('select-netuno-destino')?.value || pkg.destinoId || DEFAULT_DESTINO_ID;
     const destinoObj = DESTINO_UNIDADES.find(u => u.id === destinoEscolhidoId) || DESTINO_UNIDADES[0];
 
     const area = document.getElementById('netuno-status-area');
@@ -2062,7 +2064,7 @@ async function triggerAutoTramitacaoAfterSignature() {
   }
 
   const ctx = pendingTramitacaoContext;
-  const currentDestId = document.getElementById('select-netuno-destino')?.value || ctx.destinoId || '110037655';
+  const currentDestId = document.getElementById('select-netuno-destino')?.value || ctx.destinoId || DEFAULT_DESTINO_ID;
   await tramitarProcessoFinal(
     ctx.idProcedimento,
     ctx.numeroProcesso,
@@ -2157,11 +2159,55 @@ function handleSignaturePopupLifecycle() {
   }
 }
 
+// Resolve dinamicamente o ID numérico da unidade de destino no SEI (quando configurado por sigla)
+async function resolveDestinoUnidade(destinoObj, docEnviar, htmlEnviar, baseUrl) {
+  if (/^\d+$/.test(String(destinoObj.id || ''))) {
+    return destinoObj;
+  }
+
+  const targetSigla = String(destinoObj.sigla || destinoObj.id || '').trim().toUpperCase();
+
+  // 1. Tenta localizar no <select id="selUnidades"> já presente no formulário
+  const options = Array.from(docEnviar.querySelectorAll('#selUnidades option, select[name="selUnidades"] option'));
+  for (const opt of options) {
+    const val = String(opt.value || '').trim();
+    const txt = String(opt.textContent || '').trim();
+    if (/^\d+$/.test(val) && txt.toUpperCase().includes(targetSigla)) {
+      return { id: val, sigla: destinoObj.sigla, descricao: txt || destinoObj.descricao };
+    }
+  }
+
+  // 2. Consulta o endpoint AJAX assinado de autocompletar unidades do SEI
+  const matchAjax = htmlEnviar.match(/controlador_ajax\.php\?acao_ajax=unidade_auto_completar[^"'\s<>)]+/i);
+  if (matchAjax) {
+    const ajaxUrl = resolveSeiUrl(matchAjax[0], baseUrl);
+    const params = new URLSearchParams();
+    params.set('palavras_pesquisa', targetSigla);
+    const resAjax = await safeFetch(ajaxUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=iso-8859-1' },
+      body: encodeSeiFormParams(params)
+    }, `Buscar ID SEI da unidade ${targetSigla}`);
+    const xmlText = await resAjax.text();
+    const xmlDoc = new DOMParser().parseFromString(xmlText, 'text/xml');
+    const items = Array.from(xmlDoc.querySelectorAll('item'));
+    const exactItem = items.find(it => (it.getAttribute('descricao') || '').toUpperCase().includes(targetSigla)) || items[0];
+    const resolvedId = exactItem?.getAttribute('id') || '';
+    const resolvedDesc = exactItem?.getAttribute('descricao') || destinoObj.descricao;
+    if (/^\d+$/.test(resolvedId)) {
+      logAutomation(`Unidade ${targetSigla} resolvida no SEI: ID=${resolvedId} (${resolvedDesc})`);
+      return { id: resolvedId, sigla: destinoObj.sigla, descricao: resolvedDesc };
+    }
+  }
+
+  throw new Error(`Unidade de destino "${targetSigla}" não encontrada automaticamente no SEI.`);
+}
+
 // Tramitação final do processo seguindo 100% os Entries 1607 -> 1661 do Gabarito (#frmAtividadeListar + hdnIdAtividades)
-async function tramitarProcessoFinal(idProcedimento, numeroProcesso, urlTramitar, destinoId = '110037655', urlProcedimentoTrabalhar = null, urlProcVisRefresh = null) {
+async function tramitarProcessoFinal(idProcedimento, numeroProcesso, urlTramitar, destinoId = DEFAULT_DESTINO_ID, urlProcedimentoTrabalhar = null, urlProcVisRefresh = null) {
   try {
-    const destinoObj = DESTINO_UNIDADES.find(u => u.id === destinoId) || DESTINO_UNIDADES[0];
-    updateStatus(`⏳ 4/4: Enviando processo ${numeroProcesso} para ${destinoObj.sigla}...`, '#38bdf8');
+    const baseDestinoObj = DESTINO_UNIDADES.find(u => u.id === destinoId || u.sigla === destinoId) || DESTINO_UNIDADES[0];
+    updateStatus(`⏳ 4/4: Enviando processo ${numeroProcesso} para ${baseDestinoObj.sigla}...`, '#38bdf8');
 
     // Atualiza a árvore após a assinatura caso urlProcVisRefresh esteja disponível para garantir link de envio fresco
     let urlEnviar = urlTramitar;
@@ -2196,6 +2242,8 @@ async function tramitarProcessoFinal(idProcedimento, numeroProcesso, urlTramitar
       throw new Error(erroPag || 'Formulário de envio (#frmAtividadeListar) não encontrado no SEI.');
     }
 
+    const destinoObj = await resolveDestinoUnidade(baseDestinoObj, docEnviar, htmlEnviar, resPageEnviar.url || urlEnviar);
+
     const hdnTipoPag = formEnviar.querySelector('#hdnInfraTipoPagina, input[name="hdnInfraTipoPagina"]')?.value || '2';
     const hdnProtocolos = formEnviar.querySelector('#hdnIdProtocolos, input[name="hdnIdProtocolos"]')?.value || idProcedimento;
     const hdnAtividades = formEnviar.querySelector('#hdnIdAtividades, input[name="hdnIdAtividades"]')?.value || '';
@@ -2208,7 +2256,7 @@ async function tramitarProcessoFinal(idProcedimento, numeroProcesso, urlTramitar
     postEnviarData.set('txtUnidade', '');
     postEnviarData.set('hdnIdUnidade', '');
     postEnviarData.set('selUnidades', destinoObj.id);
-    postEnviarData.set('chkSinManterAberto', 'on'); // Mantém aberto na SUOMA (igual ao Gabarito Entry 1661)
+    postEnviarData.set('chkSinManterAberto', 'on'); // Mantém aberto na unidade de origem (CBMDF/COESP/GPCIU/SEHUR)
     postEnviarData.set('txtPrazoRetornoProgramado', '');
     postEnviarData.set('txtDiasRetornoProgramado', '');
     postEnviarData.set('txtPrazoReaberturaProgramada', '');
@@ -2235,7 +2283,7 @@ async function tramitarProcessoFinal(idProcedimento, numeroProcesso, urlTramitar
       throw new Error('O SEI não concluiu a tramitação para a unidade de destino (verifique se o Memorando foi assinado).');
     }
 
-    updateStatus(`🎉 SUCESSO TOTAL! Processo ${numeroProcesso} assinado e enviado para ${destinoObj.descricao} (mantido aberto na SUOMA)!`, '#34d399');
+    updateStatus(`🎉 SUCESSO TOTAL! Processo ${numeroProcesso} assinado e enviado para ${destinoObj.descricao} (mantido aberto em CBMDF/COESP/GPCIU/SEHUR)!`, '#34d399');
 
     // Limpa imediatamente o arquivo PDF carregado para evitar reutilização errônea
     clearCurrentLoadedFile();

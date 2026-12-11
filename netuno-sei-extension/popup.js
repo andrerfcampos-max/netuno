@@ -277,7 +277,7 @@ fileInput.addEventListener('change', (e) => {
       fileName: file.name,
       fileSize: file.size,
       pdfBase64: base64,
-      destinoId: selectDestino.value || '110037655',
+      destinoId: selectDestino.value || 'CBMDF/COESP/GPCIU/CMD',
       dataCriacao: new Date().toISOString(),
       uploadedAt: Date.now(),
       consumed: false
@@ -302,7 +302,7 @@ selectRa.addEventListener('change', () => {
     ...(currentPackage || {}),
     cidade: chosenCity,
     raRomano: chosenRoman,
-    destinoId: selectDestino.value || '110037655'
+    destinoId: selectDestino.value || 'CBMDF/COESP/GPCIU/CMD'
   };
   currentPackage = updated;
   if (updated.pdfBase64) {
@@ -387,7 +387,7 @@ async function initPopup() {
       renderPackageInfo(pkg);
     } else {
       chrome.storage.local.remove(['netuno_sei_package', 'netuno_sei_last_package']);
-      renderPackageInfo({ cidade: '', raRomano: '', destinoId: '110037655', pdfBase64: null, fileName: null });
+      renderPackageInfo({ cidade: '', raRomano: '', destinoId: 'CBMDF/COESP/GPCIU/CMD', pdfBase64: null, fileName: null });
     }
   });
 }

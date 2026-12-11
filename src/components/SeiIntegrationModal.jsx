@@ -53,8 +53,8 @@ export const SeiIntegrationModal = ({
         tipo: 'caesb',
         cidade: cidade || 'Distrito Federal',
         raRomano: raRomano || '',
-        origem: 'CBMDF/DIVIS/SEHUR/SUOMA',
-        destino: 'CBMDF/COESP/GPCIU/SEHUR',
+        origem: 'CBMDF/COESP/GPCIU/SEHUR',
+        destino: 'CBMDF/COESP/GPCIU/CMD',
         memorandoMinuta: memorandoMinuta || '',
         operador: currentUser?.nome || currentUser?.matricula || 'Militar Vistoriador',
         matricula: currentUser?.matricula || '',
@@ -97,7 +97,7 @@ export const SeiIntegrationModal = ({
       cidade,
       raRomano,
       tipo: 'caesb',
-      destino: 'CBMDF/COESP/GPCIU/SEHUR',
+      destino: 'CBMDF/COESP/GPCIU/CMD',
       data: new Date().toISOString(),
       militar: currentUser?.nome || currentUser?.matricula
     });
@@ -136,7 +136,7 @@ export const SeiIntegrationModal = ({
                 </span>
               </div>
               <p className="text-xs text-slate-400">
-                {cidade || 'DF'} {raRomano ? `(RA ${raRomano})` : ''} • Destino: CBMDF/COESP/GPCIU/SEHUR
+                {cidade || 'DF'} {raRomano ? `(RA ${raRomano})` : ''} • Destino: CBMDF/COESP/GPCIU/CMD
               </p>
             </div>
           </div>
@@ -167,7 +167,7 @@ export const SeiIntegrationModal = ({
           <div className="bg-slate-800/50 rounded-xl p-3.5 border border-slate-700/80 space-y-2.5">
             <div className="font-bold text-white flex items-center gap-2 text-xs">
               <Building2 size={15} className="text-emerald-400" />
-              <span>Rito Oficial de Tramitação (Protocolo SUOMA):</span>
+              <span>Rito Oficial de Tramitação (Protocolo SEHUR):</span>
             </div>
 
             <div className="space-y-2 text-[11px]">
@@ -185,7 +185,7 @@ export const SeiIntegrationModal = ({
                   2
                 </span>
                 <div>
-                  <strong className="text-white">Autuação & Documentos:</strong> O processo de Fiscalização de Hidrantes é autuado na SUOMA, o Relatório Oficial CAESB (PDF nato-digital) é anexado e a Minuta do Memorando ao GPCIU (com minuta de ofício acoplada) é inserida.
+                  <strong className="text-white">Autuação & Documentos:</strong> O processo de Fiscalização de Hidrantes é autuado em CBMDF/COESP/GPCIU/SEHUR, o Relatório Oficial CAESB (PDF nato-digital) é anexado e a Minuta do Memorando ao GPCIU (com minuta de ofício acoplada) é inserida.
                 </div>
               </div>
 
@@ -203,7 +203,7 @@ export const SeiIntegrationModal = ({
                   4
                 </span>
                 <div>
-                  <strong className="text-emerald-300">Tramitação Final:</strong> O processo assinado é tramitado diretamente para <strong className="text-white">CBMDF/COESP/GPCIU/SEHUR</strong>, mantendo o processo aberto na unidade geradora (SUOMA).
+                  <strong className="text-emerald-300">Tramitação Final:</strong> O processo assinado é tramitado diretamente para <strong className="text-white">CBMDF/COESP/GPCIU/CMD</strong>, mantendo o processo aberto na unidade geradora (CBMDF/COESP/GPCIU/SEHUR).
                 </div>
               </div>
             </div>
