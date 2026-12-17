@@ -4,34 +4,56 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Top cap of fire hydrant -->
+    <!-- White base ring -->
     <path
-        android:fillColor="#10B981"
-        android:pathData="M50,25h8v5h-8z" />
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="2"
+        android:strokeLineCap="round"
+        android:pathData="M47.2,81.2 A10.4,2.5 0 1,0 60.8,81.2" />
+    <!-- Red map pin -->
     <path
-        android:fillColor="#34D399"
-        android:pathData="M39,38a15,12 0 1,1 30,0z" />
-    <!-- Collar -->
+        android:fillColor="#EA3E3E"
+        android:pathData="M54,24.3 C42.1,24.3 32.4,34.0 32.4,45.9 C32.4,60.3 48.6,75.1 54,81.5 C59.4,75.1 75.6,60.3 75.6,45.9 C75.6,34.0 65.9,24.3 54,24.3 Z" />
+    <!-- Inner dark circle -->
     <path
-        android:fillColor="#ECFDF5"
-        android:pathData="M36,38h36v5h-36z" />
-    <!-- Body -->
+        android:fillColor="#0F172A"
+        android:pathData="M39.2,45.9 a14.8,14.8 0 1,0 29.6,0 a14.8,14.8 0 1,0 -29.6,0" />
+    <!-- Fire hydrant -->
     <path
-        android:fillColor="#10B981"
-        android:pathData="M41,43h26v32h-26z" />
-    <!-- Side nozzles -->
+        android:fillColor="#F59E0B"
+        android:pathData="M52.9,33.7 h2.2 v1.8 h-2.2 z" />
     <path
-        android:fillColor="#A7F3D0"
-        android:pathData="M31,50h10v10h-10zM67,50h10v10h-10z" />
-    <!-- Center nozzle circle -->
+        android:fillColor="#F59E0B"
+        android:pathData="M49.3,38.7 a4.7,4.3 0 0,1 9.4,0 z" />
     <path
-        android:fillColor="#022C22"
-        android:pathData="M54,55m-6,0a6,6 0 1,1 12,0a6,6 0 1,1 -12,0" />
+        android:fillColor="#F59E0B"
+        android:pathData="M48.1,38.7 h11.8 v1.6 h-11.8 z" />
     <path
-        android:fillColor="#ECFDF5"
-        android:pathData="M54,55m-3,0a3,3 0 1,1 6,0a3,3 0 1,1 -6,0" />
-    <!-- Base -->
+        android:fillColor="#F59E0B"
+        android:pathData="M49.5,40.3 h9.0 v13.0 h-9.0 z" />
     <path
-        android:fillColor="#ECFDF5"
-        android:pathData="M35,75h38v7h-38z" />
+        android:fillColor="#F59E0B"
+        android:pathData="M46.6,43.2 h2.9 v5.0 h-2.9 z" />
+    <path
+        android:fillColor="#EA580C"
+        android:pathData="M45.5,44.5 h1.1 v2.5 h-1.1 z" />
+    <path
+        android:fillColor="#F59E0B"
+        android:pathData="M58.5,43.2 h2.9 v5.0 h-2.9 z" />
+    <path
+        android:fillColor="#EA580C"
+        android:pathData="M61.4,44.5 h1.1 v2.5 h-1.1 z" />
+    <path
+        android:fillColor="#0F172A"
+        android:pathData="M51.1,45.7 a2.9,2.9 0 1,0 5.8,0 a2.9,2.9 0 1,0 -5.8,0" />
+    <path
+        android:fillColor="#F59E0B"
+        android:pathData="M52.0,45.7 a2.0,2.0 0 1,0 4.0,0 a2.0,2.0 0 1,0 -4.0,0" />
+    <path
+        android:fillColor="#EA580C"
+        android:pathData="M52.9,45.7 a1.1,1.1 0 1,0 2.2,0 a1.1,1.1 0 1,0 -2.2,0" />
+    <path
+        android:fillColor="#F59E0B"
+        android:pathData="M47.7,53.3 h12.6 v1.8 h-12.6 z" />
 </vector>
