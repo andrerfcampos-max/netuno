@@ -15,7 +15,7 @@
     "https://sei.df.gov.br/*",
     "*://sip.df.gov.br/*",
     "https://sip.df.gov.br/*",
-    "https://netuno-eight.vercel.app/*",
+    "https://netuno-gpciu.vercel.app/*",
     "http://localhost/*",
     "http://127.0.0.1/*"
   ],
@@ -25,7 +25,7 @@
   "content_scripts": [
     {
       "matches": [
-        "https://netuno-eight.vercel.app/*",
+        "https://netuno-gpciu.vercel.app/*",
         "http://localhost/*",
         "http://127.0.0.1/*",
         "http://localhost:*/*",

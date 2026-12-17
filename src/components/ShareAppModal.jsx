@@ -2,8 +2,8 @@ import React, { useState } from 'react';
 import { X, Share2, Smartphone, Globe, Download, Copy, Check, MessageCircle, Laptop } from 'lucide-react';
 import { toast } from 'react-toastify';
 
-const APP_WEB_URL = 'https://netuno-eight.vercel.app/';
-const APP_APK_URL = 'https://netuno-eight.vercel.app/downloads/Netuno-SEI.apk';
+const APP_WEB_URL = 'https://netuno-gpciu.vercel.app/';
+const APP_APK_URL = 'https://netuno-gpciu.vercel.app/downloads/Netuno-SEI.apk';
 
 export default function ShareAppModal({ isOpen, onClose }) {
   const [copiedKey, setCopiedKey] = useState(null);

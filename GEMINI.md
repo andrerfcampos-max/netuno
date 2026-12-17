@@ -12,7 +12,7 @@ Você atua como Engenheiro de Software e Arquitetos neste projeto. Nosso método
 4. **Testes de Qualidade:** Qualquer instrução sobre o QA deve seguir as regras de `QA_TESTING_GUIDE.md`, incluindo a seção de Testes Mobile e PWA em campo.
 5. **Deploy Contínuo e Testes Mobile (Produção Automática):**
    - **Repositório GitHub:** `https://github.com/andrerfcampos-max/netuno`
-   - **Ambiente de Testes Mobile (Vercel):** `https://netuno-eight.vercel.app/`
+   - **Ambiente de Testes Mobile (Vercel):** `https://netuno-gpciu.vercel.app/`
    - **Ciclo Obrigatório de Atualização:** Toda e qualquer alteração (seja via `run_automation.js` ou conserto pontual) DEVE ser imediatamente commitada E enviada via `git push origin main`. Nunca deixe commits retidos apenas localmente, pois a Vercel dispara o deploy de produção automaticamente a cada push, garantindo que os testes mobile em campo reflitam sempre a versão mais recente e evitem retrabalho.
 6. **Procedimento Padrão de Abastecimento da Base de Dados (Exportações Argos):**
    - **Contexto:** Durante o período de testes, os dados do sistema legado Argos são exportados periodicamente em planilhas (`result (X).xlsx` ou `.csv`).

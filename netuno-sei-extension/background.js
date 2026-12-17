@@ -61,7 +61,7 @@ async function handleSeiProcessCreated(request) {
   // Notifica imediatamente todas as abas abertas do Netuno
   const tabs = await chrome.tabs.query({
     url: [
-      'https://netuno-eight.vercel.app/*',
+      'https://netuno-gpciu.vercel.app/*',
       'http://localhost/*',
       'http://127.0.0.1/*'
     ]
@@ -81,7 +81,7 @@ async function handleSeiProcessCreated(request) {
 async function syncPackageFromOpenNetunoTabs() {
   const tabs = await chrome.tabs.query({
     url: [
-      'https://netuno-eight.vercel.app/*',
+      'https://netuno-gpciu.vercel.app/*',
       'http://localhost/*',
       'http://127.0.0.1/*'
     ]

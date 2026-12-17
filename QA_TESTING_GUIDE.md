@@ -68,7 +68,7 @@ Toda auditoria deve cobrir as sete classes fundamentais de falhas em sistemas we
 3. **Clustering & Virtualização:** Garantir que grandes volumes de dados utilizem agrupamento (*marker clustering*) ou listas virtualizadas para manter 60 FPS nas interações.
 
 ### ETAPA 6: Validação de Responsividade Mobile e PWA em Campo
-1. **Ambiente de Testes Mobile:** URL de Produção: `https://netuno-eight.vercel.app/`.
+1. **Ambiente de Testes Mobile:** URL de Produção: `https://netuno-gpciu.vercel.app/`.
 2. **Critérios Mobile / Smartphone:**
    - **GPS e Geolocalização:** Permissões, tratamento de recusa de permissão pelo usuário, precisão e centralização da posição atual no mapa.
    - **Touch Targets & Gestos:** Garantir dimensão mínima de 44x44px (preferencialmente 48x48px) para todos os elementos interativos.

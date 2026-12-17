@@ -184,7 +184,7 @@ export const shareHydrantOnWhatsApp = async (h, formattedVistoriaDate) => {
   if (!h) return;
   const id = h.codHidrante || h._internalId || h.nomHidrante;
   const displayCode = h.nomHidrante || h.codHidrante || id;
-  const baseUrl = typeof window !== 'undefined' ? window.location.origin : 'https://netuno-eight.vercel.app';
+  const baseUrl = typeof window !== 'undefined' ? window.location.origin : 'https://netuno-gpciu.vercel.app';
   const netunoUrl = `${baseUrl}/?hid=${encodeURIComponent(id)}`;
   const wazeUrl = `https://waze.com/ul?ll=${h.numLatitude},${h.numLongitude}`;
   const photoRaw = getHydrantPhoto(h);

@@ -64,9 +64,9 @@ import java.nio.charset.StandardCharsets;
 
 public class MainActivity extends Activity {
 
-    private static final String NETUNO_URL = "https://netuno-eight.vercel.app/";
+    private static final String NETUNO_URL = "https://netuno-gpciu.vercel.app/";
     private static final String SEI_URL = "https://sei.df.gov.br/sei/";
-    private static final String OTA_SCRIPT_URL = "https://netuno-eight.vercel.app/sei/sei_automation.js";
+    private static final String OTA_SCRIPT_URL = "https://netuno-gpciu.vercel.app/sei/sei_automation.js";
 
     private static final int REQ_FILE_CHOOSER = 1001;
     private static final int REQ_LOCATION_PERM = 1002;
