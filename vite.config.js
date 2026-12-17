@@ -69,7 +69,7 @@ export default defineConfig({
     seiApiDevPlugin(),
     VitePWA({
       registerType: 'prompt',
-      includeAssets: ['favicon.svg', 'icons.svg', 'base-de-dados.xlsx'],
+      includeAssets: ['favicon.svg', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png', 'icons.svg', 'base-de-dados.xlsx'],
       manifest: {
         name: 'Netuno - Sistema de Vistoria',
         short_name: 'Netuno',
@@ -87,16 +87,28 @@ export default defineConfig({
         },
         icons: [
           {
-            src: 'favicon.svg',
+            src: 'icon-192.png',
             sizes: '192x192',
-            type: 'image/svg+xml',
-            purpose: 'any maskable'
+            type: 'image/png',
+            purpose: 'any'
+          },
+          {
+            src: 'icon-512.png',
+            sizes: '512x512',
+            type: 'image/png',
+            purpose: 'any'
+          },
+          {
+            src: 'icon-512.png',
+            sizes: '512x512',
+            type: 'image/png',
+            purpose: 'maskable'
           },
           {
             src: 'favicon.svg',
-            sizes: '512x512',
+            sizes: 'any',
             type: 'image/svg+xml',
-            purpose: 'any maskable'
+            purpose: 'any'
           }
         ],
         shortcuts: [
@@ -105,14 +117,14 @@ export default defineConfig({
             short_name: 'Missões',
             description: 'Acessar rotas e missões ativas',
             url: '/?view=route',
-            icons: [{ src: 'favicon.svg', sizes: '192x192' }]
+            icons: [{ src: 'icon-192.png', sizes: '192x192', type: 'image/png' }]
           },
           {
             name: 'Mapa Operacional',
             short_name: 'Mapa',
             description: 'Visualizar hidrantes no mapa',
             url: '/?view=map',
-            icons: [{ src: 'favicon.svg', sizes: '192x192' }]
+            icons: [{ src: 'icon-192.png', sizes: '192x192', type: 'image/png' }]
           }
         ]
       },
