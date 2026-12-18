@@ -3073,7 +3073,7 @@ syncPreferences({ filters: filters });
                             Compartilhar / Baixar App
                           </span>
                           <span className="text-[11px] text-slate-400 font-normal leading-tight mt-0.5 group-hover:text-slate-300 transition-colors">
-                            Links do Netuno Web/PWA, APK Android e extensão
+                            Links do Netuno Web/PWA e APK Android Netuno-SEI (v2.8.1)
                           </span>
                         </div>
                       </button>

@@ -346,7 +346,7 @@ public class MainActivity extends Activity {
 
         String defaultUa = s.getUserAgentString();
         if (defaultUa != null && !defaultUa.contains("NetunoAndroidSEI")) {
-            s.setUserAgentString(defaultUa + " NetunoAndroidSEI/2.6");
+            s.setUserAgentString(defaultUa + " NetunoAndroidSEI/2.8.1");
         }
     }
 
@@ -620,6 +620,13 @@ public class MainActivity extends Activity {
                 String fileName = "arquivo_netuno_" + System.currentTimeMillis();
                 if (contentDisposition != null && contentDisposition.contains("filename=")) {
                     fileName = contentDisposition.replaceFirst("(?i)^.*filename=\"?([^\";]+)\"?.*$", "$1");
+                } else {
+                    String lastSeg = Uri.parse(url).getLastPathSegment();
+                    if (lastSeg != null && !lastSeg.trim().isEmpty() && lastSeg.contains(".")) {
+                        fileName = lastSeg.trim();
+                    } else if (mimetype != null && mimetype.contains("android.package-archive")) {
+                        fileName = "Netuno-SEI.apk";
+                    }
                 }
                 req.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName);
                 DownloadManager dm = (DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE);
@@ -635,16 +642,32 @@ public class MainActivity extends Activity {
         }
     }
 
+    private int extractMotorVersion(String script) {
+        if (script == null) return 0;
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("__NETUNO_SEI_MOTOR_V(\\d+)__").matcher(script);
+        if (m.find()) {
+            try {
+                return Integer.parseInt(m.group(1));
+            } catch (Throwable ignored) {}
+        }
+        return 0;
+    }
+
     private void preloadSeiAutomationScript() {
-        // Carrega imediatamente o motor embutido em assets/sei_automation.js e atualiza via OTA em background
-        cachedSeiAutomationScript = readBundledAssetScript();
+        // Carrega imediatamente o motor embutido em assets/sei_automation.js e atualiza via OTA em background (sem downgrade por cache HTTP)
+        final String bundled = readBundledAssetScript();
+        final int bundledVersion = extractMotorVersion(bundled);
+        cachedSeiAutomationScript = bundled;
         new Thread(new Runnable() {
             @Override
             public void run() {
                 HttpURLConnection conn = null;
                 try {
-                    URL u = new URL(OTA_SCRIPT_URL + "?v=" + (System.currentTimeMillis() / 3600000L));
+                    URL u = new URL(OTA_SCRIPT_URL + "?v=" + System.currentTimeMillis());
                     conn = (HttpURLConnection) u.openConnection();
+                    conn.setUseCaches(false);
+                    conn.setRequestProperty("Cache-Control", "no-cache, no-store, must-revalidate");
+                    conn.setRequestProperty("Pragma", "no-cache");
                     conn.setConnectTimeout(3500);
                     conn.setReadTimeout(4500);
                     conn.setRequestMethod("GET");
@@ -657,7 +680,8 @@ public class MainActivity extends Activity {
                             }
                         }
                         String downloaded = sb.toString();
-                        if (downloaded.length() > 1000 && downloaded.contains("RA_CATALOG")) {
+                        int otaVersion = extractMotorVersion(downloaded);
+                        if (downloaded.length() > 1000 && downloaded.contains("RA_CATALOG") && otaVersion >= bundledVersion) {
                             cachedSeiAutomationScript = downloaded;
                         }
                     }

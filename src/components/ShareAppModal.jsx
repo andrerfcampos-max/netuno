@@ -1,9 +1,9 @@
 import React, { useState } from 'react';
-import { X, Share2, Smartphone, Globe, Download, Copy, Check, MessageCircle, Laptop } from 'lucide-react';
+import { X, Share2, Smartphone, Globe, Download, Copy, Check, MessageCircle } from 'lucide-react';
 import { toast } from 'react-toastify';
 
 const APP_WEB_URL = 'https://netuno-gpciu.vercel.app/';
-const APP_APK_URL = 'https://netuno-gpciu.vercel.app/downloads/Netuno-SEI.apk';
+const APP_APK_URL = 'https://netuno-gpciu.vercel.app/downloads/Netuno-SEI.apk?v=2.8.1';
 
 export default function ShareAppModal({ isOpen, onClose }) {
   const [copiedKey, setCopiedKey] = useState(null);
@@ -108,7 +108,7 @@ export default function ShareAppModal({ isOpen, onClose }) {
                 <span>App Android Dedicado (Netuno + SEI)</span>
               </div>
               <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-semibold">
-                APK Android
+                APK Android v2.8.1
               </span>
             </div>
 
@@ -130,12 +130,12 @@ export default function ShareAppModal({ isOpen, onClose }) {
                 <span>{copiedKey === 'apk' ? 'Copiado!' : 'Copiar Link'}</span>
               </button>
               <a
-                href="/downloads/Netuno-SEI.apk"
+                href="/downloads/Netuno-SEI.apk?v=2.8.1"
                 download="Netuno-SEI.apk"
                 className="flex-1 min-w-[115px] py-2 px-3 bg-cyan-600 hover:bg-cyan-500 text-white rounded-lg font-semibold flex items-center justify-center gap-1.5 transition-colors"
               >
                 <Download size={14} />
-                <span>Baixar APK</span>
+                <span>Baixar APK (v2.8.1)</span>
               </a>
               <button
                 type="button"
@@ -149,14 +149,6 @@ export default function ShareAppModal({ isOpen, onClose }) {
                 <MessageCircle size={14} />
                 <span>WhatsApp</span>
               </button>
-            </div>
-          </div>
-
-          {/* 3. Extensão Chrome/Edge */}
-          <div className="bg-slate-800/40 border border-slate-700/60 rounded-xl p-3.5 flex items-start gap-2.5">
-            <Laptop size={16} className="text-slate-400 shrink-0 mt-0.5" />
-            <div className="text-[11px] text-slate-300 leading-relaxed">
-              <strong className="text-white">Automação SEI no Computador (Chrome/Edge):</strong> envie a pasta <code className="text-cyan-300 font-mono">netuno-sei-extension</code> compactada (<code className="font-mono">.zip</code>) e carregue em <code className="text-cyan-300 font-mono">chrome://extensions/</code> com o <em>Modo do desenvolvedor</em> ativo.
             </div>
           </div>
         </div>

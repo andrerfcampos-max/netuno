@@ -996,45 +996,21 @@ const MissionReportPanel = ({ hidrantes, currentMission, onClose, currentUser, a
               Para autuar processos, anexar o PDF vetorial CAESB, assinar o 1º Memorando e disponibilizar automaticamente o 2º Memorando (COESP) em Bloco de Assinatura direto pelo celular, utilize o aplicativo dedicado <strong>Netuno SEI</strong> (com navegador SEI integrado):
             </p>
             <a
-              href="/downloads/Netuno-SEI.apk"
+              href="/downloads/Netuno-SEI.apk?v=2.8.1"
               download="Netuno-SEI.apk"
               target="_blank"
               rel="noopener noreferrer"
               className="w-full py-2.5 px-3.5 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold rounded-xl shadow-lg flex items-center justify-center gap-2 transition-all text-xs sm:text-sm"
             >
               <Download size={16} />
-              <span>📲 Baixar Aplicativo Android (Netuno-SEI.apk)</span>
+              <span>📲 Baixar Aplicativo Android (Netuno-SEI.apk v2.8.1)</span>
             </a>
             <div className="text-[10.5px] text-slate-400 space-y-1 pt-1">
               <div>1. Baixe e instale o <strong>Netuno-SEI.apk</strong> no seu celular Android.</div>
               <div>2. Abra o aplicativo, gere o Relatório CAESB e toque em <strong>Autuar Processo no SEI</strong>.</div>
-              <div>3. O PDF oficial é gerado automaticamente e enviado para a aba interna do SEI DF para assinatura!</div>
+              <div>3. O PDF oficial é gerado automaticamente e enviado para a aba interna do SEI DF para assinatura do 1º Memorando, geração do 2º Memorando (COESP) e disponibilização no Bloco de Assinatura!</div>
             </div>
           </div>
-
-          {/* Bloco Desktop Chrome */}
-          {!isMobileBrowser && (
-            <div className="bg-slate-800/60 border border-slate-700 rounded-xl p-3.5 space-y-2">
-              <div className="font-bold text-cyan-300 text-xs flex items-center gap-1.5">
-                <span>💻</span>
-                <span>Pelo Computador (Extensão do Chrome)</span>
-              </div>
-              <p className="text-slate-300 text-[11px] leading-relaxed">
-                A extensão <strong>Netuno SEI Integrator</strong> não foi detectada ativa nesta aba. Certifique-se de que ela está ativada em <code className="text-cyan-300 font-mono">chrome://extensions</code> (pasta <code className="text-amber-300 font-mono">netuno-sei-extension</code>) e recarregue esta página (F5).
-              </p>
-              <button
-                type="button"
-                onClick={() => {
-                  window.open('https://sei.df.gov.br', 'netuno_sei_tab');
-                  setShowSeiAppHelperModal(false);
-                }}
-                className="w-full py-2 px-3 bg-slate-700 hover:bg-slate-600 text-slate-100 font-semibold rounded-lg flex items-center justify-center gap-1.5 transition-colors cursor-pointer text-xs"
-              >
-                <span>Abrir SEI DF Mesmo Assim</span>
-                <ExternalLink size={14} />
-              </button>
-            </div>
-          )}
         </div>
 
         <div className="px-4 py-3 bg-slate-950/80 border-t border-slate-800 flex justify-end shrink-0">
