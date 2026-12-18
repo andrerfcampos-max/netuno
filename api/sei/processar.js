@@ -256,37 +256,44 @@ export default async function handler(req, res) {
     }
 
     // ==========================================
-    // 6. ETAPA GRANULAR: Tramitar Processo para CBMDF/COESP/GPCIU/CMD
+    // 6. ETAPA GRANULAR: Gerar 2º Memorando ao COESP e Incluir/Disponibilizar no Bloco de Assinatura (SUOMA 4773979)
     // ==========================================
-    if (action === 'step_tramitar') {
-      const { sessionToken, idProcedimento, unidadeDestinoId } = payload || {};
+    if (action === 'step_tramitar' || action === 'step_incluir_bloco') {
+      const { sessionToken, idProcedimento, cidade, raRomano, docAnexoSei, numeroSeiMemo1, refMemo1Cabecalho, blocoAssinaturaId, blocoAssinaturaNome } = payload || {};
       if (!idProcedimento) {
-        return res.status(400).json({ success: false, step: 'tramitar', error: 'ID do procedimento é obrigatório para tramitação.' });
+        return res.status(400).json({ success: false, step: 'tramitar', error: 'ID do procedimento é obrigatório para inclusão no bloco.' });
       }
 
       const client = restoreSession(sessionToken);
 
       try {
-        const tramitacao = await client.tramitarProcesso({
+        const blocoRes = await client.criarSegundoMemorandoEIncluirBloco({
           idProcedimento,
-          unidadeDestinoId: unidadeDestinoId || 'CBMDF/COESP/GPCIU/CMD'
+          cidade,
+          raRomano,
+          docAnexoSei,
+          numeroSeiMemo1,
+          refMemo1Cabecalho,
+          blocoId: blocoAssinaturaId || '4773979',
+          blocoNome: blocoAssinaturaNome || 'SUOMA'
         });
 
         return res.status(200).json({
           success: true,
           step: 'tramitar',
-          message: `Processo tramitado com sucesso para ${tramitacao.destinoNome}.`,
-          idProcedimento: tramitacao.idProcedimento,
-          unidadeDestino: tramitacao.destinoNome
+          message: `2º Memorando (COESP) gerado e disponibilizado com sucesso no Bloco de Assinatura ${blocoRes.blocoDescricao}.`,
+          idProcedimento: blocoRes.idProcedimento,
+          idDocumentoMemo2: blocoRes.idDocumentoMemo2,
+          blocoAssinatura: blocoRes.blocoDescricao
         });
       } catch (tramitarErr) {
-        console.error('[API SEI] Erro ao tramitar processo:', tramitarErr.message);
+        console.error('[API SEI] Erro ao incluir 2º memorando em bloco:', tramitarErr.message);
         return res.status(500).json({
           success: false,
           step: 'tramitar',
-          error: tramitarErr.message || 'Falha ao tramitar processo para CBMDF/COESP/GPCIU/CMD.',
+          error: tramitarErr.message || 'Falha ao gerar 2º Memorando (COESP) e incluir no Bloco de Assinatura SUOMA.',
           technicalDetails: {
-            action: 'step_tramitar',
+            action: 'step_incluir_bloco',
             message: tramitarErr.message,
             timestamp: new Date().toISOString()
           }
@@ -409,26 +416,33 @@ export default async function handler(req, res) {
         });
       }
 
-      // 2. Tramitar Processo para CBMDF/COESP/GPCIU/CMD
-      let tramitacao;
+      // 2. Gerar 2º Memorando ao COESP e Incluir/Disponibilizar no Bloco de Assinatura SUOMA (4773979)
+      let blocoRes;
       try {
-        tramitacao = await client.tramitarProcesso({
+        blocoRes = await client.criarSegundoMemorandoEIncluirBloco({
           idProcedimento,
-          unidadeDestinoId: unidadeDestinoId || 'CBMDF/COESP/GPCIU/CMD'
+          cidade: payload?.cidade,
+          raRomano: payload?.raRomano,
+          docAnexoSei: payload?.docAnexoSei,
+          numeroSeiMemo1: idDocumentoMemo,
+          refMemo1Cabecalho: payload?.refMemo1Cabecalho,
+          blocoId: payload?.blocoAssinaturaId || '4773979',
+          blocoNome: payload?.blocoAssinaturaNome || 'SUOMA'
         });
       } catch (tramitarErr) {
-        console.error('[API SEI] Erro ao tramitar processo:', tramitarErr.message);
+        console.error('[API SEI] Erro ao incluir no bloco de assinatura:', tramitarErr.message);
         return res.status(500).json({
           success: false,
-          error: `[Tramitação Destino] ${tramitarErr.message}`
+          error: `[Bloco de Assinatura] ${tramitarErr.message}`
         });
       }
 
       return res.status(200).json({
         success: true,
-        message: 'Processo SEI criado, relatório anexado, memorando assinado e tramitado com sucesso para CBMDF/COESP/GPCIU/CMD!',
+        message: `Processo SEI criado, relatório anexado, 1º memorando assinado e 2º memorando (COESP) disponibilizado no Bloco ${blocoRes.blocoDescricao}!`,
         idProcedimento,
-        unidadeDestino: tramitacao.destinoNome
+        idDocumentoMemo2: blocoRes.idDocumentoMemo2,
+        blocoAssinatura: blocoRes.blocoDescricao
       });
     }
 

@@ -778,9 +778,9 @@ const MissionReportPanel = ({ hidrantes, currentMission, onClose, currentUser, a
       tipo: 'caesb',
       cidade: effectiveCity,
       raRomano: effectiveRaRomano,
-      destinoId: 'CBMDF/COESP/GPCIU/CMD',
+      blocoAssinaturaId: '4773979',
+      blocoAssinaturaNome: 'SUOMA',
       origem: 'CBMDF/COESP/GPCIU/SEHUR',
-      destino: 'CBMDF/COESP/GPCIU/CMD',
       memorandoMinuta: minutaText,
       operador: currentUser?.nome || currentUser?.matricula || 'Gestor SEHUR',
       matricula: currentUser?.matricula || '',
@@ -993,7 +993,7 @@ const MissionReportPanel = ({ hidrantes, currentMission, onClose, currentUser, a
               <span>Pelo Celular Android (App Netuno SEI)</span>
             </div>
             <p className="text-slate-300 text-[11px] leading-relaxed">
-              Para autuar processos, anexar o PDF vetorial CAESB, assinar e tramitar direto pelo celular, utilize o aplicativo dedicado <strong>Netuno SEI</strong> (com navegador SEI integrado):
+              Para autuar processos, anexar o PDF vetorial CAESB, assinar o 1º Memorando e disponibilizar automaticamente o 2º Memorando (COESP) em Bloco de Assinatura direto pelo celular, utilize o aplicativo dedicado <strong>Netuno SEI</strong> (com navegador SEI integrado):
             </p>
             <a
               href="/downloads/Netuno-SEI.apk"

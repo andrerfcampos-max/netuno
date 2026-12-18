@@ -1,15 +1,15 @@
 // content.js - Motor de Automação Netuno SEI Integrator (Executado no SEI/SIP DF - Chrome Desktop & Android App M3)
 
 (function () {
-if (window.__NETUNO_SEI_MOTOR_V26__) {
+if (window.__NETUNO_SEI_MOTOR_V28__) {
   if (typeof window.__netunoRefreshSeiWidget === 'function') {
     window.__netunoRefreshSeiWidget();
   }
   return;
 }
-window.__NETUNO_SEI_MOTOR_V26__ = true;
+window.__NETUNO_SEI_MOTOR_V28__ = true;
 
-console.log('[Netuno SEI Ext v2.6] Content Script Ativo em:', window.location.href);
+console.log('[Netuno SEI Ext v2.8] Content Script Ativo em:', window.location.href);
 
 // Catálogo Oficial das 35 Regiões Administrativas do DF e Numeração Romana
 const RA_CATALOG = [
@@ -50,12 +50,23 @@ const RA_CATALOG = [
   { name: 'Vicente Pires', roman: 'XXX' }
 ];
 
-const DEFAULT_DESTINO_ID = 'CBMDF/COESP/GPCIU/CMD';
-const DESTINO_UNIDADES = [
-  { id: 'CBMDF/COESP/GPCIU/CMD', sigla: 'CBMDF/COESP/GPCIU/CMD', descricao: 'CBMDF/COESP/GPCIU/CMD - Comando do GPCIU' },
-  { id: '110037655', sigla: 'CBMDF/DIVIS/SEHUR/SUTEC', descricao: 'CBMDF/DIVIS/SEHUR/SUTEC - Subseção Técnica' },
-  { id: '110001072', sigla: 'CBMDF/COESP/GPCIU/SEHUR', descricao: 'CBMDF/COESP/GPCIU/SEHUR - Seção de Hidrante Urbano' }
+// Bloco de Assinatura padrão (Ambiente de Testes: SUOMA 4773979; após validação: Comandante do GPCIU 5499811)
+const DEFAULT_BLOCO_ID = '4773979';
+const BLOCOS_ASSINATURA = [
+  { id: '4773979', nome: 'SUOMA', descricao: '4773979 - SUOMA (Ambiente de Testes)' },
+  { id: '5499811', nome: 'Comandante do GPCIU', descricao: '5499811 - Comandante do GPCIU (Definitivo)' },
+  { id: '2778588', nome: 'Chefe da SEHUR', descricao: '2778588 - Chefe da SEHUR' },
+  { id: '3622468', nome: 'Diretor de Vistoria', descricao: '3622468 - Diretor de Vistoria' }
 ];
+
+function resolveValidBlocoId(candidateId) {
+  if (!candidateId) return DEFAULT_BLOCO_ID;
+  const val = String(candidateId).trim();
+  const matched = BLOCOS_ASSINATURA.find(b => b.id === val || normalizeSearchStr(b.nome) === normalizeSearchStr(val));
+  if (matched) return matched.id;
+  if (/^\d+$/.test(val)) return val;
+  return DEFAULT_BLOCO_ID;
+}
 
 function normalizeSearchStr(str) {
   return String(str || '')
@@ -334,6 +345,137 @@ function buildSeiMemorandoEditorSections({ cidade, raRomano, ano = new Date().ge
   };
 }
 
+// Gera o texto em texto puro do 2º Memorando (GPCIU/CMD -> Comandante do COESP) com Minuta de Ofício acoplada
+function generateSeiMemorandoCoespText({
+  cidade,
+  raRomano,
+  ano = new Date().getFullYear(),
+  numeroSeiRelatorio = '',
+  numeroSeiMemo1 = '',
+  refMemo1Cabecalho = ''
+}) {
+  const nomeCidade = cidade || 'Distrito Federal';
+  const romano = raRomano || getRARomanByName(nomeCidade);
+  const raSufixo = romano ? ` (RA ${romano})` : '';
+  const cidadeUpper = nomeCidade.toUpperCase();
+  const assuntoLinha = `Solicitação de Manutenção Corretiva em Hidrantes Urbanos de Incêndio - ${romano ? `RA ${romano} ` : ''}${cidadeUpper} - ${ano}.`;
+
+  const docRefRel = numeroSeiRelatorio && String(numeroSeiRelatorio).trim() !== ''
+    ? String(numeroSeiRelatorio).trim()
+    : '[Nº SEI DO RELATÓRIO EXTERNO]';
+  const docRefMemo1 = numeroSeiMemo1 && String(numeroSeiMemo1).trim() !== ''
+    ? String(numeroSeiMemo1).trim()
+    : '[Nº SEI DO 1º MEMORANDO]';
+  const cabecalhoLimpo = refMemo1Cabecalho && String(refMemo1Cabecalho).trim() !== ''
+    ? String(refMemo1Cabecalho).replace(/\s*\(\d+\)\s*$/, '').trim()
+    : 'Memorando CBMDF/COESP/GPCIU/SEHUR';
+
+  return `Ao Senhor Cel. QOBM/Comb. Comandante do COESP.
+
+Assunto: ${assuntoLinha}
+
+Ao tempo em que cumprimento Vossa Senhoria, encaminho o ${cabecalhoLimpo} (${docRefMemo1}) e o respectivo Relatório de Vistoria da Fiscalização (${docRefRel}), que constatam que os hidrantes urbanos de incêndio instalados na Região Administrativa de ${nomeCidade}${raSufixo} encontram-se com alterações, apresentando avarias estruturais e demandando manutenção corretiva imediata por parte da CAESB conforme previsto no Acordo de Cooperação Técnica CAESB/CBMDF.
+
+Solicito remessa ao GABCG para análise e deliberações.
+
+Segue Minuta de Ofício em anexo.
+
+
+MINUTA DE OFÍCIO
+
+Ao Senhor
+Diretor de Operações e Manutenção - Companhia de Saneamento Ambiental do Distrito Federal - CAESB
+
+Assunto: ${assuntoLinha}
+Referência: Relatório de Vistoria da Fiscalização (${docRefRel})
+
+Senhor Diretor,
+
+Cumprimentando-o cordialmente, dirijo-me a Vossa Senhoria para solicitar a atenção dessa Companhia quanto à premente necessidade de manutenção corretiva e/ou substituição de aparelho na rede de hidrantes urbanos de incêndio instalados na Região Administrativa de ${nomeCidade}${raSufixo}.
+
+Durante vistoria técnica, constatou-se que os hidrantes situados em ${nomeCidade}, encontram-se com avarias e necessidade de manutenção corretiva imediata.
+
+A plena funcionalidade dos referidos dispositivos é indispensável para garantir o suprimento ininterrupto e célere de água às viaturas operacionais em caso de sinistros, sendo medida crucial para a salvaguarda de vidas e proteção ao patrimônio na localidade.
+
+Dessa forma, solicito os valorosos préstimos dessa Companhia para a adoção das providências necessárias visando a regularização dos componentes. O Relatório de Vistoria da Fiscalização (${docRefRel}) segue com as informações pertinentes para subsidiar as equipes técnicas em campo.
+
+Renovo, na oportunidade, os protestos de elevada estima e consideração institucional.
+
+Atenciosamente,
+Moisés Alves BARCELOS - Cel QOBM/Comb.
+Comandante-Geral do CBMDF
+
+Atenciosamente,`;
+}
+
+// Gera as 4 seções editáveis oficiais do Editor SEI-GDF para o 2º Memorando ao Comandante do COESP (Série 165)
+function buildSeiMemorandoCoespEditorSections({
+  cidade,
+  raRomano,
+  ano = new Date().getFullYear(),
+  numeroSeiRelatorio = '',
+  numeroSeiMemo1 = '',
+  refMemo1Cabecalho = ''
+}) {
+  const nomeCidade = cidade || 'Distrito Federal';
+  const romano = raRomano || getRARomanByName(nomeCidade);
+  const raSufixo = romano ? ` (RA ${romano})` : '';
+  const cidadeUpper = nomeCidade.toUpperCase();
+  const assuntoLinha = `Solicitação de Manutenção Corretiva em Hidrantes Urbanos de Incêndio - ${romano ? `RA ${romano} ` : ''}${cidadeUpper} - ${ano}.`;
+
+  const docRefRel = numeroSeiRelatorio && String(numeroSeiRelatorio).trim() !== ''
+    ? String(numeroSeiRelatorio).trim()
+    : '[Nº SEI DO RELATÓRIO EXTERNO]';
+  const docRefMemo1 = numeroSeiMemo1 && String(numeroSeiMemo1).trim() !== ''
+    ? String(numeroSeiMemo1).trim()
+    : '[Nº SEI DO 1º MEMORANDO]';
+  const cabecalhoLimpo = refMemo1Cabecalho && String(refMemo1Cabecalho).trim() !== ''
+    ? String(refMemo1Cabecalho).replace(/\s*\(\d+\)\s*$/, '').trim()
+    : 'Memorando CBMDF/COESP/GPCIU/SEHUR';
+
+  // Seção txaEditor_15168 (title: "Destinatário")
+  const destinatarioHtml = `<p class="I02_Justificado_12">Ao Senhor Cel. QOBM/Comb. Comandante do COESP.</p>\n`;
+
+  // Seção txaEditor_15170 (title: "Assunto")
+  const assuntoHtml = `<p class="I02_Justificado_12">Assunto: ${assuntoLinha}</p>\n`;
+
+  // Seção txaEditor_15172 (title: "Corpo do Texto")
+  const corpoHtml = [
+    `<p class="I01_Justificado_Recuo_Primeira_Linha">Ao tempo em que cumprimento Vossa Senhoria, encaminho o ${cabecalhoLimpo} (${docRefMemo1}) e o respectivo Relatório de Vistoria da Fiscalização (${docRefRel}), que constatam que os hidrantes urbanos de incêndio instalados na Região Administrativa de ${nomeCidade}${raSufixo} encontram-se com alterações, apresentando avarias estruturais e demandando manutenção corretiva imediata por parte da CAESB conforme previsto no Acordo de Cooperação Técnica CAESB/CBMDF.</p>`,
+    `<p class="I01_Justificado_Recuo_Primeira_Linha">Solicito remessa ao GABCG para análise e deliberações.</p>`,
+    `<p class="I01_Justificado_Recuo_Primeira_Linha">Segue Minuta de Ofício em anexo.</p>`,
+    `<p class="I02_Justificado_12">&nbsp;</p>`,
+    `<p class="I03_Centralizado_12"><strong>MINUTA DE OFÍCIO</strong></p>`,
+    `<p class="I02_Justificado_12">&nbsp;</p>`,
+    `<p class="I02_Justificado_12">Ao Senhor</p>`,
+    `<p class="I02_Justificado_12">Diretor de Operações e Manutenção - Companhia de Saneamento Ambiental do Distrito Federal - CAESB</p>`,
+    `<p class="I02_Justificado_12">&nbsp;</p>`,
+    `<p class="I02_Justificado_12">Assunto: ${assuntoLinha}</p>`,
+    `<p class="I02_Justificado_12">Referência: Relatório de Vistoria da Fiscalização (${docRefRel})</p>`,
+    `<p class="I02_Justificado_12">&nbsp;</p>`,
+    `<p class="I02_Justificado_12">Senhor Diretor,</p>`,
+    `<p class="I01_Justificado_Recuo_Primeira_Linha">Cumprimentando-o cordialmente, dirijo-me a Vossa Senhoria para solicitar a atenção dessa Companhia quanto à premente necessidade de manutenção corretiva e/ou substituição de aparelho na rede de hidrantes urbanos de incêndio instalados na Região Administrativa de ${nomeCidade}${raSufixo}.</p>`,
+    `<p class="I01_Justificado_Recuo_Primeira_Linha">Durante vistoria técnica, constatou-se que os hidrantes situados em ${nomeCidade}, encontram-se com avarias e necessidade de manutenção corretiva imediata.</p>`,
+    `<p class="I01_Justificado_Recuo_Primeira_Linha">A plena funcionalidade dos referidos dispositivos é indispensável para garantir o suprimento ininterrupto e célere de água às viaturas operacionais em caso de sinistros, sendo medida crucial para a salvaguarda de vidas e proteção ao patrimônio na localidade.</p>`,
+    `<p class="I01_Justificado_Recuo_Primeira_Linha">Dessa forma, solicito os valorosos préstimos dessa Companhia para a adoção das providências necessárias visando a regularização dos componentes. O Relatório de Vistoria da Fiscalização (${docRefRel}) segue com as informações pertinentes para subsidiar as equipes técnicas em campo.</p>`,
+    `<p class="I01_Justificado_Recuo_Primeira_Linha">Renovo, na oportunidade, os protestos de elevada estima e consideração institucional.</p>`,
+    `<p class="I02_Justificado_12">&nbsp;</p>`,
+    `<p class="I03_Centralizado_12">Atenciosamente,</p>`,
+    `<p class="I03_Centralizado_12">Moisés Alves BARCELOS - Cel QOBM/Comb.</p>`,
+    `<p class="I03_Centralizado_12">Comandante-Geral do CBMDF</p>`
+  ].join('\n\n') + '\n';
+
+  // Seção txaEditor_15174 (title: "Fecho")
+  const fechoHtml = `<p class="I03_Centralizado_12">Atenciosamente,</p>\n`;
+
+  return {
+    destinatarioHtml,
+    assuntoHtml,
+    corpoHtml,
+    fechoHtml
+  };
+}
+
 // Converte string Base64 pura (ou DataURL) diretamente em Blob PDF sem depender de fetch()
 function base64ToPdfBlob(base64Str) {
   const cleanBase64 = String(base64Str || '').replace(/^data:[^;]+;base64,/, '').trim();
@@ -483,8 +625,11 @@ function updateWidgetPackageUI(pkg) {
     }
   }
 
-  if (selectDestino && activePackage?.destinoId) {
-    selectDestino.value = activePackage.destinoId;
+  if (selectDestino) {
+    const validBloco = resolveValidBlocoId(activePackage?.blocoAssinaturaId || activePackage?.blocoId);
+    if (validBloco) {
+      selectDestino.value = validBloco;
+    }
   }
 
   if (fileInfoEl) {
@@ -553,7 +698,7 @@ function renderFloatingCard(pkg) {
   `;
 
   const currentCity = activePackage?.cidade || '';
-  const currentDestinoId = activePackage?.destinoId || DEFAULT_DESTINO_ID;
+  const currentBlocoId = resolveValidBlocoId(activePackage?.blocoAssinaturaId || activePackage?.blocoId);
 
   const placeholderOption = `<option value="" ${!currentCity ? 'selected' : ''}>— Detectada automaticamente pelo PDF —</option>`;
   const raOptionsHtml = placeholderOption + RA_CATALOG.map(ra => {
@@ -561,9 +706,9 @@ function renderFloatingCard(pkg) {
     return `<option value="${ra.name}" ${sel}>${ra.name} (RA ${ra.roman})</option>`;
   }).join('');
 
-  const destinoOptionsHtml = DESTINO_UNIDADES.map(u => {
-    const sel = u.id === currentDestinoId ? 'selected' : '';
-    return `<option value="${u.id}" ${sel}>${u.descricao}</option>`;
+  const destinoOptionsHtml = BLOCOS_ASSINATURA.map(b => {
+    const sel = b.id === currentBlocoId ? 'selected' : '';
+    return `<option value="${b.id}" ${sel}>${b.descricao}</option>`;
   }).join('');
 
   floatingWidgetContainer.innerHTML = `
@@ -616,7 +761,7 @@ function renderFloatingCard(pkg) {
 
         <div>
           <label style="display: block; color: #94a3b8; font-size: 10.5px; text-transform: uppercase; font-weight: 700; margin-bottom: 3px;">
-            3. Unidade de Destino para Tramitação:
+            3. Bloco de Assinatura (2º Memorando COESP):
           </label>
           <select id="select-netuno-destino" style="width: 100%; background: #1e293b; color: #38bdf8; border: 1px solid #475569; border-radius: 7px; padding: 6px 8px; font-size: 11.5px; font-weight: 600; outline: none;">
             ${destinoOptionsHtml}
@@ -713,7 +858,7 @@ function renderFloatingCard(pkg) {
         fileName: file.name,
         fileSize: file.size,
         pdfBase64: base64,
-        destinoId: selectDestino.value || DEFAULT_DESTINO_ID,
+        blocoAssinaturaId: resolveValidBlocoId(selectDestino.value),
         memorandoMinuta: generateSeiMemorandoMinutaText({ cidade: chosenCity, raRomano: chosenRoman }),
         dataCriacao: new Date().toISOString(),
         uploadedAt: Date.now(),
@@ -737,18 +882,18 @@ function renderFloatingCard(pkg) {
       ...(activePackage || {}),
       cidade: chosenCity,
       raRomano: chosenRoman,
-      destinoId: selectDestino.value || DEFAULT_DESTINO_ID,
+      blocoAssinaturaId: resolveValidBlocoId(selectDestino.value),
       memorandoMinuta: generateSeiMemorandoMinutaText({ cidade: chosenCity, raRomano: chosenRoman })
     };
     saveActivePackageToStorage(updatedPkg);
     updateWidgetPackageUI(updatedPkg);
   });
 
-  // Ao trocar a Unidade de Destino
+  // Ao trocar o Bloco de Assinatura
   selectDestino.addEventListener('change', () => {
     const updatedPkg = {
       ...(activePackage || {}),
-      destinoId: selectDestino.value
+      blocoAssinaturaId: resolveValidBlocoId(selectDestino.value)
     };
     saveActivePackageToStorage(updatedPkg);
   });
@@ -776,13 +921,13 @@ function renderFloatingCard(pkg) {
 function executePlayWithLoadedPackage() {
   const selectRa = document.getElementById('select-netuno-ra');
   const selectDestino = document.getElementById('select-netuno-destino');
-  const chosenDestinoId = selectDestino?.value || activePackage?.destinoId || DEFAULT_DESTINO_ID;
+  const chosenBlocoId = resolveValidBlocoId(selectDestino?.value || activePackage?.blocoAssinaturaId || activePackage?.blocoId);
 
   const finalCity = activePackage.cidade || selectRa?.value || 'Brasília';
   const finalRoman = activePackage.raRomano || getRARomanByName(finalCity);
   activePackage.cidade = finalCity;
   activePackage.raRomano = finalRoman;
-  activePackage.destinoId = chosenDestinoId;
+  activePackage.blocoAssinaturaId = chosenBlocoId;
   activePackage.memorandoMinuta = generateSeiMemorandoMinutaText({ cidade: finalCity, raRomano: finalRoman });
   saveActivePackageToStorage(activePackage);
   updateWidgetPackageUI(activePackage);
@@ -1328,12 +1473,131 @@ function parseProcedimentoVisualizar(htmlProcVis, baseUrl) {
     });
   }
 
+  // 5. Links assinados de "Incluir em Bloco de Assinatura" por documento (acao=bloco_escolher&...&id_documento=XXXX)
+  const linksBlocoPorDoc = {};
+  const regexBlocoLinks = /controlador\.php\?acao=bloco_escolher[^"'\s<>]+/gi;
+  let matchBlocoLink;
+  while ((matchBlocoLink = regexBlocoLinks.exec(htmlProcVis)) !== null) {
+    const rawBlocoUrl = matchBlocoLink[0];
+    const mDoc = rawBlocoUrl.match(/id_documento=(\d+)/i);
+    if (mDoc) {
+      linksBlocoPorDoc[mDoc[1]] = resolveSeiUrl(rawBlocoUrl, baseUrl);
+    }
+  }
+
+  // 6. Sigla da unidade geradora de cada documento (new infraArvoreAcao("UNIDADE_GERADORA", "UG...", "idDoc", ..., "CBMDF/COESP/GPCIU/SEHUR"))
+  const unidadesGeradoras = {};
+  const regexUg = /new\s+infraArvoreAcao\s*\(\s*"UNIDADE_GERADORA"\s*,\s*"[^"]*"\s*,\s*"(\d+)"[^\n]*?"([^"\n]+)"\s*\)/gi;
+  let matchUg;
+  while ((matchUg = regexUg.exec(htmlProcVis)) !== null) {
+    unidadesGeradoras[matchUg[1]] = matchUg[2];
+  }
+
   return {
     numeroProcesso,
     urlEscolherDoc,
     urlEnviarProc,
-    documentos
+    documentos,
+    linksBlocoPorDoc,
+    unidadesGeradoras
   };
+}
+
+// Extrai o cabeçalho real gerado pelo SEI (ex: "Memorando Nº 24/2026 - CBMDF/COESP/GPCIU/SEHUR") das seções do Editor SEI
+function extractMemorandoHeaderFromEditorDoc(docEditor) {
+  if (!docEditor) return '';
+  const textareas = Array.from(docEditor.querySelectorAll('textarea'));
+  for (const ta of textareas) {
+    const rawContent = ta.value || ta.textContent || '';
+    if (!rawContent || !/memorando/i.test(rawContent)) continue;
+    try {
+      const innerDoc = new DOMParser().parseFromString(rawContent, 'text/html');
+      const plain = (innerDoc.body?.textContent || '')
+        .replace(/\u00a0/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+      const m = plain.match(/Memorando\s+N[º°o.]?\s*\d+\/\d{4}\s*-\s*[A-Za-z0-9/_-]+/i);
+      if (m) {
+        return m[0].replace(/\s*-\s*/, ' - ').trim();
+      }
+    } catch (_) {}
+  }
+  return '';
+}
+
+// Preenche e salva automaticamente as 4 seções editáveis do modelo Memorando (Série 165) no CKEditor do SEI 4.1.5
+async function preencherEditorMemorandoSei(urlEditor, editorSections, descricaoLog) {
+  let editorAutoSaved = false;
+  let headerMemorando = '';
+  if (!urlEditor) {
+    return { editorAutoSaved, headerMemorando };
+  }
+
+  const resPageEditor = await safeFetch(urlEditor, {}, `Carregar Editor (${descricaoLog})`);
+  const htmlEditor = await resPageEditor.text();
+  const docEditor = new DOMParser().parseFromString(htmlEditor, 'text/html');
+  headerMemorando = extractMemorandoHeaderFromEditorDoc(docEditor);
+
+  const formEditor = getSeiWorkForm(docEditor, 'form#frmEditor');
+  if (!formEditor || !formEditor.getAttribute('action')) {
+    return { editorAutoSaved, headerMemorando };
+  }
+
+  const postEditorData = serializeSeiForm(formEditor);
+
+  // No SEI 4.1.5, cada seção txaEditor_XXXXX tem title e readOnly configurados via CKEDITOR.replace('txaEditor_XXXXX', {...})
+  const regexCk = /CKEDITOR\.replace\s*\(\s*['"](txaEditor_\d+)['"]\s*,\s*\{([^\n]+)\}\s*\)/gi;
+  let matchCk;
+  let mappedCount = 0;
+
+  while ((matchCk = regexCk.exec(htmlEditor)) !== null) {
+    const fieldName = matchCk[1];
+    const configStr = matchCk[2];
+    const titleMatch = configStr.match(/title\s*:\s*["']([^"']+)["']/i);
+    const readOnlyMatch = configStr.match(/["']?readOnly["']?\s*:\s*(true|false)/i);
+    const isReadOnly = readOnlyMatch ? readOnlyMatch[1].toLowerCase() === 'true' : false;
+    const normTitle = normalizeSearchStr(titleMatch ? titleMatch[1] : '');
+
+    if (!isReadOnly) {
+      if (normTitle.includes('destinatario') || fieldName === 'txaEditor_15168') {
+        postEditorData.set(fieldName, editorSections.destinatarioHtml);
+        mappedCount++;
+      } else if (normTitle.includes('assunto') || fieldName === 'txaEditor_15170') {
+        postEditorData.set(fieldName, editorSections.assuntoHtml);
+        mappedCount++;
+      } else if (normTitle.includes('corpo') || normTitle.includes('texto') || fieldName === 'txaEditor_15172') {
+        postEditorData.set(fieldName, editorSections.corpoHtml);
+        mappedCount++;
+      } else if (normTitle.includes('fecho') || fieldName === 'txaEditor_15174') {
+        postEditorData.set(fieldName, editorSections.fechoHtml);
+        mappedCount++;
+      }
+    }
+  }
+
+  // Fallback direto pelos nomes de campos do modelo Memorando GDF caso o regex não case
+  if (mappedCount === 0) {
+    if (postEditorData.has('txaEditor_15168')) postEditorData.set('txaEditor_15168', editorSections.destinatarioHtml);
+    if (postEditorData.has('txaEditor_15170')) postEditorData.set('txaEditor_15170', editorSections.assuntoHtml);
+    if (postEditorData.has('txaEditor_15172')) postEditorData.set('txaEditor_15172', editorSections.corpoHtml);
+    if (postEditorData.has('txaEditor_15174')) postEditorData.set('txaEditor_15174', editorSections.fechoHtml);
+  }
+
+  const actionEditor = resolveSeiUrl(formEditor.getAttribute('action'), urlEditor);
+  const resSaveEditor = await safeFetch(actionEditor, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=iso-8859-1' },
+    body: encodeSeiFormParams(postEditorData)
+  }, `Salvar Texto no Editor SEI (${descricaoLog})`);
+
+  const txtSaveEditor = (await resSaveEditor.text()).trim();
+  logAutomation(`Resposta do salvamento do Editor SEI (${descricaoLog}):`, txtSaveEditor.slice(0, 80));
+
+  if (/^OK\b/i.test(txtSaveEditor) || (resSaveEditor.ok && !extractSeiErrorMessage(txtSaveEditor))) {
+    editorAutoSaved = true;
+  }
+
+  return { editorAutoSaved, headerMemorando };
 }
 
 // Motor Principal de Automação no SEI (Seguindo 100% o Gabarito Oficial SEI 4.1.5)
@@ -1676,131 +1940,95 @@ async function executeFullAutomation(pkg) {
     const matchVerifAss = textSaveMemo.match(/controlador_ajax\.php\?acao_ajax=documento_verificar_assinatura[^"'\s<>)]+/i);
     const urlVerificarAssinatura = matchVerifAss ? resolveSeiUrl(matchVerifAss[0], resSaveMemo.url) : null;
 
-    // Atualiza árvore após o Memorando (Entry 1146 do Gabarito) para pegar o número SEI do Memorando e link de tramitação
+    // Atualiza árvore após o 1º Memorando (Entry 1146 do Gabarito) para pegar o número SEI e sigla da unidade geradora
     let tituloMemorando = `Memorando (ID ${idDocumentoMemo})`;
+    let numeroSeiMemo1 = idDocumentoMemo;
+    let siglaUnidadeMemo1 = siglaUnidadeUpload || 'CBMDF/COESP/GPCIU/SEHUR';
     let urlProcVis3Saved = null;
     const matchProcVis3 = textSaveMemo.match(/controlador\.php\?acao=procedimento_visualizar[^"'\s<>]*id_documento=\d+[^"'\s<>]*/i) ||
                           textSaveMemo.match(/controlador\.php\?acao=procedimento_visualizar[^"'\s<>]+/i);
     if (matchProcVis3) {
       try {
         urlProcVis3Saved = resolveSeiUrl(matchProcVis3[0], resSaveMemo.url);
-        const resProcVis3 = await safeFetch(urlProcVis3Saved, {}, 'Atualizar Árvore após Memorando');
+        const resProcVis3 = await safeFetch(urlProcVis3Saved, {}, 'Atualizar Árvore após 1º Memorando');
         const htmlProcVis3 = await resProcVis3.text();
         const arvoreInfo3 = parseProcedimentoVisualizar(htmlProcVis3, urlProcVis3Saved);
+        if (arvoreInfo3.urlEscolherDoc) urlEscolherDoc = arvoreInfo3.urlEscolherDoc;
         if (arvoreInfo3.urlEnviarProc) urlTramitar = arvoreInfo3.urlEnviarProc;
+        if (arvoreInfo3.unidadesGeradoras?.[idDocumentoMemo]) {
+          siglaUnidadeMemo1 = arvoreInfo3.unidadesGeradoras[idDocumentoMemo];
+        }
         const memoNode = arvoreInfo3.documentos.find(d => d.idDocumento === idDocumentoMemo);
-        if (memoNode && memoNode.tituloCompleto) {
-          tituloMemorando = memoNode.tituloCompleto;
+        if (memoNode) {
+          if (memoNode.tituloCompleto) tituloMemorando = memoNode.tituloCompleto;
+          if (memoNode.numeroSei) numeroSeiMemo1 = memoNode.numeroSei;
         }
       } catch (_) {}
     }
 
-    // Preenche e salva automaticamente as seções editáveis do Memorando no Editor do SEI (Entry 20 & 21 do HAT)
+    // Preenche e salva automaticamente as seções editáveis do 1º Memorando (SEHUR -> GPCIU) no Editor do SEI
     let editorAutoSaved = false;
+    let refMemo1Cabecalho = '';
     if (urlEditor) {
       try {
-        updateStatus('⏳ 3/4: Inserindo texto modelo oficial no Editor do Memorando...', '#38bdf8');
-        const resPageEditor = await safeFetch(urlEditor, {}, 'Carregar Editor do Memorando');
-        const htmlEditor = await resPageEditor.text();
-        const docEditor = new DOMParser().parseFromString(htmlEditor, 'text/html');
-        const formEditor = getSeiWorkForm(docEditor, 'form#frmEditor');
-
-        if (formEditor && formEditor.getAttribute('action')) {
-          const postEditorData = serializeSeiForm(formEditor);
-          const editorSections = buildSeiMemorandoEditorSections({
-            cidade,
-            raRomano,
-            ano,
-            numeroSeiRelatorio
-          });
-
-          // No SEI 4.1.5, cada seção txaEditor_XXXXX tem title e readOnly configurados via CKEDITOR.replace('txaEditor_XXXXX', {...})
-          const regexCk = /CKEDITOR\.replace\s*\(\s*['"](txaEditor_\d+)['"]\s*,\s*\{([^\n]+)\}\s*\)/gi;
-          let matchCk;
-          let mappedCount = 0;
-
-          while ((matchCk = regexCk.exec(htmlEditor)) !== null) {
-            const fieldName = matchCk[1];
-            const configStr = matchCk[2];
-            const titleMatch = configStr.match(/title\s*:\s*["']([^"']+)["']/i);
-            const readOnlyMatch = configStr.match(/["']?readOnly["']?\s*:\s*(true|false)/i);
-            const isReadOnly = readOnlyMatch ? readOnlyMatch[1].toLowerCase() === 'true' : false;
-            const normTitle = normalizeSearchStr(titleMatch ? titleMatch[1] : '');
-
-            if (!isReadOnly) {
-              if (normTitle.includes('destinatario') || fieldName === 'txaEditor_15168') {
-                postEditorData.set(fieldName, editorSections.destinatarioHtml);
-                mappedCount++;
-              } else if (normTitle.includes('assunto') || fieldName === 'txaEditor_15170') {
-                postEditorData.set(fieldName, editorSections.assuntoHtml);
-                mappedCount++;
-              } else if (normTitle.includes('corpo') || normTitle.includes('texto') || fieldName === 'txaEditor_15172') {
-                postEditorData.set(fieldName, editorSections.corpoHtml);
-                mappedCount++;
-              } else if (normTitle.includes('fecho') || fieldName === 'txaEditor_15174') {
-                postEditorData.set(fieldName, editorSections.fechoHtml);
-                mappedCount++;
-              }
-            }
-          }
-
-          // Fallback direto pelos nomes de campos do modelo Memorando GDF caso o regex não case
-          if (mappedCount === 0) {
-            if (postEditorData.has('txaEditor_15168')) postEditorData.set('txaEditor_15168', editorSections.destinatarioHtml);
-            if (postEditorData.has('txaEditor_15170')) postEditorData.set('txaEditor_15170', editorSections.assuntoHtml);
-            if (postEditorData.has('txaEditor_15172')) postEditorData.set('txaEditor_15172', editorSections.corpoHtml);
-            if (postEditorData.has('txaEditor_15174')) postEditorData.set('txaEditor_15174', editorSections.fechoHtml);
-          }
-
-          const actionEditor = resolveSeiUrl(formEditor.getAttribute('action'), urlEditor);
-          const resSaveEditor = await safeFetch(actionEditor, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=iso-8859-1' },
-            body: encodeSeiFormParams(postEditorData)
-          }, 'Salvar Texto no Editor SEI');
-          const txtSaveEditor = (await resSaveEditor.text()).trim();
-          logAutomation('Resposta do salvamento do Editor SEI:', txtSaveEditor.slice(0, 80));
-
-          if (/^OK\b/i.test(txtSaveEditor) || (resSaveEditor.ok && !extractSeiErrorMessage(txtSaveEditor))) {
-            editorAutoSaved = true;
-          }
+        updateStatus('⏳ 3/4: Inserindo texto modelo oficial no Editor do 1º Memorando (GPCIU)...', '#38bdf8');
+        const editorSections1 = buildSeiMemorandoEditorSections({
+          cidade,
+          raRomano,
+          ano,
+          numeroSeiRelatorio
+        });
+        const edRes1 = await preencherEditorMemorandoSei(urlEditor, editorSections1, '1º Memorando (GPCIU)');
+        editorAutoSaved = edRes1.editorAutoSaved;
+        if (edRes1.headerMemorando) {
+          refMemo1Cabecalho = edRes1.headerMemorando;
         }
       } catch (errEd) {
         logAutomation('Aviso ao salvar automaticamente no editor (disponível via botão): ' + errEd.message);
       }
     }
 
+    // Fallback determinístico para o cabeçalho do 1º Memorando (ex: "Memorando Nº 24/2026 - CBMDF/COESP/GPCIU/SEHUR")
+    if (!refMemo1Cabecalho) {
+      const mSeq = String(tituloMemorando || '').match(/Memorando\s+(?:N[º°o.]?\s*)?(\d+)/i);
+      if (mSeq) {
+        refMemo1Cabecalho = `Memorando Nº ${mSeq[1]}/${ano} - ${siglaUnidadeMemo1}`;
+      } else {
+        refMemo1Cabecalho = `Memorando - ${siglaUnidadeMemo1}`;
+      }
+    }
+
     // =========================================================================
-    // ETAPA 4: Painel de Conclusão, Assinatura e Envio Automático para Destino (Entry 1607 -> 1661)
+    // ETAPA 4: Assinatura do 1º Memorando -> Geração do 2º Memorando (COESP) e Inclusão no Bloco de Assinatura
     // =========================================================================
-    const destinoEscolhidoId = document.getElementById('select-netuno-destino')?.value || pkg.destinoId || DEFAULT_DESTINO_ID;
-    const destinoObj = DESTINO_UNIDADES.find(u => u.id === destinoEscolhidoId) || DESTINO_UNIDADES[0];
+    const blocoEscolhidoId = resolveValidBlocoId(document.getElementById('select-netuno-destino')?.value || pkg.blocoAssinaturaId || pkg.blocoId);
+    const blocoObj = BLOCOS_ASSINATURA.find(b => b.id === blocoEscolhidoId) || BLOCOS_ASSINATURA[0];
 
     const area = document.getElementById('netuno-status-area');
     if (area) {
       area.innerHTML = `
         <div style="color: #34d399; font-weight: bold; margin-bottom: 6px;">
-          ✅ Processo e Memorando preenchidos com sucesso!
+          ✅ Processo e 1º Memorando (GPCIU) gerados!
         </div>
         <div style="color: #cbd5e1; font-size: 11px; margin-bottom: 8px; line-height: 1.45;">
           Processo: <strong style="color: white; font-family: monospace;">${numeroProcesso}</strong><br/>
           Cidade/RA: <strong style="color: #a7f3d0;">${cidade}${raRomano ? ` (RA ${raRomano})` : ''}</strong><br/>
           Relatório CAESB: <strong style="color: #38bdf8; font-family: monospace;">Nº SEI ${numeroSeiRelatorio}</strong><br/>
-          Documento: <strong style="color: #a7f3d0;">${tituloMemorando}</strong><br/>
-          <span id="netuno-assinatura-feedback" style="color: #fcd34d; font-size: 10.5px;">✍️ Assine na janela aberta: assim que assinar, a janela fechará e o processo será enviado automaticamente para <strong>${destinoObj.sigla}</strong>!</span>
+          1º Memorando: <strong style="color: #a7f3d0;">${tituloMemorando}</strong><br/>
+          <span id="netuno-assinatura-feedback" style="color: #fcd34d; font-size: 10.5px;">✍️ Assine o 1º Memorando na janela aberta: assim que assinar, o Netuno criará automaticamente o <strong>2º Memorando ao COESP</strong> e o disponibilizará no Bloco <strong>${blocoObj.nome} (${blocoObj.id})</strong>!</span>
         </div>
 
         <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 7px;">
           <button id="btn-abrir-editor-sei" style="padding: 7px; background: #334155; border: 1px solid #475569; border-radius: 6px; color: #f8fafc; font-weight: 600; cursor: pointer; font-size: 11px;">
-            ✏️ Abrir Editor Memorando
+            ✏️ Editor 1º Memorando
           </button>
           <button id="btn-abrir-assinatura-sei" style="padding: 7px; background: #0f766e; border: 1px solid #14b8a6; border-radius: 6px; color: #f8fafc; font-weight: 600; cursor: pointer; font-size: 11px;">
-            ✍️ Assinar Memorando
+            ✍️ Assinar 1º Memorando
           </button>
         </div>
 
         <button id="btn-tramitar-final" style="width: 100%; padding: 9px; background: #0284c7; border: none; border-radius: 7px; color: white; font-weight: bold; cursor: pointer; font-size: 11.5px; box-shadow: 0 4px 12px rgba(2,132,199,0.4); margin-bottom: 6px;">
-          🚀 Enviar Processo Agora para ${destinoObj.sigla}
+          🚀 Gerar 2º Memorando (COESP) e Incluir no Bloco ${blocoObj.nome}
         </button>
 
         <button id="btn-abrir-processo-tela" style="width: 100%; padding: 6px; background: transparent; border: 1px solid #475569; border-radius: 6px; color: #94a3b8; font-weight: 600; cursor: pointer; font-size: 10.5px;">
@@ -1832,8 +2060,11 @@ async function executeFullAutomation(pkg) {
       const btnTram = document.getElementById('btn-tramitar-final');
       if (btnTram) {
         btnTram.onclick = async () => {
-          const currentDestId = document.getElementById('select-netuno-destino')?.value || destinoEscolhidoId;
-          await tramitarProcessoFinal(idProcedimento, numeroProcesso, urlTramitar, currentDestId, urlProcedimentoTrabalhar, urlProcVis3Saved);
+          const currentBloco = resolveValidBlocoId(document.getElementById('select-netuno-destino')?.value || blocoEscolhidoId);
+          if (pendingTramitacaoContext) {
+            pendingTramitacaoContext.blocoAssinaturaId = currentBloco;
+            await gerarSegundoMemorandoEIncluirNoBloco(pendingTramitacaoContext);
+          }
         };
       }
 
@@ -1847,22 +2078,35 @@ async function executeFullAutomation(pkg) {
       }
     }
 
-    // Assim que o Processo, PDF Externo e Memorando foram gerados no SEI, consome/limpa o PDF carregado para nunca repetir em outro processo
+    // Assim que o Processo, PDF Externo e 1º Memorando foram gerados no SEI, consome/limpa o PDF carregado para nunca repetir em outro processo
     clearCurrentLoadedFile();
 
-    // Registra o contexto ativo para envio automático imediato assim que o Memorando for assinado
+    // Registra o contexto ativo para geração automática do 2º Memorando (COESP) e inclusão no Bloco assim que o 1º Memorando for assinado
     registerAutoTramitacaoOnSign({
       idProcedimento,
-      idDocumentoMemo,
+      idDocumentoMemo1: idDocumentoMemo,
+      tituloMemorando1: tituloMemorando,
+      numeroSeiMemo1,
+      refMemo1Cabecalho,
+      numeroSeiRelatorio,
       numeroProcesso,
-      urlTramitar,
-      destinoId: destinoEscolhidoId,
+      cidade,
+      raRomano,
+      ano,
+      dataHoje,
+      urlEscolherDoc,
+      blocoAssinaturaId: blocoEscolhidoId,
       urlProcedimentoTrabalhar,
       urlProcVis3: urlProcVis3Saved,
-      urlVerificarAssinatura
+      urlVerificarAssinatura,
+      idDocumentoMemo2: null,
+      tituloMemorando2: null,
+      numeroSeiMemo2: null,
+      urlEditorMemo2: null,
+      urlBlocoEscolherMemo2: null
     });
 
-    // Abre automaticamente a janela de Assinatura (com fechamento e tramitação automáticos após assinar)
+    // Abre automaticamente a janela de Assinatura do 1º Memorando (com fechamento e Etapa 4 automáticos após assinar)
     if (urlAssinatura && editorAutoSaved) {
       openSeiSignaturePopup(urlAssinatura);
     } else if (urlEditor) {
@@ -1882,7 +2126,7 @@ async function executeFullAutomation(pkg) {
   }
 }
 
-// Referência da janela popup de assinatura e monitor de envio automático pós-assinatura
+// Referência da janela popup de assinatura e monitor de execução automática pós-assinatura
 let janelaAssinaturaRef = null;
 let activeSignWatchInterval = null;
 let pendingTramitacaoContext = null;
@@ -2009,11 +2253,11 @@ function registerAutoTramitacaoOnSign(ctx) {
       return;
     }
 
-    // 1. Verifica via AJAX nativo do SEI se o documento já foi assinado
+    // 1. Verifica via AJAX nativo do SEI se o 1º Memorando já foi assinado
     if (pendingTramitacaoContext.urlVerificarAssinatura) {
       const isSigned = await checkMemorandoSignedViaAjax(pendingTramitacaoContext.urlVerificarAssinatura);
       if (isSigned) {
-        logAutomation('Assinatura detectada via AJAX (documento_verificar_assinatura)! Disparando envio automático para SUTEC...');
+        logAutomation('Assinatura do 1º Memorando detectada via AJAX! Gerando 2º Memorando (COESP) e incluindo no Bloco de Assinatura...');
         await triggerAutoTramitacaoAfterSignature();
         return;
       }
@@ -2025,7 +2269,7 @@ function registerAutoTramitacaoOnSign(ctx) {
       if (pendingTramitacaoContext.urlVerificarAssinatura) {
         const isSignedAfterClose = await checkMemorandoSignedViaAjax(pendingTramitacaoContext.urlVerificarAssinatura);
         if (isSignedAfterClose) {
-          logAutomation('Janela de assinatura fechada e documento assinado! Disparando envio automático para SUTEC...');
+          logAutomation('Janela de assinatura fechada e 1º Memorando assinado! Gerando 2º Memorando (COESP) e incluindo no Bloco...');
           await triggerAutoTramitacaoAfterSignature();
         }
       }
@@ -2051,7 +2295,7 @@ async function triggerAutoTramitacaoAfterSignature() {
 
   const btnAss = document.getElementById('btn-abrir-assinatura-sei');
   if (btnAss) {
-    btnAss.innerHTML = '✅ Memorando Assinado!';
+    btnAss.innerHTML = '✅ 1º Memorando Assinado!';
     btnAss.style.background = '#059669';
     btnAss.style.borderColor = '#34d399';
   }
@@ -2060,22 +2304,15 @@ async function triggerAutoTramitacaoAfterSignature() {
   if (fbEl) {
     fbEl.style.color = '#38bdf8';
     fbEl.style.fontWeight = 'bold';
-    fbEl.textContent = '⏳ Memorando assinado! Enviando processo automaticamente para a unidade de destino...';
+    fbEl.textContent = '⏳ 1º Memorando assinado! Gerando 2º Memorando ao COESP e disponibilizando no Bloco de Assinatura...';
   }
 
   const ctx = pendingTramitacaoContext;
-  const currentDestId = document.getElementById('select-netuno-destino')?.value || ctx.destinoId || DEFAULT_DESTINO_ID;
-  await tramitarProcessoFinal(
-    ctx.idProcedimento,
-    ctx.numeroProcesso,
-    ctx.urlTramitar,
-    currentDestId,
-    ctx.urlProcedimentoTrabalhar,
-    ctx.urlProcVis3
-  );
+  ctx.blocoAssinaturaId = resolveValidBlocoId(document.getElementById('select-netuno-destino')?.value || ctx.blocoAssinaturaId);
+  await gerarSegundoMemorandoEIncluirNoBloco(ctx);
 }
 
-// Escuta notificação da janela popup de assinatura (documento_assinar) para fechá-la imediatamente e enviar o processo para SUTEC
+// Escuta notificação da janela popup de assinatura (documento_assinar) para fechá-la imediatamente e iniciar o 2º Memorando (COESP) + Bloco
 window.addEventListener('message', (event) => {
   if (event.data && event.data.type === 'NETUNO_SEI_ASSINATURA_OK') {
     logAutomation('Evento NETUNO_SEI_ASSINATURA_OK recebido da janela de assinatura!');
@@ -2114,8 +2351,8 @@ function handleSignaturePopupLifecycle() {
       document.body.innerHTML = `
         <div style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:100vh;background:#0f172a;color:#34d399;font-family:sans-serif;text-align:center;padding:20px;">
           <div style="font-size:38px;margin-bottom:10px;">✅</div>
-          <div style="font-size:16px;font-weight:bold;margin-bottom:6px;">Memorando Assinado com Sucesso!</div>
-          <div style="font-size:12px;color:#94a3b8;">Fechando janela e enviando processo para SUTEC...</div>
+          <div style="font-size:16px;font-weight:bold;margin-bottom:6px;">1º Memorando Assinado com Sucesso!</div>
+          <div style="font-size:12px;color:#94a3b8;">Fechando janela, gerando 2º Memorando (COESP) e incluindo no Bloco de Assinatura...</div>
         </div>
       `;
     } catch (_) {}
@@ -2159,142 +2396,379 @@ function handleSignaturePopupLifecycle() {
   }
 }
 
-// Resolve dinamicamente o ID numérico da unidade de destino no SEI (quando configurado por sigla)
-async function resolveDestinoUnidade(destinoObj, docEnviar, htmlEnviar, baseUrl) {
-  if (/^\d+$/.test(String(destinoObj.id || ''))) {
-    return destinoObj;
-  }
+// Localiza a opção correspondente ao Bloco de Assinatura desejado dentro do <select id="selBloco">
+function findBlocoOptionInSelect(docBloco, blocoCfg) {
+  const options = Array.from(docBloco.querySelectorAll('#selBloco option, select[name="selBloco"] option'));
+  const targetId = String(blocoCfg.id || '').trim();
+  const targetNomeNorm = normalizeSearchStr(blocoCfg.nome || '');
 
-  const targetSigla = String(destinoObj.sigla || destinoObj.id || '').trim().toUpperCase();
-
-  // 1. Tenta localizar no <select id="selUnidades"> já presente no formulário
-  const options = Array.from(docEnviar.querySelectorAll('#selUnidades option, select[name="selUnidades"] option'));
   for (const opt of options) {
     const val = String(opt.value || '').trim();
-    const txt = String(opt.textContent || '').trim();
-    if (/^\d+$/.test(val) && txt.toUpperCase().includes(targetSigla)) {
-      return { id: val, sigla: destinoObj.sigla, descricao: txt || destinoObj.descricao };
+    if (!val || val === 'null') continue;
+    if (targetId && val === targetId) {
+      return { id: val, descricao: String(opt.textContent || '').trim() || blocoCfg.descricao };
     }
   }
 
-  // 2. Consulta o endpoint AJAX assinado de autocompletar unidades do SEI
-  const matchAjax = htmlEnviar.match(/controlador_ajax\.php\?acao_ajax=unidade_auto_completar[^"'\s<>)]+/i);
-  if (matchAjax) {
-    const ajaxUrl = resolveSeiUrl(matchAjax[0], baseUrl);
-    const params = new URLSearchParams();
-    params.set('palavras_pesquisa', targetSigla);
-    const resAjax = await safeFetch(ajaxUrl, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=iso-8859-1' },
-      body: encodeSeiFormParams(params)
-    }, `Buscar ID SEI da unidade ${targetSigla}`);
-    const xmlText = await resAjax.text();
-    const xmlDoc = new DOMParser().parseFromString(xmlText, 'text/xml');
-    const items = Array.from(xmlDoc.querySelectorAll('item'));
-    const exactItem = items.find(it => (it.getAttribute('descricao') || '').toUpperCase().includes(targetSigla)) || items[0];
-    const resolvedId = exactItem?.getAttribute('id') || '';
-    const resolvedDesc = exactItem?.getAttribute('descricao') || destinoObj.descricao;
-    if (/^\d+$/.test(resolvedId)) {
-      logAutomation(`Unidade ${targetSigla} resolvida no SEI: ID=${resolvedId} (${resolvedDesc})`);
-      return { id: resolvedId, sigla: destinoObj.sigla, descricao: resolvedDesc };
+  if (targetNomeNorm) {
+    for (const opt of options) {
+      const val = String(opt.value || '').trim();
+      if (!val || val === 'null') continue;
+      const txtNorm = normalizeSearchStr(opt.textContent || '');
+      if (txtNorm.includes(targetNomeNorm)) {
+        return { id: val, descricao: String(opt.textContent || '').trim() || blocoCfg.descricao };
+      }
     }
   }
 
-  throw new Error(`Unidade de destino "${targetSigla}" não encontrada automaticamente no SEI.`);
+  return null;
 }
 
-// Tramitação final do processo seguindo 100% os Entries 1607 -> 1661 do Gabarito (#frmAtividadeListar + hdnIdAtividades)
-async function tramitarProcessoFinal(idProcedimento, numeroProcesso, urlTramitar, destinoId = DEFAULT_DESTINO_ID, urlProcedimentoTrabalhar = null, urlProcVisRefresh = null) {
-  try {
-    const baseDestinoObj = DESTINO_UNIDADES.find(u => u.id === destinoId || u.sigla === destinoId) || DESTINO_UNIDADES[0];
-    updateStatus(`⏳ 4/4: Enviando processo ${numeroProcesso} para ${baseDestinoObj.sigla}...`, '#38bdf8');
+// Monta os parâmetros de POST do formulário #frmBlocoEscolher marcando EXCLUSIVAMENTE o 2º Memorando (Gabarito HAT Entries 332 e 379)
+function buildBlocoEscolherPostParams(formBloco, targetBlocoId, targetDocId, includeDisponibilizarBtn) {
+  const rawParams = serializeSeiForm(formBloco);
+  const docIdStr = String(targetDocId).trim();
 
-    // Atualiza a árvore após a assinatura caso urlProcVisRefresh esteja disponível para garantir link de envio fresco
-    let urlEnviar = urlTramitar;
-    if (urlProcVisRefresh) {
+  // Remove qualquer checkbox de outro documento para garantir que somente o 2º Memorando (COESP) seja incluído no bloco
+  for (const key of Array.from(rawParams.keys())) {
+    if (/^chkDocumentosItem\d+$/i.test(key)) {
+      rawParams.delete(key);
+    }
+  }
+
+  let matchedCheckboxName = null;
+  let alreadyDisabledInRow = false;
+  const checkboxes = Array.from(formBloco.querySelectorAll('input[type="checkbox"][name^="chkDocumentosItem"]'));
+  for (const chk of checkboxes) {
+    if (String(chk.value || '').trim() === docIdStr) {
+      matchedCheckboxName = chk.getAttribute('name');
+      alreadyDisabledInRow = chk.disabled || chk.hasAttribute('disabled');
+      break;
+    }
+  }
+
+  if (!matchedCheckboxName) {
+    const itensStr = rawParams.get('hdnDocumentosItens') || '';
+    const idx = itensStr.split(',').map(s => s.trim()).indexOf(docIdStr);
+    if (idx >= 0) {
+      matchedCheckboxName = `chkDocumentosItem${idx}`;
+    } else {
+      matchedCheckboxName = 'chkDocumentosItem0';
+    }
+  }
+
+  // Preserva a ordem exata dos campos do SEI 4.1.5 (Entry 379 do HAT):
+  // hdnInfraTipoPagina -> sbmIncluirDisponibilizar -> selBloco -> chkDocumentosItemX -> hdnDocumentos*
+  const ordered = new URLSearchParams();
+  ordered.set('hdnInfraTipoPagina', rawParams.get('hdnInfraTipoPagina') || '2');
+  if (includeDisponibilizarBtn) {
+    ordered.set('sbmIncluirDisponibilizar', 'Incluir e Disponibilizar');
+  }
+  ordered.set('selBloco', String(targetBlocoId));
+  ordered.set(matchedCheckboxName, docIdStr);
+
+  for (const [k, v] of rawParams.entries()) {
+    if (k === 'hdnInfraTipoPagina' || k === 'selBloco' || k === matchedCheckboxName) continue;
+    ordered.set(k, v);
+  }
+  ordered.set('hdnDocumentosItensSelecionados', docIdStr);
+
+  return { params: ordered, alreadyDisabledInRow };
+}
+
+// Inclui e Disponibiliza o 2º Memorando (COESP) no Bloco de Assinatura seguindo 100% os Entries 286 -> 332 -> 379 -> 380 do HAT
+async function incluirDisponibilizarDocumentoEmBloco({ idDocumentoMemo2, urlBlocoEscolher, blocoId }) {
+  const blocoCfg = BLOCOS_ASSINATURA.find(b => b.id === String(blocoId)) || {
+    id: String(blocoId || DEFAULT_BLOCO_ID),
+    nome: String(blocoId || 'SUOMA'),
+    descricao: `${blocoId || DEFAULT_BLOCO_ID}`
+  };
+
+  // 1. Abre tela Incluir em Bloco de Assinatura (Entry 286 do HAT)
+  let resBloco1 = await safeFetch(urlBlocoEscolher, {}, 'Abrir Incluir em Bloco de Assinatura');
+  let htmlBloco1 = await resBloco1.text();
+  let docBloco1 = new DOMParser().parseFromString(htmlBloco1, 'text/html');
+  let formBloco1 = getSeiWorkForm(docBloco1, 'form#frmBlocoEscolher');
+
+  if (!formBloco1) {
+    const msgErro = extractSeiErrorMessage(htmlBloco1);
+    throw new Error(msgErro || 'Formulário de Bloco de Assinatura (#frmBlocoEscolher) não encontrado no SEI.');
+  }
+
+  let blocoEncontrado = findBlocoOptionInSelect(docBloco1, blocoCfg);
+
+  // Se o bloco já estava no estado "Disponibilizado" (por isso ausente do <select id="selBloco">),
+  // cancela temporariamente a disponibilização na lista de blocos para acrescentar o novo Memorando e disponibilizar novamente!
+  if (!blocoEncontrado) {
+    const matchUrlLista = htmlBloco1.match(/controlador\.php\?acao=bloco_assinatura_listar[^"'\s<>]+/i);
+    if (matchUrlLista) {
       try {
-        const resVis = await safeFetch(urlProcVisRefresh, {}, 'Atualizar Árvore antes de Tramitar');
+        const urlLista = resolveSeiUrl(matchUrlLista[0], resBloco1.url || urlBlocoEscolher);
+        logAutomation(`Bloco ${blocoCfg.nome} (${blocoCfg.id}) não está aberto em #selBloco; verificando se já está Disponibilizado em Blocos de Assinatura...`);
+        const resLista = await safeFetch(urlLista, {}, 'Consultar Blocos de Assinatura');
+        const htmlLista = await resLista.text();
+        const docLista = new DOMParser().parseFromString(htmlLista, 'text/html');
+        const formLista = getSeiWorkForm(docLista, 'form#frmBlocoLista');
+        const matchCancelarUrl = htmlLista.match(/controlador\.php\?acao=bloco_cancelar_disponibilizacao[^"'\s<>]+/i);
+
+        if (formLista && matchCancelarUrl) {
+          let idBlocoReabrir = null;
+          const rows = Array.from(docLista.querySelectorAll('#divInfraAreaTabela tr, table.infraTable tr'));
+          const targetNomeNorm = normalizeSearchStr(blocoCfg.nome || '');
+
+          for (const tr of rows) {
+            const chk = tr.querySelector('input.infraCheckbox, input[type="checkbox"]');
+            const rowId = String(chk?.value || '').trim();
+            const rowTextNorm = normalizeSearchStr(tr.textContent || '');
+            const matchesBlock = (rowId && rowId === String(blocoCfg.id)) || (targetNomeNorm && rowTextNorm.includes(targetNomeNorm));
+            if (matchesBlock && /acaoCancelarDisponibilizacao/i.test(tr.innerHTML)) {
+              const mCancelId = tr.innerHTML.match(/acaoCancelarDisponibilizacao\s*\(\s*['"]?(\d+)['"]?\s*\)/i);
+              idBlocoReabrir = (mCancelId && mCancelId[1]) || rowId;
+              break;
+            }
+          }
+
+          if (idBlocoReabrir) {
+            logAutomation(`Reabrindo bloco ${idBlocoReabrir} (bloco_cancelar_disponibilizacao) para incluir novo Memorando e redisponibilizar...`);
+            const urlCancelar = resolveSeiUrl(matchCancelarUrl[0], resLista.url || urlLista);
+            const postCancelar = serializeSeiForm(formLista);
+            postCancelar.set('hdnInfraItemId', idBlocoReabrir);
+            postCancelar.set('hdnInfraItensSelecionados', idBlocoReabrir);
+
+            await safeFetch(urlCancelar, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=iso-8859-1' },
+              body: encodeSeiFormParams(postCancelar)
+            }, `Reabrir Bloco ${idBlocoReabrir} p/ Inclusão`);
+
+            // Recarrega bloco_escolher agora com o bloco reaberto disponível em #selBloco
+            resBloco1 = await safeFetch(urlBlocoEscolher, {}, 'Recarregar Bloco de Assinatura após Reabertura');
+            htmlBloco1 = await resBloco1.text();
+            docBloco1 = new DOMParser().parseFromString(htmlBloco1, 'text/html');
+            formBloco1 = getSeiWorkForm(docBloco1, 'form#frmBlocoEscolher');
+            if (formBloco1) {
+              blocoEncontrado = findBlocoOptionInSelect(docBloco1, blocoCfg);
+            }
+          }
+        }
+      } catch (reopenErr) {
+        logAutomation('Aviso ao tentar reabrir bloco disponibilizado: ' + reopenErr.message);
+      }
+    }
+  }
+
+  if (!blocoEncontrado) {
+    const disponiveis = Array.from(docBloco1.querySelectorAll('#selBloco option'))
+      .map(o => String(o.textContent || '').trim())
+      .filter(Boolean)
+      .join(' | ');
+    throw new Error(
+      `Bloco de Assinatura "${blocoCfg.descricao}" não encontrado aberto na unidade. ` +
+      (disponiveis ? `Blocos abertos encontrados: ${disponiveis}` : 'Nenhum bloco aberto disponível.')
+    );
+  }
+
+  // 2. POST intermediário onchange do selBloco (Entry 332 do HAT) para atualizar a tabela e hash do bloco selecionado
+  const actionBloco1 = resolveSeiUrl(formBloco1.getAttribute('action') || resBloco1.url || urlBlocoEscolher, resBloco1.url || urlBlocoEscolher);
+  const step1Payload = buildBlocoEscolherPostParams(formBloco1, blocoEncontrado.id, idDocumentoMemo2, false);
+
+  const resBloco2 = await safeFetch(actionBloco1, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=iso-8859-1' },
+    body: encodeSeiFormParams(step1Payload.params)
+  }, `Selecionar Bloco ${blocoEncontrado.descricao}`);
+
+  const htmlBloco2 = await resBloco2.text();
+  const docBloco2 = new DOMParser().parseFromString(htmlBloco2, 'text/html');
+  const formBloco2 = getSeiWorkForm(docBloco2, 'form#frmBlocoEscolher') || formBloco1;
+
+  // 3. POST final "Incluir e Disponibilizar" (Entry 379 do HAT -> Redirect Entry 380)
+  const actionBloco2 = resolveSeiUrl(formBloco2.getAttribute('action') || resBloco2.url || actionBloco1, resBloco2.url || actionBloco1);
+  const step2Payload = buildBlocoEscolherPostParams(formBloco2, blocoEncontrado.id, idDocumentoMemo2, true);
+
+  const resBlocoFinal = await safeFetch(actionBloco2, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=iso-8859-1' },
+    body: encodeSeiFormParams(step2Payload.params)
+  }, `Incluir e Disponibilizar no Bloco ${blocoEncontrado.descricao}`);
+
+  const htmlBlocoFinal = await resBlocoFinal.text();
+  const erroBloco = extractSeiErrorMessage(htmlBlocoFinal);
+  if (erroBloco) {
+    throw new Error(erroBloco);
+  }
+
+  const confirmedInUrl = (resBlocoFinal.url || '').includes(`id_bloco=${blocoEncontrado.id}`);
+  const confirmedInTable = htmlBlocoFinal.includes(`id_bloco=${blocoEncontrado.id}`) || htmlBlocoFinal.includes(`>${blocoEncontrado.id}<`);
+  if (!confirmedInUrl && !confirmedInTable && htmlBlocoFinal.includes('id="frmBlocoEscolher"')) {
+    throw new Error(`O SEI não confirmou a inclusão do 2º Memorando no bloco ${blocoEncontrado.descricao}.`);
+  }
+
+  return blocoEncontrado;
+}
+
+// Etapa 4 Completa: Cria o 2º Memorando ao Comandante do COESP (com Minuta de Ofício) e o inclui/disponibiliza no Bloco de Assinatura
+async function gerarSegundoMemorandoEIncluirNoBloco(ctx) {
+  try {
+    const blocoId = resolveValidBlocoId(ctx.blocoAssinaturaId);
+    const blocoCfg = BLOCOS_ASSINATURA.find(b => b.id === blocoId) || BLOCOS_ASSINATURA[0];
+
+    // 1. Atualiza a árvore após a assinatura do 1º Memorando para obter urlEscolherDoc fresco
+    let urlEscolherDocFresh = ctx.urlEscolherDoc;
+    if (ctx.urlProcVis3) {
+      try {
+        const resVis = await safeFetch(ctx.urlProcVis3, {}, 'Atualizar Árvore após Assinatura do 1º Memorando');
         const htmlVis = await resVis.text();
-        const infoVis = parseProcedimentoVisualizar(htmlVis, urlProcVisRefresh);
-        if (infoVis.urlEnviarProc) {
-          urlEnviar = infoVis.urlEnviarProc;
+        const infoVis = parseProcedimentoVisualizar(htmlVis, ctx.urlProcVis3);
+        if (infoVis.urlEscolherDoc) {
+          urlEscolherDocFresh = infoVis.urlEscolherDoc;
+        }
+        const memo1Node = infoVis.documentos.find(d => d.idDocumento === ctx.idDocumentoMemo1);
+        if (memo1Node && memo1Node.numeroSei) {
+          ctx.numeroSeiMemo1 = memo1Node.numeroSei;
         }
       } catch (_) {}
     }
 
-    if (!urlEnviar) {
-      const linkEnv = document.querySelector('a[href*="procedimento_enviar"]');
-      if (linkEnv) urlEnviar = extractCleanLinkUrl(linkEnv, window.location.href);
+    // 2. Gera e preenche o 2º Memorando (COESP) caso ainda não tenha sido criado (idempotente em caso de re-tentativa)
+    if (!ctx.idDocumentoMemo2) {
+      updateStatus(`⏳ 4/4: Gerando 2º Memorando ao Comandante do COESP (Série 165)...`, '#38bdf8');
+
+      const {
+        formCadastro: formMemo2,
+        urlFormularioDoc: urlGerarMemo2
+      } = await selecionarSerieDocumentoSei(urlEscolherDocFresh, '165', '2º Memorando (COESP)');
+
+      const postMemo2Data = serializeSeiForm(formMemo2);
+      postMemo2Data.set('hdnInfraTipoPagina', '2');
+      postMemo2Data.set('txtDataElaboracao', ctx.dataHoje || new Date().toLocaleDateString('pt-BR'));
+      postMemo2Data.set('rdoTextoInicial', 'N');
+      postMemo2Data.set('txtDescricao', '');
+      postMemo2Data.set('selGrauSigilo', 'null');
+      postMemo2Data.set('rdoNivelAcesso', '0'); // Público (Entry 102 do HAT)
+      postMemo2Data.set('selHipoteseLegal', 'null');
+      postMemo2Data.set('hdnFlagDocumentoCadastro', '2');
+      postMemo2Data.set('hdnIdSerie', '165');
+      postMemo2Data.set('hdnStaDocumento', 'I');
+      postMemo2Data.set('hdnIdProcedimento', ctx.idProcedimento);
+
+      const actionSaveMemo2 = resolveSeiUrl(formMemo2.getAttribute('action') || urlGerarMemo2, urlGerarMemo2);
+      const resSaveMemo2 = await safeFetch(actionSaveMemo2, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=iso-8859-1' },
+        body: encodeSeiFormParams(postMemo2Data)
+      }, 'Salvar Cadastro do 2º Memorando (COESP)');
+
+      const textSaveMemo2 = await resSaveMemo2.text();
+      const matchIdMemo2 = resSaveMemo2.url.match(/id_documento=(\d+)/i) || textSaveMemo2.match(/id_documento=(\d+)/i);
+      if (!matchIdMemo2) {
+        const msgErro2 = extractSeiErrorMessage(textSaveMemo2);
+        throw new Error(msgErro2 || 'Falha ao gerar o 2º Memorando (COESP) no SEI.');
+      }
+
+      ctx.idDocumentoMemo2 = matchIdMemo2[1];
+      const matchEditor2 = textSaveMemo2.match(/controlador\.php\?acao=editor_montar[^"'\s<>]+/i);
+      ctx.urlEditorMemo2 = matchEditor2 ? resolveSeiUrl(matchEditor2[0], resSaveMemo2.url) : null;
+
+      // Atualiza árvore (Entry 150 do HAT) para extrair o link assinado de bloco_escolher e o título/Nº SEI do 2º Memorando
+      const matchProcVis4 = textSaveMemo2.match(/controlador\.php\?acao=procedimento_visualizar[^"'\s<>]*id_documento=\d+[^"'\s<>]*/i) ||
+                            textSaveMemo2.match(/controlador\.php\?acao=procedimento_visualizar[^"'\s<>]+/i);
+      if (matchProcVis4) {
+        const urlProcVis4 = resolveSeiUrl(matchProcVis4[0], resSaveMemo2.url);
+        const resProcVis4 = await safeFetch(urlProcVis4, {}, 'Atualizar Árvore após 2º Memorando (COESP)');
+        const htmlProcVis4 = await resProcVis4.text();
+        const arvoreInfo4 = parseProcedimentoVisualizar(htmlProcVis4, urlProcVis4);
+
+        const memo2Node = arvoreInfo4.documentos.find(d => d.idDocumento === ctx.idDocumentoMemo2);
+        ctx.tituloMemorando2 = memo2Node?.tituloCompleto || `Memorando COESP (ID ${ctx.idDocumentoMemo2})`;
+        ctx.numeroSeiMemo2 = memo2Node?.numeroSei || ctx.idDocumentoMemo2;
+        ctx.urlBlocoEscolherMemo2 = arvoreInfo4.linksBlocoPorDoc?.[ctx.idDocumentoMemo2] || null;
+      }
+
+      // Preenche e salva o texto do 2º Memorando ao COESP + Minuta de Ofício no Editor SEI
+      if (ctx.urlEditorMemo2) {
+        updateStatus('⏳ 4/4: Preenchendo texto oficial e Minuta de Ofício no 2º Memorando (COESP)...', '#38bdf8');
+        const coespSections = buildSeiMemorandoCoespEditorSections({
+          cidade: ctx.cidade,
+          raRomano: ctx.raRomano,
+          ano: ctx.ano,
+          numeroSeiRelatorio: ctx.numeroSeiRelatorio,
+          numeroSeiMemo1: ctx.numeroSeiMemo1,
+          refMemo1Cabecalho: ctx.refMemo1Cabecalho
+        });
+        await preencherEditorMemorandoSei(ctx.urlEditorMemo2, coespSections, '2º Memorando (COESP)');
+      }
+
+      // Copia também o texto do 2º Memorando (COESP) para a área de transferência como backup
+      try {
+        const textoCoespBackup = generateSeiMemorandoCoespText({
+          cidade: ctx.cidade,
+          raRomano: ctx.raRomano,
+          ano: ctx.ano,
+          numeroSeiRelatorio: ctx.numeroSeiRelatorio,
+          numeroSeiMemo1: ctx.numeroSeiMemo1,
+          refMemo1Cabecalho: ctx.refMemo1Cabecalho
+        });
+        await navigator.clipboard.writeText(textoCoespBackup);
+      } catch (_) {}
     }
 
-    if (!urlEnviar) {
-      throw new Error('Link assinado de tramitação (procedimento_enviar) não encontrado.');
+    // Caso urlBlocoEscolherMemo2 não tenha vindo na primeira leitura, recarrega procedimento_visualizar
+    if (!ctx.urlBlocoEscolherMemo2 && ctx.urlProcVis3) {
+      const resVisRetry = await safeFetch(ctx.urlProcVis3, {}, 'Buscar Link de Bloco de Assinatura na Árvore');
+      const htmlVisRetry = await resVisRetry.text();
+      const infoVisRetry = parseProcedimentoVisualizar(htmlVisRetry, ctx.urlProcVis3);
+      ctx.urlBlocoEscolherMemo2 = infoVisRetry.linksBlocoPorDoc?.[ctx.idDocumentoMemo2] || null;
     }
 
-    const resPageEnviar = await safeFetch(urlEnviar, {}, 'Página Tramitação Enviar');
-    const htmlEnviar = await resPageEnviar.text();
-    const docEnviar = new DOMParser().parseFromString(htmlEnviar, 'text/html');
-
-    // No SEI 4.1.5 (Entry 1607 do Gabarito), o form de envio tem id="frmAtividadeListar"
-    const formEnviar = getSeiWorkForm(docEnviar, 'form#frmAtividadeListar, form#frmProcedimentoEnviar');
-    if (!formEnviar) {
-      const erroPag = extractSeiErrorMessage(htmlEnviar);
-      throw new Error(erroPag || 'Formulário de envio (#frmAtividadeListar) não encontrado no SEI.');
+    if (!ctx.urlBlocoEscolherMemo2) {
+      throw new Error('Link assinado de "Incluir em Bloco de Assinatura" (bloco_escolher) não encontrado na árvore para o 2º Memorando.');
     }
 
-    const destinoObj = await resolveDestinoUnidade(baseDestinoObj, docEnviar, htmlEnviar, resPageEnviar.url || urlEnviar);
+    // 3. Inclui e Disponibiliza o 2º Memorando no Bloco de Assinatura selecionado (SUOMA 4773979 nos testes)
+    updateStatus(`⏳ 4/4: Incluindo e disponibilizando 2º Memorando (COESP) no Bloco ${blocoCfg.descricao}...`, '#38bdf8');
+    const blocoConfirmado = await incluirDisponibilizarDocumentoEmBloco({
+      idDocumentoMemo2: ctx.idDocumentoMemo2,
+      urlBlocoEscolher: ctx.urlBlocoEscolherMemo2,
+      blocoId
+    });
 
-    const hdnTipoPag = formEnviar.querySelector('#hdnInfraTipoPagina, input[name="hdnInfraTipoPagina"]')?.value || '2';
-    const hdnProtocolos = formEnviar.querySelector('#hdnIdProtocolos, input[name="hdnIdProtocolos"]')?.value || idProcedimento;
-    const hdnAtividades = formEnviar.querySelector('#hdnIdAtividades, input[name="hdnIdAtividades"]')?.value || '';
-
-    // Monta exatamente os 14 parâmetros do Entry 1661 do Gabarito na mesma ordem (sem selProcedimentos)
-    const postEnviarData = new URLSearchParams();
-    postEnviarData.set('hdnInfraTipoPagina', hdnTipoPag);
-    postEnviarData.set('sbmEnviar', 'Enviar');
-    postEnviarData.set('selOrgao', '');
-    postEnviarData.set('txtUnidade', '');
-    postEnviarData.set('hdnIdUnidade', '');
-    postEnviarData.set('selUnidades', destinoObj.id);
-    postEnviarData.set('chkSinManterAberto', 'on'); // Mantém aberto na unidade de origem (CBMDF/COESP/GPCIU/SEHUR)
-    postEnviarData.set('txtPrazoRetornoProgramado', '');
-    postEnviarData.set('txtDiasRetornoProgramado', '');
-    postEnviarData.set('txtPrazoReaberturaProgramada', '');
-    postEnviarData.set('txtDiasReaberturaProgramada', '');
-    postEnviarData.set('hdnIdProtocolos', hdnProtocolos);
-    postEnviarData.set('hdnIdAtividades', hdnAtividades);
-    postEnviarData.set('hdnUnidades', `${destinoObj.id}±${destinoObj.descricao}`);
-
-    const actionEnviar = resolveSeiUrl(formEnviar.getAttribute('action') || urlEnviar, resPageEnviar.url || urlEnviar);
-    const resEnviar = await safeFetch(actionEnviar, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=iso-8859-1' },
-      body: encodeSeiFormParams(postEnviarData)
-    }, 'Submeter Tramitação Final');
-
-    const textEnviar = await resEnviar.text();
-    const erroEnv = extractSeiErrorMessage(textEnviar);
-    if (erroEnv) {
-      throw new Error(erroEnv);
+    const area = document.getElementById('netuno-status-area');
+    if (area) {
+      area.innerHTML = `
+        <div style="color: #34d399; font-weight: bold; margin-bottom: 6px;">
+          🎉 SUCESSO TOTAL! 2º Memorando (COESP) incluído e disponibilizado no Bloco!
+        </div>
+        <div style="color: #cbd5e1; font-size: 11px; margin-bottom: 8px; line-height: 1.5;">
+          Processo: <strong style="color: white; font-family: monospace;">${ctx.numeroProcesso}</strong><br/>
+          Relatório CAESB: <strong style="color: #38bdf8; font-family: monospace;">Nº SEI ${ctx.numeroSeiRelatorio}</strong><br/>
+          1º Memo (GPCIU): <strong style="color: #a7f3d0;">${ctx.refMemo1Cabecalho} (${ctx.numeroSeiMemo1})</strong><br/>
+          2º Memo (COESP): <strong style="color: #fcd34d;">${ctx.tituloMemorando2 || ctx.idDocumentoMemo2}</strong><br/>
+          Bloco Disponibilizado: <strong style="color: #34d399;">${blocoConfirmado.descricao}</strong>
+        </div>
+        <button id="btn-abrir-processo-final" style="width: 100%; padding: 8px; background: #059669; border: none; border-radius: 7px; color: white; font-weight: bold; cursor: pointer; font-size: 11.5px;">
+          📂 Visualizar Processo ${ctx.numeroProcesso} na Tela do SEI
+        </button>
+      `;
+      const btnFinal = document.getElementById('btn-abrir-processo-final');
+      if (btnFinal && ctx.urlProcedimentoTrabalhar) {
+        btnFinal.onclick = () => {
+          window.location.href = ctx.urlProcedimentoTrabalhar;
+        };
+      }
+    } else {
+      updateStatus(`🎉 SUCESSO TOTAL! Processo ${ctx.numeroProcesso}: 2º Memorando (${ctx.tituloMemorando2}) incluído e disponibilizado no Bloco ${blocoConfirmado.descricao}!`, '#34d399');
     }
 
-    // Verifica se o SEI redirecionou para arvore_visualizar (sucesso real da tramitação, igual Entry 1662 do Gabarito)
-    if (textEnviar.includes('id="frmAtividadeListar"') && !(resEnviar.url || '').includes('acao=arvore_visualizar')) {
-      throw new Error('O SEI não concluiu a tramitação para a unidade de destino (verifique se o Memorando foi assinado).');
-    }
-
-    updateStatus(`🎉 SUCESSO TOTAL! Processo ${numeroProcesso} assinado e enviado para ${destinoObj.descricao} (mantido aberto em CBMDF/COESP/GPCIU/SEHUR)!`, '#34d399');
-
-    // Limpa imediatamente o arquivo PDF carregado para evitar reutilização errônea
     clearCurrentLoadedFile();
 
-    if (urlProcedimentoTrabalhar) {
+    if (ctx.urlProcedimentoTrabalhar) {
       setTimeout(() => {
-        window.location.href = urlProcedimentoTrabalhar;
-      }, 1200);
+        window.location.href = ctx.urlProcedimentoTrabalhar;
+      }, 1400);
     }
   } catch (err) {
-    console.error('[Netuno SEI] Falha na tramitação:', err);
+    console.error('[Netuno SEI] Falha ao gerar 2º Memorando ou incluir em Bloco:', err);
     if (pendingTramitacaoContext) {
       pendingTramitacaoContext.triggered = false;
     }

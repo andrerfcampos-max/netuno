@@ -240,8 +240,12 @@ function renderPackageInfo(pkg) {
   } else if (!pkg?.pdfBase64) {
     selectRa.value = '';
   }
-  if (pkg?.destinoId) {
-    selectDestino.value = pkg.destinoId;
+  const validBlocos = ['4773979', '5499811', '2778588', '3622468'];
+  const pkgBloco = String(pkg?.blocoAssinaturaId || pkg?.blocoId || '').trim();
+  if (pkgBloco && validBlocos.includes(pkgBloco)) {
+    selectDestino.value = pkgBloco;
+  } else {
+    selectDestino.value = '4773979';
   }
   if (pkg?.pdfBase64) {
     const fName = pkg.fileName || `Relatorio_alteracoes_CAESB_${(pkg.cidade || 'DF').replace(/\s+/g, '_')}.pdf`;
@@ -277,7 +281,7 @@ fileInput.addEventListener('change', (e) => {
       fileName: file.name,
       fileSize: file.size,
       pdfBase64: base64,
-      destinoId: selectDestino.value || 'CBMDF/COESP/GPCIU/CMD',
+      blocoAssinaturaId: selectDestino.value || '4773979',
       dataCriacao: new Date().toISOString(),
       uploadedAt: Date.now(),
       consumed: false
@@ -302,7 +306,7 @@ selectRa.addEventListener('change', () => {
     ...(currentPackage || {}),
     cidade: chosenCity,
     raRomano: chosenRoman,
-    destinoId: selectDestino.value || 'CBMDF/COESP/GPCIU/CMD'
+    blocoAssinaturaId: selectDestino.value || '4773979'
   };
   currentPackage = updated;
   if (updated.pdfBase64) {
@@ -315,7 +319,7 @@ selectRa.addEventListener('change', () => {
 selectDestino.addEventListener('change', () => {
   const updated = {
     ...(currentPackage || {}),
-    destinoId: selectDestino.value
+    blocoAssinaturaId: selectDestino.value || '4773979'
   };
   currentPackage = updated;
   if (updated.pdfBase64) {
@@ -334,7 +338,7 @@ btnPlay.addEventListener('click', () => {
   const finalCity = selectRa.value || currentPackage.cidade || 'Brasília';
   currentPackage.cidade = finalCity;
   currentPackage.raRomano = getRARomanByName(finalCity);
-  currentPackage.destinoId = selectDestino.value;
+  currentPackage.blocoAssinaturaId = selectDestino.value || '4773979';
 
   btnPlay.disabled = true;
   showStatus('⏳ Acionando automação na aba do SEI...', '#38bdf8');
@@ -387,7 +391,7 @@ async function initPopup() {
       renderPackageInfo(pkg);
     } else {
       chrome.storage.local.remove(['netuno_sei_package', 'netuno_sei_last_package']);
-      renderPackageInfo({ cidade: '', raRomano: '', destinoId: 'CBMDF/COESP/GPCIU/CMD', pdfBase64: null, fileName: null });
+      renderPackageInfo({ cidade: '', raRomano: '', blocoAssinaturaId: '4773979', pdfBase64: null, fileName: null });
     }
   });
 }

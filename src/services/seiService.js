@@ -875,4 +875,135 @@ export class SeiClient {
       destinoNome: resolvedDestinoDesc
     };
   }
+
+  // --- 7. Gerar 2º Memorando ao Comandante do COESP (com Minuta de Ofício) e Incluir em Bloco de Assinatura ---
+  async criarSegundoMemorandoEIncluirBloco({
+    idProcedimento,
+    cidade,
+    raRomano,
+    ano = new Date().getFullYear(),
+    docAnexoSei = '',
+    numeroSeiMemo1 = '',
+    refMemo1Cabecalho = 'Memorando CBMDF/COESP/GPCIU/SEHUR',
+    blocoId = '4773979',
+    blocoNome = 'SUOMA'
+  }) {
+    const nomeCidade = cidade || 'Distrito Federal';
+    const romano = raRomano || '';
+    const raSufixo = romano ? ` (RA ${romano})` : '';
+    const cidadeUpper = nomeCidade.toUpperCase();
+    const assuntoLinha = `Solicitação de Manutenção Corretiva em Hidrantes Urbanos de Incêndio - ${romano ? `RA ${romano} ` : ''}${cidadeUpper} - ${ano}.`;
+    const cabecalhoLimpo = String(refMemo1Cabecalho || 'Memorando CBMDF/COESP/GPCIU/SEHUR').replace(/\s*\(\d+\)\s*$/, '').trim();
+    const docRefRel = docAnexoSei || '[Nº SEI DO RELATÓRIO EXTERNO]';
+    const docRefMemo1 = numeroSeiMemo1 || '[Nº SEI DO 1º MEMORANDO]';
+
+    const corpoCoespHtml = [
+      `<p class="I02_Justificado_12">Ao Senhor Cel. QOBM/Comb. Comandante do COESP.</p>`,
+      `<p class="I02_Justificado_12">Assunto: ${assuntoLinha}</p>`,
+      `<p class="I01_Justificado_Recuo_Primeira_Linha">Ao tempo em que cumprimento Vossa Senhoria, encaminho o ${cabecalhoLimpo} (${docRefMemo1}) e o respectivo Relatório de Vistoria da Fiscalização (${docRefRel}), que constatam que os hidrantes urbanos de incêndio instalados na Região Administrativa de ${nomeCidade}${raSufixo} encontram-se com alterações, apresentando avarias estruturais e demandando manutenção corretiva imediata por parte da CAESB conforme previsto no Acordo de Cooperação Técnica CAESB/CBMDF.</p>`,
+      `<p class="I01_Justificado_Recuo_Primeira_Linha">Solicito remessa ao GABCG para análise e deliberações.</p>`,
+      `<p class="I01_Justificado_Recuo_Primeira_Linha">Segue Minuta de Ofício em anexo.</p>`,
+      `<p class="I03_Centralizado_12"><strong>MINUTA DE OFÍCIO</strong></p>`,
+      `<p class="I02_Justificado_12">Ao Senhor</p>`,
+      `<p class="I02_Justificado_12">Diretor de Operações e Manutenção - Companhia de Saneamento Ambiental do Distrito Federal - CAESB</p>`,
+      `<p class="I02_Justificado_12">Assunto: ${assuntoLinha}</p>`,
+      `<p class="I02_Justificado_12">Referência: Relatório de Vistoria da Fiscalização (${docRefRel})</p>`,
+      `<p class="I02_Justificado_12">Senhor Diretor,</p>`,
+      `<p class="I01_Justificado_Recuo_Primeira_Linha">Cumprimentando-o cordialmente, dirijo-me a Vossa Senhoria para solicitar a atenção dessa Companhia quanto à premente necessidade de manutenção corretiva e/ou substituição de aparelho na rede de hidrantes urbanos de incêndio instalados na Região Administrativa de ${nomeCidade}${raSufixo}.</p>`,
+      `<p class="I01_Justificado_Recuo_Primeira_Linha">Durante vistoria técnica, constatou-se que os hidrantes situados em ${nomeCidade}, encontram-se com avarias e necessidade de manutenção corretiva imediata.</p>`,
+      `<p class="I01_Justificado_Recuo_Primeira_Linha">A plena funcionalidade dos referidos dispositivos é indispensável para garantir o suprimento ininterrupto e célere de água às viaturas operacionais em caso de sinistros, sendo medida crucial para a salvaguarda de vidas e proteção ao patrimônio na localidade.</p>`,
+      `<p class="I01_Justificado_Recuo_Primeira_Linha">Dessa forma, solicito os valorosos préstimos dessa Companhia para a adoção das providências necessárias visando a regularização dos componentes. O Relatório de Vistoria da Fiscalização (${docRefRel}) segue com as informações pertinentes para subsidiar as equipes técnicas em campo.</p>`,
+      `<p class="I01_Justificado_Recuo_Primeira_Linha">Renovo, na oportunidade, os protestos de elevada estima e consideração institucional.</p>`,
+      `<p class="I03_Centralizado_12">Atenciosamente,</p>`,
+      `<p class="I03_Centralizado_12">Moisés Alves BARCELOS - Cel QOBM/Comb.</p>`,
+      `<p class="I03_Centralizado_12">Comandante-Geral do CBMDF</p>`
+    ].join('\n');
+
+    const memo2 = await this.criarMemorando({
+      idProcedimento,
+      cidade,
+      raRomano,
+      corpoMemorandoHtml: corpoCoespHtml,
+      docAnexoSei
+    });
+
+    const hash = this.sessionState.infraHash;
+    const unidade = this.sessionState.unidadeAtual;
+    const sistema = this.sessionState.infraSistema;
+    const idDocumentoMemo2 = memo2.idDocumentoMemo;
+
+    const urlBloco = `${this.seiUrl}/sei/controlador.php?acao=bloco_escolher&acao_origem=arvore_visualizar&acao_retorno=arvore_visualizar&id_procedimento=${idProcedimento}&id_documento=${idDocumentoMemo2}&arvore=1&infra_sistema=${sistema}&infra_unidade_atual=${unidade}&infra_hash=${hash}`;
+    const pageBloco = await this.request(urlBloco);
+    this.sessionState.infraHash = this.extractInfraHash(pageBloco.url) || hash;
+
+    let resolvedBlocoId = String(blocoId || '4773979').trim();
+    let resolvedBlocoDesc = `${resolvedBlocoId} - ${blocoNome}`;
+    pageBloco.$('#selBloco option, select[name="selBloco"] option').each((_, el) => {
+      const val = String(pageBloco.$(el).attr('value') || '').trim();
+      const txt = String(pageBloco.$(el).text() || '').trim();
+      if (!val || val === 'null') return;
+      if (val === resolvedBlocoId || txt.toUpperCase().includes(String(blocoNome || '').toUpperCase())) {
+        resolvedBlocoId = val;
+        resolvedBlocoDesc = txt || resolvedBlocoDesc;
+        return false;
+      }
+    });
+
+    const form = pageBloco.$('form#frmBlocoEscolher').length ? pageBloco.$('form#frmBlocoEscolher') : pageBloco.$('form');
+    const formAction = form.attr('action');
+    const postParams = new URLSearchParams();
+    let matchedChkName = 'chkDocumentosItem0';
+
+    if (form.length > 0) {
+      form.find('input, select, textarea').each((_, el) => {
+        const name = pageBloco.$(el).attr('name');
+        const type = String(pageBloco.$(el).attr('type') || '').toLowerCase();
+        const val = pageBloco.$(el).attr('value') ?? pageBloco.$(el).val() ?? '';
+        if (!name || type === 'submit' || type === 'button') return;
+        if (type === 'checkbox') {
+          if (String(val).trim() === String(idDocumentoMemo2)) {
+            matchedChkName = name;
+          }
+          return;
+        }
+        postParams.set(name, val);
+      });
+    }
+
+    postParams.set('hdnInfraTipoPagina', '2');
+    postParams.set('sbmIncluirDisponibilizar', 'Incluir e Disponibilizar');
+    postParams.set('selBloco', resolvedBlocoId);
+    postParams.set(matchedChkName, String(idDocumentoMemo2));
+    postParams.set('hdnDocumentosItensSelecionados', String(idDocumentoMemo2));
+
+    const submitUrl = formAction
+      ? new URL(formAction, urlBloco).toString()
+      : `${this.seiUrl}/sei/controlador.php?acao=bloco_escolher&acao_origem=bloco_escolher&arvore=1&id_procedimento=${idProcedimento}&id_documento=${idDocumentoMemo2}&infra_sistema=${sistema}&infra_unidade_atual=${unidade}&infra_hash=${this.sessionState.infraHash}`;
+
+    const submitBloco = await this.request(submitUrl, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded',
+        'Referer': urlBloco
+      },
+      body: postParams.toString()
+    });
+
+    const erroBloco = this.extractSeiErrorMessage(submitBloco);
+    if (erroBloco && erroBloco !== 'Erro na operação do SEI.') {
+      if (erroBloco.toLowerCase().includes('erro') || erroBloco.toLowerCase().includes('selecione') || erroBloco.toLowerCase().includes('nenhum')) {
+        throw new Error(`Falha ao incluir no Bloco de Assinatura ${resolvedBlocoDesc}: ${erroBloco}`);
+      }
+    }
+
+    this.sessionState.infraHash = this.extractInfraHash(submitBloco.url) || this.sessionState.infraHash;
+
+    return {
+      success: true,
+      idProcedimento,
+      idDocumentoMemo2,
+      blocoId: resolvedBlocoId,
+      blocoDescricao: resolvedBlocoDesc
+    };
+  }
 }

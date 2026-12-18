@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Netuno SEI Integrator",
-  "version": "2.6",
-  "description": "Automatiza a autuação de processos, anexo do relatório CAESB, geração do memorando e tramitação no SEI DF.",
+  "version": "2.8",
+  "description": "Automatiza a autuação de processos, anexo do relatório CAESB, geração dos memorandos (GPCIU e COESP) e inclusão em bloco de assinatura no SEI DF.",
   "permissions": [
     "storage",
     "unlimitedStorage",

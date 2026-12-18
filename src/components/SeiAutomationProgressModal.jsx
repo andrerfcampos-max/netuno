@@ -154,7 +154,7 @@ export const SeiAutomationProgressModal = ({
                 </span>
               </div>
               <p className="text-xs text-slate-400">
-                {cidade || 'DF'} {raRomano ? `(RA ${raRomano})` : ''} • Destino: CBMDF/COESP/GPCIU/CMD
+                {cidade || 'DF'} {raRomano ? `(RA ${raRomano})` : ''} • Bloco de Assinatura: SUOMA (4773979)
               </p>
             </div>
           </div>
@@ -265,8 +265,8 @@ export const SeiAutomationProgressModal = ({
                 <span>Processo e Documentos Prontos! Confirme a Assinatura:</span>
               </div>
               <p className="text-xs text-slate-300 leading-relaxed">
-                O processo <strong className="text-white font-mono">{processoResult?.numeroProcesso}</strong> foi criado, o relatório CAESB foi anexado e o Memorando ao GPCIU foi gerado como minuta.
-                Digite sua senha de assinatura eletrônica do SEI para concluir a assinatura e a remessa imediata para CBMDF/COESP/GPCIU/CMD:
+                O processo <strong className="text-white font-mono">{processoResult?.numeroProcesso}</strong> foi criado, o relatório CAESB foi anexado e o 1º Memorando ao GPCIU foi gerado como minuta.
+                Digite sua senha de assinatura eletrônica do SEI para assinar o 1º Memorando, gerar o 2º Memorando ao COESP e disponibilizá-lo no Bloco de Assinatura SUOMA:
               </p>
 
               <div className="relative">
@@ -288,7 +288,7 @@ export const SeiAutomationProgressModal = ({
                   className="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-bold rounded-lg text-xs flex items-center gap-2 shadow-lg shadow-emerald-950/50 cursor-pointer"
                 >
                   <ShieldCheck size={16} />
-                  <span>Assinar e Tramitar para GPCIU/CMD</span>
+                  <span>Assinar 1º Memo, Gerar 2º Memo (COESP) e Incluir no Bloco</span>
                 </button>
               </div>
             </form>
@@ -430,7 +430,7 @@ export const SeiAutomationProgressModal = ({
                   Expediente SEI Concluído com Sucesso!
                 </h4>
                 <p className="text-xs text-slate-300 mt-1">
-                  O processo foi autuado, o laudo oficial CAESB anexado, o memorando assinado e remetido para CBMDF/COESP/GPCIU/CMD.
+                  O processo foi autuado, o laudo oficial CAESB anexado, o 1º memorando assinado e o 2º memorando ao COESP incluído e disponibilizado no Bloco de Assinatura SUOMA.
                 </p>
                 <div className="mt-2 text-emerald-400 font-mono font-bold text-sm">
                   {processoResult?.numeroProcesso}

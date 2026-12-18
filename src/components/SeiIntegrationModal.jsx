@@ -54,7 +54,8 @@ export const SeiIntegrationModal = ({
         cidade: cidade || 'Distrito Federal',
         raRomano: raRomano || '',
         origem: 'CBMDF/COESP/GPCIU/SEHUR',
-        destino: 'CBMDF/COESP/GPCIU/CMD',
+        blocoAssinaturaId: '4773979',
+        blocoAssinaturaNome: 'SUOMA',
         memorandoMinuta: memorandoMinuta || '',
         operador: currentUser?.nome || currentUser?.matricula || 'Militar Vistoriador',
         matricula: currentUser?.matricula || '',
@@ -97,7 +98,7 @@ export const SeiIntegrationModal = ({
       cidade,
       raRomano,
       tipo: 'caesb',
-      destino: 'CBMDF/COESP/GPCIU/CMD',
+      blocoAssinatura: '4773979 - SUOMA',
       data: new Date().toISOString(),
       militar: currentUser?.nome || currentUser?.matricula
     });
@@ -136,7 +137,7 @@ export const SeiIntegrationModal = ({
                 </span>
               </div>
               <p className="text-xs text-slate-400">
-                {cidade || 'DF'} {raRomano ? `(RA ${raRomano})` : ''} • Destino: CBMDF/COESP/GPCIU/CMD
+                {cidade || 'DF'} {raRomano ? `(RA ${raRomano})` : ''} • Bloco de Assinatura: SUOMA (4773979)
               </p>
             </div>
           </div>
@@ -203,7 +204,7 @@ export const SeiIntegrationModal = ({
                   4
                 </span>
                 <div>
-                  <strong className="text-emerald-300">Tramitação Final:</strong> O processo assinado é tramitado diretamente para <strong className="text-white">CBMDF/COESP/GPCIU/CMD</strong>, mantendo o processo aberto na unidade geradora (CBMDF/COESP/GPCIU/SEHUR).
+                  <strong className="text-emerald-300">2º Memorando ao COESP & Bloco de Assinatura:</strong> Após assinar o 1º Memorando, o Netuno gera automaticamente o <strong className="text-white">2º Memorando ao Comandante do COESP</strong> (com Minuta de Ofício acoplada) e o inclui e disponibiliza no Bloco de Assinatura <strong className="text-white">SUOMA (4773979)</strong>.
                 </div>
               </div>
             </div>
