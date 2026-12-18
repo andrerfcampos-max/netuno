@@ -885,8 +885,8 @@ export class SeiClient {
     docAnexoSei = '',
     numeroSeiMemo1 = '',
     refMemo1Cabecalho = 'Memorando CBMDF/COESP/GPCIU/SEHUR',
-    blocoId = '4773979',
-    blocoNome = 'SUOMA'
+    blocoId = '5499811',
+    blocoNome = 'Comandante do GPCIU'
   }) {
     const nomeCidade = cidade || 'Distrito Federal';
     const romano = raRomano || '';
@@ -936,7 +936,7 @@ export class SeiClient {
     const pageBloco = await this.request(urlBloco);
     this.sessionState.infraHash = this.extractInfraHash(pageBloco.url) || hash;
 
-    let resolvedBlocoId = String(blocoId || '4773979').trim();
+    let resolvedBlocoId = String(blocoId || '5499811').trim();
     let resolvedBlocoDesc = `${resolvedBlocoId} - ${blocoNome}`;
     pageBloco.$('#selBloco option, select[name="selBloco"] option').each((_, el) => {
       const val = String(pageBloco.$(el).attr('value') || '').trim();

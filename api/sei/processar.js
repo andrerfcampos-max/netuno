@@ -274,8 +274,8 @@ export default async function handler(req, res) {
           docAnexoSei,
           numeroSeiMemo1,
           refMemo1Cabecalho,
-          blocoId: blocoAssinaturaId || '4773979',
-          blocoNome: blocoAssinaturaNome || 'SUOMA'
+          blocoId: blocoAssinaturaId || '5499811',
+          blocoNome: blocoAssinaturaNome || 'Comandante do GPCIU'
         });
 
         return res.status(200).json({
@@ -291,7 +291,7 @@ export default async function handler(req, res) {
         return res.status(500).json({
           success: false,
           step: 'tramitar',
-          error: tramitarErr.message || 'Falha ao gerar 2º Memorando (COESP) e incluir no Bloco de Assinatura SUOMA.',
+          error: tramitarErr.message || 'Falha ao gerar 2º Memorando (COESP) e incluir no Bloco de Assinatura Comandante do GPCIU.',
           technicalDetails: {
             action: 'step_incluir_bloco',
             message: tramitarErr.message,
@@ -426,8 +426,8 @@ export default async function handler(req, res) {
           docAnexoSei: payload?.docAnexoSei,
           numeroSeiMemo1: idDocumentoMemo,
           refMemo1Cabecalho: payload?.refMemo1Cabecalho,
-          blocoId: payload?.blocoAssinaturaId || '4773979',
-          blocoNome: payload?.blocoAssinaturaNome || 'SUOMA'
+          blocoId: payload?.blocoAssinaturaId || '5499811',
+          blocoNome: payload?.blocoAssinaturaNome || 'Comandante do GPCIU'
         });
       } catch (tramitarErr) {
         console.error('[API SEI] Erro ao incluir no bloco de assinatura:', tramitarErr.message);

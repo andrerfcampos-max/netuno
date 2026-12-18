@@ -54,8 +54,8 @@ export const SeiIntegrationModal = ({
         cidade: cidade || 'Distrito Federal',
         raRomano: raRomano || '',
         origem: 'CBMDF/COESP/GPCIU/SEHUR',
-        blocoAssinaturaId: '4773979',
-        blocoAssinaturaNome: 'SUOMA',
+        blocoAssinaturaId: '5499811',
+        blocoAssinaturaNome: 'Comandante do GPCIU',
         memorandoMinuta: memorandoMinuta || '',
         operador: currentUser?.nome || currentUser?.matricula || 'Militar Vistoriador',
         matricula: currentUser?.matricula || '',
@@ -98,7 +98,7 @@ export const SeiIntegrationModal = ({
       cidade,
       raRomano,
       tipo: 'caesb',
-      blocoAssinatura: '4773979 - SUOMA',
+      blocoAssinatura: '5499811 - Comandante do GPCIU',
       data: new Date().toISOString(),
       militar: currentUser?.nome || currentUser?.matricula
     });
@@ -137,7 +137,7 @@ export const SeiIntegrationModal = ({
                 </span>
               </div>
               <p className="text-xs text-slate-400">
-                {cidade || 'DF'} {raRomano ? `(RA ${raRomano})` : ''} • Bloco de Assinatura: SUOMA (4773979)
+                {cidade || 'DF'} {raRomano ? `(RA ${raRomano})` : ''} • Bloco: Comandante do GPCIU (CBMDF/GPCIU/CMD)
               </p>
             </div>
           </div>
@@ -204,7 +204,7 @@ export const SeiIntegrationModal = ({
                   4
                 </span>
                 <div>
-                  <strong className="text-emerald-300">2º Memorando ao COESP & Bloco de Assinatura:</strong> Após assinar o 1º Memorando, o Netuno gera automaticamente o <strong className="text-white">2º Memorando ao Comandante do COESP</strong> (com Minuta de Ofício acoplada) e o inclui e disponibiliza no Bloco de Assinatura <strong className="text-white">SUOMA (4773979)</strong>.
+                  <strong className="text-emerald-300">2º Memorando ao COESP & Bloco de Assinatura:</strong> Após assinar o 1º Memorando, o Netuno gera automaticamente o <strong className="text-white">2º Memorando ao Comandante do COESP</strong> (com Minuta de Ofício acoplada) e o inclui e disponibiliza no Bloco de Assinatura <strong className="text-white">Comandante do GPCIU (5499811)</strong> em CBMDF/GPCIU/CMD.
                 </div>
               </div>
             </div>

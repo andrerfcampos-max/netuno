@@ -1,15 +1,15 @@
 // content.js - Motor de Automação Netuno SEI Integrator (Executado no SEI/SIP DF - Chrome Desktop & Android App M3)
 
 (function () {
-if (window.__NETUNO_SEI_MOTOR_V28__) {
+if (window.__NETUNO_SEI_MOTOR_V29__) {
   if (typeof window.__netunoRefreshSeiWidget === 'function') {
     window.__netunoRefreshSeiWidget();
   }
   return;
 }
-window.__NETUNO_SEI_MOTOR_V28__ = true;
+window.__NETUNO_SEI_MOTOR_V29__ = true;
 
-console.log('[Netuno SEI Ext v2.8] Content Script Ativo em:', window.location.href);
+console.log('[Netuno SEI Ext v2.9] Content Script Ativo em:', window.location.href);
 
 // Catálogo Oficial das 35 Regiões Administrativas do DF e Numeração Romana
 const RA_CATALOG = [
@@ -50,11 +50,11 @@ const RA_CATALOG = [
   { name: 'Vicente Pires', roman: 'XXX' }
 ];
 
-// Bloco de Assinatura padrão (Ambiente de Testes: SUOMA 4773979; após validação: Comandante do GPCIU 5499811)
-const DEFAULT_BLOCO_ID = '4773979';
+// Bloco de Assinatura definitivo: Comandante do GPCIU (5499811 - disponibilizado em CBMDF/GPCIU/CMD)
+const DEFAULT_BLOCO_ID = '5499811';
 const BLOCOS_ASSINATURA = [
-  { id: '4773979', nome: 'SUOMA', descricao: '4773979 - SUOMA (Ambiente de Testes)' },
-  { id: '5499811', nome: 'Comandante do GPCIU', descricao: '5499811 - Comandante do GPCIU (Definitivo)' },
+  { id: '5499811', nome: 'Comandante do GPCIU', descricao: '5499811 - Comandante do GPCIU (CBMDF/GPCIU/CMD)' },
+  { id: '4773979', nome: 'SUOMA', descricao: '4773979 - SUOMA' },
   { id: '2778588', nome: 'Chefe da SEHUR', descricao: '2778588 - Chefe da SEHUR' },
   { id: '3622468', nome: 'Diretor de Vistoria', descricao: '3622468 - Diretor de Vistoria' }
 ];
@@ -2480,7 +2480,7 @@ function buildBlocoEscolherPostParams(formBloco, targetBlocoId, targetDocId, inc
 async function incluirDisponibilizarDocumentoEmBloco({ idDocumentoMemo2, urlBlocoEscolher, blocoId }) {
   const blocoCfg = BLOCOS_ASSINATURA.find(b => b.id === String(blocoId)) || {
     id: String(blocoId || DEFAULT_BLOCO_ID),
-    nome: String(blocoId || 'SUOMA'),
+    nome: String(blocoId || 'Comandante do GPCIU'),
     descricao: `${blocoId || DEFAULT_BLOCO_ID}`
   };
 
@@ -2725,7 +2725,7 @@ async function gerarSegundoMemorandoEIncluirNoBloco(ctx) {
       throw new Error('Link assinado de "Incluir em Bloco de Assinatura" (bloco_escolher) não encontrado na árvore para o 2º Memorando.');
     }
 
-    // 3. Inclui e Disponibiliza o 2º Memorando no Bloco de Assinatura selecionado (SUOMA 4773979 nos testes)
+    // 3. Inclui e Disponibiliza o 2º Memorando no Bloco de Assinatura selecionado (Comandante do GPCIU 5499811)
     updateStatus(`⏳ 4/4: Incluindo e disponibilizando 2º Memorando (COESP) no Bloco ${blocoCfg.descricao}...`, '#38bdf8');
     const blocoConfirmado = await incluirDisponibilizarDocumentoEmBloco({
       idDocumentoMemo2: ctx.idDocumentoMemo2,

@@ -346,7 +346,7 @@ public class MainActivity extends Activity {
 
         String defaultUa = s.getUserAgentString();
         if (defaultUa != null && !defaultUa.contains("NetunoAndroidSEI")) {
-            s.setUserAgentString(defaultUa + " NetunoAndroidSEI/2.8.1");
+            s.setUserAgentString(defaultUa + " NetunoAndroidSEI/2.8.2");
         }
     }
 
