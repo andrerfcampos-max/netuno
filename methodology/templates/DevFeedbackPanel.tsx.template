@@ -1,0 +1,989 @@
+﻿"use client";
+
+import React, { useEffect, useRef, useState } from "react";
+import {
+  DevFeedbackAttachment,
+  DevFeedbackCategory,
+  DevFeedbackMessage,
+  DevFeedbackStatus,
+} from "@/types/lab";
+import { isSupabaseConfigured, supabase } from "@/lib/supabase";
+import {
+  Bug,
+  CheckCircle2,
+  ClipboardCopy,
+  Cloud,
+  Database,
+  Download,
+  FileText,
+  HelpCircle,
+  Loader2,
+  MessageSquarePlus,
+  Paperclip,
+  Send,
+  Sparkles,
+  Trash2,
+  X,
+  ZoomIn,
+} from "lucide-react";
+
+interface DevFeedbackPanelProps {
+  messages: DevFeedbackMessage[];
+  isTechnicianMode: boolean;
+  currentContextSummary: string;
+  onCreateMessage: (msg: DevFeedbackMessage) => Promise<void> | void;
+  onUpdateStatus: (id: string, status: DevFeedbackStatus) => Promise<void> | void;
+  onAddReply: (
+    id: string,
+    reply: { author: string; role: "tester" | "developer"; message: string }
+  ) => Promise<void> | void;
+  onNotify: (msg: string) => void;
+  onClose?: () => void;
+}
+
+const SENDER_PROFILE_KEY = "dev_feedback_sender_v1";
+const MAX_LOCAL_FILE_BYTES = 1.5 * 1024 * 1024;
+const MAX_CLOUD_FILE_BYTES = 10 * 1024 * 1024;
+
+const CATEGORY_OPTIONS: {
+  id: DevFeedbackCategory;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+  badge: string;
+}[] = [
+  {
+    id: "bug",
+    label: "Erro / Ajuste",
+    icon: Bug,
+    badge: "bg-rose-50 text-rose-700 border-rose-200",
+  },
+  {
+    id: "improvement",
+    label: "Sugestão",
+    icon: Sparkles,
+    badge: "bg-sky-50 text-sky-700 border-sky-200",
+  },
+  {
+    id: "question",
+    label: "Dúvida",
+    icon: HelpCircle,
+    badge: "bg-slate-100 text-slate-700 border-slate-200",
+  },
+];
+
+const CATEGORY_MAP: Record<
+  DevFeedbackCategory,
+  { label: string; badge: string }
+> = {
+  bug: { label: "Erro / Ajuste", badge: "bg-rose-50 text-rose-700 border-rose-200" },
+  improvement: { label: "Sugestão", badge: "bg-sky-50 text-sky-700 border-sky-200" },
+  data_correction: { label: "Dados", badge: "bg-amber-50 text-amber-800 border-amber-200" },
+  question: { label: "Dúvida", badge: "bg-slate-100 text-slate-700 border-slate-200" },
+};
+
+const STATUS_META: Record<
+  DevFeedbackStatus,
+  { label: string; badge: string }
+> = {
+  open: {
+    label: "Em aberto",
+    badge: "bg-amber-100 text-amber-800 border-amber-200",
+  },
+  in_progress: {
+    label: "Em correção",
+    badge: "bg-sky-100 text-sky-800 border-sky-200",
+  },
+  resolved: {
+    label: "Corrigido — Testar",
+    badge: "bg-emerald-100 text-emerald-800 border-emerald-300",
+  },
+  approved: {
+    label: "Aprovado",
+    badge: "bg-emerald-600 text-white border-emerald-600",
+  },
+  wont_fix: {
+    label: "Arquivado",
+    badge: "bg-slate-100 text-slate-500 border-slate-200",
+  },
+};
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function readFileAsDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ""));
+    reader.onerror = () => reject(new Error("Falha ao ler arquivo."));
+    reader.readAsDataURL(file);
+  });
+}
+
+async function uploadAttachment(file: File): Promise<DevFeedbackAttachment> {
+  const isImage = file.type.startsWith("image/");
+  const id = `att-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+
+  if (isSupabaseConfigured && supabase) {
+    if (file.size > MAX_CLOUD_FILE_BYTES) {
+      throw new Error(`"${file.name}" excede o limite de 10 MB.`);
+    }
+    const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+    const storagePath = `reports/${Date.now()}-${safeName}`;
+    const { error } = await supabase.storage
+      .from("dev-feedback-files")
+      .upload(storagePath, file, {
+        contentType: file.type || "application/octet-stream",
+      });
+
+    if (!error) {
+      const { data } = supabase.storage
+        .from("dev-feedback-files")
+        .getPublicUrl(storagePath);
+      return {
+        id,
+        name: file.name,
+        mimeType: file.type || "application/octet-stream",
+        size: file.size,
+        url: data.publicUrl,
+        kind: isImage ? "image" : "file",
+      };
+    }
+    if (file.size > MAX_LOCAL_FILE_BYTES) {
+      throw new Error(`"${file.name}" excede 1.5 MB.`);
+    }
+  } else if (file.size > MAX_LOCAL_FILE_BYTES) {
+    throw new Error(`"${file.name}" deve ter no máximo 1.5 MB no modo local.`);
+  }
+
+  const dataUrl = await readFileAsDataUrl(file);
+  return {
+    id,
+    name: file.name,
+    mimeType: file.type || "application/octet-stream",
+    size: file.size,
+    url: dataUrl,
+    kind: isImage ? "image" : "file",
+  };
+}
+
+function deriveTitle(text: string): string {
+  const firstLine = text.trim().split(/\r?\n/)[0] || "Relato de teste";
+  return firstLine.length > 65 ? `${firstLine.slice(0, 62)}...` : firstLine;
+}
+
+export function DevFeedbackPanel({
+  messages,
+  isTechnicianMode,
+  currentContextSummary,
+  onCreateMessage,
+  onUpdateStatus,
+  onAddReply,
+  onNotify,
+  onClose,
+}: DevFeedbackPanelProps) {
+  const [senderName, setSenderName] = useState("");
+  const [editingName, setEditingName] = useState(false);
+  const [category, setCategory] = useState<DevFeedbackCategory>("bug");
+  const [description, setDescription] = useState("");
+  const [pendingFiles, setPendingFiles] = useState<File[]>([]);
+  const [previewUrls, setPreviewUrls] = useState<Record<number, string>>({});
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isDragging, setIsDragging] = useState(false);
+
+  const [statusFilter, setStatusFilter] = useState<
+    "all" | "pending" | "resolved" | "approved"
+  >("all");
+  const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
+  const [resolvingId, setResolvingId] = useState<string | null>(null);
+  const [resolveNote, setResolveNote] = useState("");
+  const [reopeningId, setReopeningId] = useState<string | null>(null);
+  const [reopenNote, setReopenNote] = useState("");
+  const [lightboxImage, setLightboxImage] = useState<{
+    url: string;
+    name: string;
+  } | null>(null);
+
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(SENDER_PROFILE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed.name) setSenderName(parsed.name);
+      }
+    } catch {
+      // ignora
+    }
+  }, []);
+
+  useEffect(() => {
+    const urls: Record<number, string> = {};
+    pendingFiles.forEach((f, idx) => {
+      if (f.type.startsWith("image/")) {
+        urls[idx] = URL.createObjectURL(f);
+      }
+    });
+    setPreviewUrls(urls);
+    return () => {
+      Object.values(urls).forEach((u) => URL.revokeObjectURL(u));
+    };
+  }, [pendingFiles]);
+
+  const addFiles = (incoming: FileList | File[]) => {
+    const list = Array.from(incoming);
+    if (list.length === 0) return;
+    setPendingFiles((prev) => [...prev, ...list].slice(0, 8));
+  };
+
+  const handlePaste = (e: React.ClipboardEvent) => {
+    const items = e.clipboardData?.items;
+    if (!items) return;
+    const pasted: File[] = [];
+    for (let i = 0; i < items.length; i++) {
+      if (items[i].type.startsWith("image/")) {
+        const blob = items[i].getAsFile();
+        if (blob) {
+          const ext = items[i].type.split("/")[1] || "png";
+          pasted.push(
+            new File([blob], `print-${Date.now()}.${ext}`, {
+              type: items[i].type,
+            })
+          );
+        }
+      }
+    }
+    if (pasted.length > 0) {
+      addFiles(pasted);
+      onNotify(`${pasted.length} print(s) colado(s)!`);
+    }
+  };
+
+  const submitMessage = async () => {
+    if (!description.trim() && pendingFiles.length === 0) {
+      onNotify("Escreva uma mensagem ou anexe um print.");
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
+      const finalName = senderName.trim() || "Testador";
+      if (senderName.trim()) {
+        try {
+          localStorage.setItem(
+            SENDER_PROFILE_KEY,
+            JSON.stringify({ name: finalName, role: "Testador" })
+          );
+        } catch {
+          // ignore
+        }
+        setEditingName(false);
+      }
+
+      const uploadedAttachments: DevFeedbackAttachment[] = [];
+      for (const file of pendingFiles) {
+        uploadedAttachments.push(await uploadAttachment(file));
+      }
+
+      const text = description.trim() || "Print / arquivo enviado para análise.";
+      const now = new Date().toISOString();
+      const newMsg: DevFeedbackMessage = {
+        id: `DEV-${Date.now().toString().slice(-6)}`,
+        title: deriveTitle(text),
+        category,
+        priority: "medium",
+        status: "open",
+        description: text,
+        senderName: finalName,
+        senderRole: "Testador",
+        pageContext: `${currentContextSummary} | ${window.innerWidth}x${window.innerHeight}`,
+        attachments: uploadedAttachments,
+        replies: [],
+        createdAt: now,
+        updatedAt: now,
+      };
+
+      await onCreateMessage(newMsg);
+      setDescription("");
+      setPendingFiles([]);
+      onNotify("Enviado! Assim que corrigirmos, aparece aqui para reteste.");
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : "Erro ao enviar.");
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleCopyForAI = async (msg: DevFeedbackMessage) => {
+    const attachmentsText = msg.attachments.length
+      ? msg.attachments
+          .map(
+            (a) =>
+              `- [${a.kind}] ${a.name}${a.url.startsWith("http") ? `: ${a.url}` : ""}`
+          )
+          .join("\n")
+      : "Sem anexos.";
+    const markdown = [
+      `### ${msg.id} (${CATEGORY_MAP[msg.category].label}) — ${msg.senderName}`,
+      msg.pageContext ? `Contexto: ${msg.pageContext}` : "",
+      "",
+      msg.description,
+      "",
+      attachmentsText,
+    ]
+      .filter(Boolean)
+      .join("\n");
+
+    try {
+      await navigator.clipboard.writeText(markdown);
+      onNotify("Copiado para colar no chat com a IA!");
+    } catch {
+      onNotify("Erro ao copiar.");
+    }
+  };
+
+  const handleExportJSON = () => {
+    const blob = new Blob([JSON.stringify(messages, null, 2)], {
+      type: "application/json",
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `labmap-feedback-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const readyForRetestCount = messages.filter(
+    (m) => m.status === "resolved"
+  ).length;
+
+  const filteredMessages = messages.filter((m) => {
+    if (statusFilter === "pending")
+      return m.status === "open" || m.status === "in_progress";
+    if (statusFilter === "resolved") return m.status === "resolved";
+    if (statusFilter === "approved") return m.status === "approved";
+    return true;
+  });
+
+  return (
+    <section className="rounded-3xl bg-white border border-slate-200 shadow-sm overflow-hidden">
+      {/* Cabeçalho enxuto */}
+      <div className="bg-slate-900 text-white px-5 py-3.5 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5">
+          <MessageSquarePlus className="w-5 h-5 text-emerald-400 shrink-0" />
+          <div>
+            <h2 className="text-sm sm:text-base font-extrabold leading-tight">
+              Mensagem ao Desenvolvedor
+            </h2>
+            <p className="text-[11px] text-slate-300">
+              Escreva, cole prints (<kbd className="px-1 bg-white/10 rounded font-mono text-[10px]">Ctrl+V</kbd>) e acompanhe as correções.
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <span
+            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold ${
+              isSupabaseConfigured
+                ? "bg-emerald-500/20 text-emerald-300"
+                : "bg-amber-500/20 text-amber-300"
+            }`}
+          >
+            {isSupabaseConfigured ? (
+              <>
+                <Cloud className="w-3 h-3" />
+                Nuvem
+              </>
+            ) : (
+              <>
+                <Database className="w-3 h-3" />
+                Local
+              </>
+            )}
+          </span>
+
+          {isTechnicianMode && messages.length > 0 && (
+            <button
+              type="button"
+              onClick={handleExportJSON}
+              className="p-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white transition-all"
+              title="Exportar JSON"
+            >
+              <Download className="w-3.5 h-3.5" />
+            </button>
+          )}
+
+          {onClose && (
+            <button
+              type="button"
+              onClick={onClose}
+              className="p-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white transition-all"
+              aria-label="Fechar"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          )}
+        </div>
+      </div>
+
+      <div className="p-4 sm:p-5 grid grid-cols-1 lg:grid-cols-12 gap-5">
+        {/* Envio Rápido (1 passo) */}
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            submitMessage();
+          }}
+          onPaste={handlePaste}
+          onDragOver={(e) => {
+            e.preventDefault();
+            setIsDragging(true);
+          }}
+          onDragLeave={() => setIsDragging(false)}
+          onDrop={(e) => {
+            e.preventDefault();
+            setIsDragging(false);
+            addFiles(e.dataTransfer.files);
+          }}
+          className={`lg:col-span-5 rounded-2xl border p-3.5 space-y-3 transition-all self-start ${
+            isDragging
+              ? "border-unb-blue bg-sky-50/70"
+              : "border-slate-200 bg-slate-50/70"
+          }`}
+        >
+          {/* Pills de Tipo + Identificação compacta */}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-1">
+              {CATEGORY_OPTIONS.map((opt) => {
+                const Icon = opt.icon;
+                const active = category === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setCategory(opt.id)}
+                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all ${
+                      active
+                        ? "bg-slate-900 text-white border-slate-900"
+                        : "bg-white text-slate-600 border-slate-200 hover:bg-slate-100"
+                    }`}
+                  >
+                    <Icon className="w-3 h-3" />
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            {senderName && !editingName ? (
+              <button
+                type="button"
+                onClick={() => setEditingName(true)}
+                className="text-[11px] font-semibold text-slate-500 hover:text-slate-800"
+                title="Alterar seu nome"
+              >
+                Por: <strong className="text-slate-700">{senderName}</strong>
+              </button>
+            ) : (
+              <input
+                type="text"
+                value={senderName}
+                onChange={(e) => setSenderName(e.target.value)}
+                onBlur={() => {
+                  if (senderName.trim()) setEditingName(false);
+                }}
+                placeholder="Seu nome (opcional)"
+                className="w-36 px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-[11px] text-slate-800 focus:outline-none focus:border-unb-blue"
+              />
+            )}
+          </div>
+
+          {/* Campo único de texto (aceita Ctrl+V e Ctrl+Enter) */}
+          <textarea
+            rows={4}
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            onKeyDown={(e) => {
+              if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+                e.preventDefault();
+                submitMessage();
+              }
+            }}
+            placeholder="Descreva o que aconteceu ou o que quer mudar... (Cole prints com Ctrl+V ou arraste arquivos aqui)"
+            className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-slate-200 text-xs sm:text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-unb-blue resize-y"
+          />
+
+          {/* Pré-visualização compacta dos anexos */}
+          {pendingFiles.length > 0 && (
+            <div className="flex flex-wrap gap-2">
+              {pendingFiles.map((file, idx) => (
+                <div
+                  key={`${file.name}-${idx}`}
+                  className="relative group rounded-xl border border-slate-200 bg-white p-1.5 flex items-center gap-2 pr-7"
+                >
+                  {previewUrls[idx] ? (
+                    <img
+                      src={previewUrls[idx]}
+                      alt={file.name}
+                      className="w-9 h-9 rounded-lg object-cover shrink-0"
+                    />
+                  ) : (
+                    <FileText className="w-5 h-5 text-slate-500 ml-1 shrink-0" />
+                  )}
+                  <div className="max-w-[110px]">
+                    <p className="text-[10px] font-bold text-slate-800 truncate">
+                      {file.name}
+                    </p>
+                    <p className="text-[9px] text-slate-400">
+                      {formatBytes(file.size)}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setPendingFiles((prev) => prev.filter((_, i) => i !== idx))
+                    }
+                    className="absolute right-1 top-1 p-1 rounded-md text-slate-400 hover:text-rose-600"
+                    title="Remover"
+                  >
+                    <Trash2 className="w-3 h-3" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* Barra de Ações Direta */}
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5">
+              <input
+                ref={fileInputRef}
+                type="file"
+                multiple
+                accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.csv,.txt,.json,.zip"
+                className="hidden"
+                onChange={(e) => {
+                  if (e.target.files) addFiles(e.target.files);
+                  e.target.value = "";
+                }}
+              />
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 text-xs font-bold transition-all"
+                title="Anexar foto ou arquivo"
+              >
+                <Paperclip className="w-3.5 h-3.5 text-emerald-600" />
+                <span>Anexar</span>
+              </button>
+            </div>
+
+            <button
+              type="submit"
+              disabled={isSubmitting}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 disabled:opacity-60 text-white text-xs font-extrabold shadow-sm transition-all"
+            >
+              {isSubmitting ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Send className="w-3.5 h-3.5" />
+              )}
+              <span>{isSubmitting ? "Enviando..." : "Enviar"}</span>
+            </button>
+          </div>
+        </form>
+
+        {/* Lista de Acompanhamento e Reteste */}
+        <div className="lg:col-span-7 space-y-3">
+          {readyForRetestCount > 0 && (
+            <div className="rounded-2xl bg-emerald-50 border border-emerald-200 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-bold text-emerald-900 flex items-center gap-1.5">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                {readyForRetestCount} correção(ões) pronta(s) para você testar!
+              </span>
+              <button
+                type="button"
+                onClick={() => setStatusFilter("resolved")}
+                className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-extrabold"
+              >
+                Ver agora
+              </button>
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-1 flex-wrap">
+              {(
+                [
+                  { id: "all", label: `Todos (${messages.length})` },
+                  { id: "pending", label: "Em aberto" },
+                  { id: "resolved", label: "Pronto p/ testar" },
+                  { id: "approved", label: "Aprovados" },
+                ] as const
+              ).map((f) => (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => setStatusFilter(f.id)}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all ${
+                    statusFilter === f.id
+                      ? "bg-slate-900 text-white"
+                      : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                  }`}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {filteredMessages.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/50 p-8 text-center">
+              <p className="text-xs font-semibold text-slate-500">
+                Nenhuma mensagem nesta lista ainda.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-2.5 max-h-[540px] overflow-y-auto pr-1">
+              {filteredMessages.map((msg) => {
+                const cat = CATEGORY_MAP[msg.category] || CATEGORY_MAP.bug;
+                const st = STATUS_META[msg.status] || STATUS_META.open;
+                const draft = replyDrafts[msg.id] || "";
+
+                return (
+                  <div
+                    key={msg.id}
+                    className="rounded-2xl border border-slate-200 bg-white p-3.5 space-y-2.5"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${st.badge}`}
+                        >
+                          {st.label}
+                        </span>
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${cat.badge}`}
+                        >
+                          {cat.label}
+                        </span>
+                        <span className="text-[11px] text-slate-500">
+                          <strong>{msg.senderName}</strong> •{" "}
+                          {new Date(msg.createdAt).toLocaleString("pt-BR", {
+                            day: "2-digit",
+                            month: "2-digit",
+                            hour: "2-digit",
+                            minute: "2-digit",
+                          })}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center gap-1">
+                        {isTechnicianMode && (
+                          <>
+                            {(msg.status === "open" ||
+                              msg.status === "in_progress") && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setResolvingId(
+                                    resolvingId === msg.id ? null : msg.id
+                                  );
+                                  setResolveNote("");
+                                }}
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold"
+                              >
+                                <CheckCircle2 className="w-3 h-3" />
+                                Corrigido
+                              </button>
+                            )}
+                            <select
+                              value={msg.status}
+                              onChange={(e) =>
+                                onUpdateStatus(
+                                  msg.id,
+                                  e.target.value as DevFeedbackStatus
+                                )
+                              }
+                              className="px-1.5 py-1 rounded-lg border border-slate-200 bg-white text-[10px] font-bold text-slate-700"
+                              aria-label="Status"
+                            >
+                              <option value="open">Em aberto</option>
+                              <option value="in_progress">Em correção</option>
+                              <option value="resolved">Corrigido — Testar</option>
+                              <option value="approved">Aprovado</option>
+                              <option value="wont_fix">Arquivado</option>
+                            </select>
+                          </>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => handleCopyForAI(msg)}
+                          className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100"
+                          title="Copiar para IA"
+                        >
+                          <ClipboardCopy className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+
+                    <p className="text-xs sm:text-sm text-slate-800 whitespace-pre-wrap leading-relaxed">
+                      {msg.description}
+                    </p>
+
+                    {msg.attachments.length > 0 && (
+                      <div className="flex flex-wrap gap-2">
+                        {msg.attachments.map((att) =>
+                          att.kind === "image" ? (
+                            <button
+                              key={att.id}
+                              type="button"
+                              onClick={() =>
+                                setLightboxImage({ url: att.url, name: att.name })
+                              }
+                              className="group relative rounded-xl overflow-hidden border border-slate-200 w-20 h-16 bg-slate-100"
+                            >
+                              <img
+                                src={att.url}
+                                alt={att.name}
+                                className="w-full h-full object-cover"
+                              />
+                              <span className="absolute inset-0 bg-slate-900/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white">
+                                <ZoomIn className="w-4 h-4" />
+                              </span>
+                            </button>
+                          ) : (
+                            <a
+                              key={att.id}
+                              href={att.url}
+                              download={att.name}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-[11px] font-semibold text-slate-700"
+                            >
+                              <FileText className="w-3.5 h-3.5 text-slate-800" />
+                              <span className="max-w-[140px] truncate">
+                                {att.name}
+                              </span>
+                            </a>
+                          )
+                        )}
+                      </div>
+                    )}
+
+                    {/* Ação do Dev: publicar correção */}
+                    {isTechnicianMode && resolvingId === msg.id && (
+                      <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-2.5 flex flex-col sm:flex-row gap-2">
+                        <input
+                          type="text"
+                          value={resolveNote}
+                          onChange={(e) => setResolveNote(e.target.value)}
+                          placeholder="Resumo do que foi corrigido (opcional)"
+                          className="flex-1 px-2.5 py-1.5 rounded-lg bg-white border border-emerald-200 text-xs focus:outline-none"
+                        />
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await onUpdateStatus(msg.id, "resolved");
+                            await onAddReply(msg.id, {
+                              author: "Dev / Técnica",
+                              role: "developer",
+                              message: resolveNote.trim()
+                                ? `🔧 Corrigido: ${resolveNote.trim()}`
+                                : "🔧 Corrigido! Pode testar novamente.",
+                            });
+                            setResolvingId(null);
+                            setResolveNote("");
+                          }}
+                          className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-extrabold"
+                        >
+                          Publicar
+                        </button>
+                      </div>
+                    )}
+
+                    {/* Ação do Testador: aprovar ou pedir ajuste */}
+                    {msg.status === "resolved" && (
+                      <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-2.5 space-y-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-xs font-bold text-emerald-900">
+                            Corrigido! Testou e funcionou?
+                          </span>
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                await onUpdateStatus(msg.id, "approved");
+                                await onAddReply(msg.id, {
+                                  author: senderName.trim() || "Testador",
+                                  role: "tester",
+                                  message: "✅ Testado e aprovado!",
+                                });
+                                onNotify("Marcado como aprovado!");
+                              }}
+                              className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-extrabold"
+                            >
+                              Sim, ficou ótimo!
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setReopeningId(
+                                  reopeningId === msg.id ? null : msg.id
+                                );
+                                setReopenNote("");
+                              }}
+                              className="px-2.5 py-1 rounded-lg bg-white hover:bg-amber-50 border border-amber-300 text-amber-900 text-[11px] font-extrabold"
+                            >
+                              Precisa ajustar
+                            </button>
+                          </div>
+                        </div>
+
+                        {reopeningId === msg.id && (
+                          <div className="flex gap-2">
+                            <input
+                              type="text"
+                              value={reopenNote}
+                              onChange={(e) => setReopenNote(e.target.value)}
+                              placeholder="O que ainda faltou ajustar?"
+                              className="flex-1 px-2.5 py-1.5 rounded-lg bg-white border border-amber-300 text-xs focus:outline-none"
+                            />
+                            <button
+                              type="button"
+                              disabled={!reopenNote.trim()}
+                              onClick={async () => {
+                                if (!reopenNote.trim()) return;
+                                await onAddReply(msg.id, {
+                                  author: senderName.trim() || "Testador",
+                                  role: "tester",
+                                  message: `🔄 Novo ajuste: ${reopenNote.trim()}`,
+                                });
+                                await onUpdateStatus(msg.id, "open");
+                                setReopeningId(null);
+                                setReopenNote("");
+                                onNotify("Reaberto para novo ajuste!");
+                              }}
+                              className="px-3 py-1.5 rounded-lg bg-amber-600 disabled:opacity-50 text-white text-xs font-extrabold"
+                            >
+                              Reabrir
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {/* Respostas */}
+                    {(msg.replies.length > 0 || isTechnicianMode) && (
+                      <div className="pt-1.5 border-t border-slate-100 space-y-1.5">
+                        {msg.replies.map((rep) => (
+                          <div
+                            key={rep.id}
+                            className={`rounded-xl px-2.5 py-1.5 text-xs ${
+                              rep.role === "developer"
+                                ? "bg-emerald-50 text-emerald-950"
+                                : "bg-slate-100 text-slate-800"
+                            }`}
+                          >
+                            <strong className="text-[11px]">{rep.author}: </strong>
+                            <span>{rep.message}</span>
+                          </div>
+                        ))}
+
+                        <div className="flex items-center gap-1.5">
+                          <input
+                            type="text"
+                            value={draft}
+                            onChange={(e) =>
+                              setReplyDrafts((prev) => ({
+                                ...prev,
+                                [msg.id]: e.target.value,
+                              }))
+                            }
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter" && draft.trim()) {
+                                e.preventDefault();
+                                onAddReply(msg.id, {
+                                  author: isTechnicianMode
+                                    ? "Dev / Técnica"
+                                    : senderName.trim() || "Testador",
+                                  role: isTechnicianMode ? "developer" : "tester",
+                                  message: draft.trim(),
+                                });
+                                setReplyDrafts((prev) => ({
+                                  ...prev,
+                                  [msg.id]: "",
+                                }));
+                              }
+                            }}
+                            placeholder="Responder..."
+                            className="flex-1 px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200 text-xs focus:outline-none focus:bg-white"
+                          />
+                          <button
+                            type="button"
+                            disabled={!draft.trim()}
+                            onClick={() => {
+                              if (!draft.trim()) return;
+                              onAddReply(msg.id, {
+                                author: isTechnicianMode
+                                  ? "Dev / Técnica"
+                                  : senderName.trim() || "Testador",
+                                role: isTechnicianMode ? "developer" : "tester",
+                                message: draft.trim(),
+                              });
+                              setReplyDrafts((prev) => ({
+                                ...prev,
+                                [msg.id]: "",
+                              }));
+                            }}
+                            className="p-1.5 rounded-lg bg-slate-900 disabled:opacity-30 text-white"
+                            title="Enviar resposta"
+                          >
+                            <Send className="w-3 h-3" />
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Lightbox para Ampliar Prints */}
+      {lightboxImage && (
+        <div
+          onClick={() => setLightboxImage(null)}
+          className="fixed inset-0 z-[70] bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="relative max-w-4xl max-h-[90vh] bg-white rounded-2xl overflow-hidden shadow-2xl"
+          >
+            <div className="flex items-center justify-between px-4 py-2 bg-slate-900 text-white text-xs font-bold">
+              <span className="truncate">{lightboxImage.name}</span>
+              <button
+                type="button"
+                onClick={() => setLightboxImage(null)}
+                className="p-1 rounded-lg hover:bg-white/15"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <img
+              src={lightboxImage.url}
+              alt={lightboxImage.name}
+              className="max-h-[80vh] w-auto mx-auto object-contain bg-slate-100"
+            />
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
