@@ -128,9 +128,9 @@ function deriveTitle(text, hasAudio) {
 function pickSupportedAudioMime() {
   if (typeof MediaRecorder === 'undefined') return '';
   const candidates = [
-    'audio/mp4',
     'audio/webm;codecs=opus',
     'audio/webm',
+    'audio/mp4',
     'audio/ogg;codecs=opus',
   ];
   for (const type of candidates) {
@@ -226,6 +226,7 @@ export default function DevFeedbackModal({
   const mediaStreamRef = useRef(null);
   const audioChunksRef = useRef([]);
   const recordingTimerRef = useRef(null);
+  const recordingSecondsRef = useRef(0);
   const recordingCancelledRef = useRef(false);
 
   // Abas principais (compacto no mobile), listagem, filtros e respostas
@@ -433,6 +434,52 @@ export default function DevFeedbackModal({
     });
   };
 
+  const isMicBlockedByDocumentPolicy = () => {
+    if (typeof document === 'undefined') return false;
+    const policy = document.permissionsPolicy || document.featurePolicy;
+    if (typeof policy?.allowsFeature === 'function') {
+      try {
+        return !policy.allowsFeature('microphone');
+      } catch {
+        return false;
+      }
+    }
+    return false;
+  };
+
+  const refreshStaleAudioPolicyCache = async () => {
+    try {
+      const guardKey = 'netuno_audio_policy_refresh_ts';
+      const lastTs = Number(sessionStorage.getItem(guardKey) || '0');
+      if (Date.now() - lastTs < 30000) {
+        return false;
+      }
+      sessionStorage.setItem(guardKey, String(Date.now()));
+    } catch {
+      // ignore sessionStorage restrictions
+    }
+    toast.info('Aplicando liberação de microfone da nova versão... recarregando em 1s.');
+    try {
+      if (typeof window.__netuno_update_sw === 'function') {
+        await window.__netuno_update_sw();
+      }
+      if ('serviceWorker' in navigator) {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        await Promise.all(regs.map((r) => r.unregister()));
+      }
+      if ('caches' in window) {
+        const keys = await caches.keys();
+        await Promise.all(keys.map((k) => caches.delete(k)));
+      }
+    } catch {
+      // ignore
+    }
+    setTimeout(() => {
+      window.location.replace(`${window.location.origin}${window.location.pathname}?v=${Date.now()}`);
+    }, 700);
+    return true;
+  };
+
   const startRecording = async () => {
     if (isLegacyAndroidApk) {
       toast.warning('Atualize o aplicativo Netuno-SEI.apk para a v2.9.2 (botão abaixo) para liberar o microfone no Android.');
@@ -441,6 +488,10 @@ export default function DevFeedbackModal({
     if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
       toast.error('Seu navegador não suporta gravação de áudio.');
       return;
+    }
+    if (isMicBlockedByDocumentPolicy()) {
+      const refreshing = await refreshStaleAudioPolicyCache();
+      if (refreshing) return;
     }
     const androidGranted = await requestAndroidAudioPermission();
     if (!androidGranted) {
@@ -457,6 +508,7 @@ export default function DevFeedbackModal({
 
       audioChunksRef.current = [];
       recordingCancelledRef.current = false;
+      recordingSecondsRef.current = 0;
 
       recorder.ondataavailable = (ev) => {
         if (ev.data && ev.data.size > 0) {
@@ -474,6 +526,7 @@ export default function DevFeedbackModal({
         setIsRecording(false);
 
         if (recordingCancelledRef.current || audioChunksRef.current.length === 0) {
+          recordingSecondsRef.current = 0;
           setRecordingSeconds(0);
           return;
         }
@@ -483,7 +536,8 @@ export default function DevFeedbackModal({
         const blob = new Blob(audioChunksRef.current, { type: finalMime });
         const file = new File([blob], `audio-campo-${Date.now()}.${ext}`, { type: finalMime });
         const url = URL.createObjectURL(blob);
-        setRecordedAudio({ file, url, duration: recordingSeconds });
+        setRecordedAudio({ file, url, duration: recordingSecondsRef.current });
+        recordingSecondsRef.current = 0;
         setRecordingSeconds(0);
       };
 
@@ -495,21 +549,31 @@ export default function DevFeedbackModal({
       recordingTimerRef.current = setInterval(() => {
         setRecordingSeconds((prev) => {
           if (prev >= 119) {
+            recordingSecondsRef.current = 120;
             if (mediaRecorderRef.current && mediaRecorderRef.current.state === 'recording') {
               mediaRecorderRef.current.stop();
             }
             toast.info('Áudio atingiu o limite de 2 minutos.');
             return 120;
           }
-          return prev + 1;
+          const next = prev + 1;
+          recordingSecondsRef.current = next;
+          return next;
         });
       }, 1000);
     } catch (err) {
       const name = err?.name || '';
+      const msg = (err?.message || '').toLowerCase();
       if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
+        if (isMicBlockedByDocumentPolicy() || msg.includes('policy')) {
+          const refreshing = await refreshStaleAudioPolicyCache();
+          if (refreshing) return;
+        }
         toast.error('Permissão do microfone negada. Libere o acesso ao microfone nas configurações do app ou navegador.');
       } else if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
         toast.error('Nenhum microfone encontrado neste dispositivo.');
+      } else if (name === 'NotReadableError' || name === 'TrackStartError') {
+        toast.error('O microfone está em uso por outro aplicativo (ex.: chamada ou gravador). Feche-o e tente novamente.');
       } else {
         toast.error('Não foi possível acessar o microfone. Verifique as permissões do aplicativo.');
       }
