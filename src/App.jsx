@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect, useRef, Suspense, lazy } from 'react';
-import { FolderOpen, PlusCircle, Calculator, LogOut, List, Navigation, BarChart3, Building2, Map as MapIcon, ShieldAlert, RefreshCw, Bell, History, Route as RouteIcon, X, FileSpreadsheet, CalendarRange, Eye, EyeOff, Sparkles, Share2, Layers } from 'lucide-react';
+import { FolderOpen, PlusCircle, Calculator, LogOut, List, Navigation, BarChart3, Building2, Map as MapIcon, ShieldAlert, RefreshCw, Bell, History, Route as RouteIcon, X, FileSpreadsheet, CalendarRange, Eye, EyeOff, Sparkles, Share2, Layers, MessageSquarePlus } from 'lucide-react';
 import { ToastContainer, toast } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
 import MapComponent from './components/MapComponent';
@@ -26,6 +26,7 @@ const ShareAppModal = lazyWithRetry(() => import('./components/ShareAppModal'));
 const CityInspectionPlanningModal = lazyWithRetry(() => import('./components/CityInspectionPlanningModal'));
 const BatchInspectionModal = lazyWithRetry(() => import('./components/BatchInspectionModal'));
 const CoverageDiagnosisModal = lazyWithRetry(() => import('./components/CoverageDiagnosisModal'));
+const DevFeedbackModal = lazyWithRetry(() => import('./components/DevFeedbackModal'));
 import { applyBatchInspection, buildHydrantIndex, normalizeHydrantCode, parseBatchDate, batchAuditId } from './utils/batchInspectionCore';
 import { logAuditEvent, getUnreadAuditCount, mergeAuditLogs } from './utils/auditLogger';
 import { loadPreloadedDatabase } from './utils/xlsxParser';
@@ -486,6 +487,8 @@ syncPreferences({ activeView: view });
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isDownloadDbModalOpen, setIsDownloadDbModalOpen] = useState(false);
   const [isShareAppModalOpen, setIsShareAppModalOpen] = useState(false);
+  const [isDevFeedbackModalOpen, setIsDevFeedbackModalOpen] = useState(false);
+  const [devFeedbackResolvedCount, setDevFeedbackResolvedCount] = useState(0);
   const [pendingDeleteHydrant, setPendingDeleteHydrant] = useState(null);
   const menuRef = useRef(null);
 
@@ -641,6 +644,8 @@ syncPreferences({ filters: newFilters });
       setIsCoverageDiagnosisOpen(true);
     } else if ((modal === 'lote-ia' || modal === 'vistorias-lote') && currentUser?.role === 'admin') {
       setIsBatchInspectionOpen(true);
+    } else if (modal === 'feedback-dev' || modal === 'mensagens' || modal === 'dev-feedback') {
+      setIsDevFeedbackModalOpen(true);
     }
 
     const hidParam = params.get('hid') || params.get('hidrante') || params.get('id');
@@ -3240,6 +3245,32 @@ syncPreferences({ filters: filters });
                         type="button"
                         onClick={() => {
                           setIsMenuOpen(false);
+                          setIsDevFeedbackModalOpen(true);
+                        }}
+                        className="flex items-start gap-3 w-full px-3 py-2.5 text-left bg-slate-800/70 hover:bg-slate-700/80 border border-slate-700/60 rounded-xl transition-all group cursor-pointer"
+                      >
+                        <div className="w-8 h-8 rounded-lg bg-indigo-950/50 border border-indigo-500/30 flex items-center justify-center text-indigo-400 shrink-0 mt-0.5 group-hover:border-indigo-500/60 transition-colors relative">
+                          <MessageSquarePlus size={17} />
+                          {devFeedbackResolvedCount > 0 && (
+                            <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-emerald-500 text-[10px] font-bold text-white flex items-center justify-center">
+                              {devFeedbackResolvedCount}
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex flex-col min-w-0">
+                          <span className="text-sm font-semibold text-slate-100 group-hover:text-white transition-colors">
+                            Mensagem ao Desenvolvedor
+                          </span>
+                          <span className="text-[11px] text-slate-400 font-normal leading-tight mt-0.5 group-hover:text-slate-300 transition-colors">
+                            Reportar erros, prints ou áudio direto de campo
+                          </span>
+                        </div>
+                      </button>
+
+                      <button 
+                        type="button"
+                        onClick={() => {
+                          setIsMenuOpen(false);
                           setIsShareAppModalOpen(true);
                         }}
                         className="flex items-start gap-3 w-full px-3 py-2.5 text-left bg-slate-800/70 hover:bg-slate-700/80 border border-slate-700/60 rounded-xl transition-all group cursor-pointer"
@@ -4051,6 +4082,19 @@ syncPreferences({ filters: filters });
           <ShareAppModal
             isOpen={isShareAppModalOpen}
             onClose={() => setIsShareAppModalOpen(false)}
+          />
+        </Suspense>
+      )}
+
+      {isDevFeedbackModalOpen && (
+        <Suspense fallback={null}>
+          <DevFeedbackModal
+            isOpen={isDevFeedbackModalOpen}
+            onClose={() => setIsDevFeedbackModalOpen(false)}
+            currentUser={currentUser}
+            selectedRA={activeFilters.ra || ''}
+            activeMissionName={(missions || []).find((m) => m.id === activeMissionId)?.name || ''}
+            onResolvedCountChange={setDevFeedbackResolvedCount}
           />
         </Suspense>
       )}

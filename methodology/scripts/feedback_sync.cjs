@@ -103,7 +103,45 @@ async function saveAttachment(att, itemDir) {
   return null;
 }
 
+async function transcribeAudioWithGemini(filePath, mimeType, geminiApiKey) {
+  if (!geminiApiKey || !fs.existsSync(filePath)) return null;
+  try {
+    const audioBase64 = fs.readFileSync(filePath).toString("base64");
+    const safeMime = (mimeType || "audio/webm").split(";")[0].trim();
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(geminiApiKey)}`;
+    const res = await fetch(endpoint, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        contents: [
+          {
+            parts: [
+              {
+                text: "Transcreva fielmente em português o áudio enviado por um usuário em campo reportando um problema ou sugestão de software. Retorne apenas a transcrição limpa, sem comentários extras.",
+              },
+              {
+                inline_data: {
+                  mime_type: safeMime,
+                  data: audioBase64,
+                },
+              },
+            ],
+          },
+        ],
+      }),
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+    return text ? text.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
 async function pullFeedbacks() {
+  const env = loadEnv();
+  const geminiApiKey = env.GEMINI_API_KEY || "";
   const { url, key } = getSupabaseConfig();
   const endpoint = `${url}/rest/v1/dev_feedback?status=in.(open,in_progress)&order=created_at.desc`;
   const res = await fetch(endpoint, {
@@ -133,7 +171,19 @@ async function pullFeedbacks() {
     for (const att of attachments) {
       try {
         const localPath = await saveAttachment(att, itemDir);
-        if (localPath) savedFiles.push({ name: att.name, localPath, kind: att.kind });
+        if (localPath) {
+          const isAudio = att.kind === "audio" || (att.mimeType || "").startsWith("audio/");
+          let transcript = null;
+          if (isAudio && geminiApiKey) {
+            transcript = await transcribeAudioWithGemini(localPath, att.mimeType, geminiApiKey);
+          }
+          savedFiles.push({
+            name: att.name,
+            localPath,
+            kind: att.kind || (isAudio ? "audio" : "file"),
+            transcript,
+          });
+        }
       } catch {
         // ignora erro individual de download
       }
@@ -155,6 +205,9 @@ async function pullFeedbacks() {
       sections.push("**Anexos baixados:**");
       for (const f of savedFiles) {
         sections.push(`- [${f.kind}] ${f.name} -> \`${f.localPath}\``);
+        if (f.transcript) {
+          sections.push(`  - **Transcrição automática:** "${f.transcript}"`);
+        }
       }
       sections.push("");
     }

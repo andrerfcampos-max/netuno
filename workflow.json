@@ -693,7 +693,7 @@
     },
     {
       "id": 117,
-      "status": "pending",
+      "status": "completed",
       "name": "Módulo Mensagem ao Desenvolvedor (Dev Feedback) com Áudio estilo WhatsApp, Fila Offline e Transcrição Automática",
       "prompt": "Implementar o módulo completo de Mensagem ao Desenvolvedor seguindo methodology/DEV_FEEDBACK.md: 1) Criar src/services/devFeedbackService.js integrado ao Supabase (src/services/supabase.js -> tabela public.dev_feedback e bucket dev-feedback-files) com suporte a upload de imagens/prints, arquivos e áudios (kind: 'audio'), além de fila offline em localStorage (netuno_feedback_outbox_v1) para reenvio quando o usuário em campo recuperar conexão; 2) Criar src/components/DevFeedbackModal.jsx (JSX + Tailwind + Lucide, adaptado de methodology/templates/DevFeedbackPanel.tsx.template) com gravação de áudio estilo WhatsApp via MediaRecorder (toque para iniciar/parar, timer ao vivo, cancelar/lixeira, player <audio controls> de pré-escuta e compatibilidade cross-platform audio/mp4 e audio/webm), anexo de fotos/prints (input file, câmera mobile, Ctrl+V e drag-and-drop), contexto automático de campo (usuário logado, RA, missão ativa, resolução da tela), filtros por status, histórico de respostas e validação de reteste (Corrigido — Testar -> Aprovado / Reabrir); 3) Integrar no menu principal de src/App.jsx para todos os perfis (Vistoriador, Gestor, Admin) com badge de relatos aguardando reteste e deep link ?modal=feedback-dev; 4) Atualizar methodology/scripts/feedback_sync.cjs para, no comando 'pull', transcrever automaticamente anexos de áudio via Gemini API (quando GEMINI_API_KEY estiver configurada no .env) gravando a transcrição no .git/feedback_inbox/INDEX.md. Validar com npm run build."
     }
