@@ -303,6 +303,14 @@ export default function DevFeedbackModal({
     }
   };
 
+  const isLegacyAndroidApk = useMemo(
+    () =>
+      typeof window !== 'undefined' &&
+      Boolean(window.NetunoAndroid) &&
+      typeof window.NetunoAndroid.requestAudioPermission !== 'function',
+    []
+  );
+
   const requestAndroidAudioPermission = () => {
     if (typeof window === 'undefined' || !window.NetunoAndroid?.requestAudioPermission) {
       return Promise.resolve(true);
@@ -337,6 +345,10 @@ export default function DevFeedbackModal({
   };
 
   const startRecording = async () => {
+    if (isLegacyAndroidApk) {
+      toast.warning('Atualize o aplicativo Netuno-SEI.apk para a v2.9.2 (botão abaixo) para liberar o microfone no Android.');
+      return;
+    }
     if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
       toast.error('Seu navegador não suporta gravação de áudio.');
       return;
@@ -793,6 +805,26 @@ export default function DevFeedbackModal({
                 {isRecording ? <Square size={15} /> : <Mic size={17} />}
               </button>
             </div>
+
+            {/* Alerta de atualização obrigatória para APK Android antigo (< v2.9.2) */}
+            {isLegacyAndroidApk && (
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl bg-amber-950/50 border border-amber-500/50 text-amber-100 text-xs">
+                <div className="leading-relaxed">
+                  <strong className="text-amber-300">Atualização do App disponível (v2.9.2):</strong>{' '}
+                  sua versão do <strong>Netuno-SEI.apk</strong> é anterior à correção de áudio e câmera. Baixe e instale a nova versão para gravar áudios e tirar fotos.
+                </div>
+                <a
+                  href="/downloads/Netuno-SEI.apk?v=2.9.2"
+                  download="Netuno-SEI.apk"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="shrink-0 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs transition-colors"
+                >
+                  <Download size={14} />
+                  <span>Atualizar APK (v2.9.2)</span>
+                </a>
+              </div>
+            )}
 
             {/* Barra de gravação ativa ou pré-escuta de áudio */}
             {isRecording && (

@@ -990,14 +990,14 @@ const MissionReportPanel = ({ hidrantes, currentMission, onClose, currentUser, a
               Para autuar processos, anexar o PDF vetorial CAESB, assinar o 1º Memorando e disponibilizar automaticamente o 2º Memorando (COESP) em Bloco de Assinatura direto pelo celular, utilize o aplicativo dedicado <strong>Netuno SEI</strong> (com navegador SEI integrado):
             </p>
             <a
-              href="/downloads/Netuno-SEI.apk?v=2.9.0"
+              href="/downloads/Netuno-SEI.apk?v=2.9.2"
               download="Netuno-SEI.apk"
               target="_blank"
               rel="noopener noreferrer"
               className="w-full py-2.5 px-3.5 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold rounded-xl shadow-lg flex items-center justify-center gap-2 transition-all text-xs sm:text-sm"
             >
               <Download size={16} />
-              <span>📲 Baixar Aplicativo Android (Netuno-SEI.apk v2.9.0)</span>
+              <span>📲 Baixar Aplicativo Android (Netuno-SEI.apk v2.9.2)</span>
             </a>
             <div className="text-[10.5px] text-slate-400 space-y-1 pt-1">
               <div>1. Baixe e instale o <strong>Netuno-SEI.apk</strong> no seu celular Android.</div>

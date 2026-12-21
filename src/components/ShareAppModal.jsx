@@ -3,7 +3,7 @@ import { X, Share2, Smartphone, Globe, Download, Copy, Check, MessageCircle } fr
 import { toast } from 'react-toastify';
 
 const APP_WEB_URL = 'https://netuno-gpciu.vercel.app/';
-const APP_APK_URL = 'https://netuno-gpciu.vercel.app/downloads/Netuno-SEI.apk?v=2.9.0';
+const APP_APK_URL = 'https://netuno-gpciu.vercel.app/downloads/Netuno-SEI.apk?v=2.9.2';
 
 export default function ShareAppModal({ isOpen, onClose }) {
   const [copiedKey, setCopiedKey] = useState(null);
@@ -108,7 +108,7 @@ export default function ShareAppModal({ isOpen, onClose }) {
                 <span>App Android Dedicado (Netuno + SEI)</span>
               </div>
               <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-semibold">
-                APK Android v2.9.0
+                APK Android v2.9.2
               </span>
             </div>
 
@@ -130,12 +130,12 @@ export default function ShareAppModal({ isOpen, onClose }) {
                 <span>{copiedKey === 'apk' ? 'Copiado!' : 'Copiar Link'}</span>
               </button>
               <a
-                href="/downloads/Netuno-SEI.apk?v=2.9.0"
+                href="/downloads/Netuno-SEI.apk?v=2.9.2"
                 download="Netuno-SEI.apk"
                 className="flex-1 min-w-[115px] py-2 px-3 bg-cyan-600 hover:bg-cyan-500 text-white rounded-lg font-semibold flex items-center justify-center gap-1.5 transition-colors"
               >
                 <Download size={14} />
-                <span>Baixar APK (v2.9.0)</span>
+                <span>Baixar APK (v2.9.2)</span>
               </a>
               <button
                 type="button"
