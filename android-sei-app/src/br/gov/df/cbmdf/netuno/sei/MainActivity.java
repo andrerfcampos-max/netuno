@@ -75,6 +75,7 @@ public class MainActivity extends Activity {
     private static final int REQ_LOCATION_PERM = 1002;
     private static final int REQ_MEDIA_PERM = 1003;
     private static final int REQ_CAMERA_CAPTURE_PERM = 1004;
+    private static final int REQ_AUDIO_BRIDGE_PERM = 1005;
 
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
 
@@ -360,7 +361,7 @@ public class MainActivity extends Activity {
 
         String defaultUa = s.getUserAgentString();
         if (defaultUa != null && !defaultUa.contains("NetunoAndroidSEI")) {
-            s.setUserAgentString(defaultUa + " NetunoAndroidSEI/2.9.1");
+            s.setUserAgentString(defaultUa + " NetunoAndroidSEI/2.9.2");
         }
     }
 
@@ -497,36 +498,24 @@ public class MainActivity extends Activity {
 
             @Override
             public void onPermissionRequest(final PermissionRequest request) {
-                mainHandler.post(new Runnable() {
-                    @Override
-                    public void run() {
-                        if (request == null) return;
-                        String[] resources = request.getResources();
-                        List<String> neededPerms = new ArrayList<>();
-                        if (resources != null) {
-                            for (String res : resources) {
-                                if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(res)) {
-                                    if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-                                        neededPerms.add(Manifest.permission.RECORD_AUDIO);
-                                    }
-                                } else if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(res)) {
-                                    if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
-                                        neededPerms.add(Manifest.permission.CAMERA);
-                                    }
-                                }
-                            }
+                if (request == null) return;
+                if (Looper.myLooper() == Looper.getMainLooper()) {
+                    handleWebPermissionRequest(request);
+                } else {
+                    mainHandler.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            handleWebPermissionRequest(request);
                         }
-                        if (neededPerms.isEmpty()) {
-                            request.grant(resources);
-                        } else {
-                            if (pendingWebPermissionRequest != null) {
-                                try { pendingWebPermissionRequest.deny(); } catch (Throwable ignored) {}
-                            }
-                            pendingWebPermissionRequest = request;
-                            requestPermissions(neededPerms.toArray(new String[0]), REQ_MEDIA_PERM);
-                        }
-                    }
-                });
+                    });
+                }
+            }
+
+            @Override
+            public void onPermissionRequestCanceled(PermissionRequest request) {
+                if (pendingWebPermissionRequest == request) {
+                    pendingWebPermissionRequest = null;
+                }
             }
 
             @Override
@@ -1099,6 +1088,20 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public void requestAudioPermission() {
+            mainHandler.post(new Runnable() {
+                @Override
+                public void run() {
+                    if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                        dispatchAudioPermissionResultToWeb(true);
+                    } else {
+                        requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_AUDIO_BRIDGE_PERM);
+                    }
+                }
+            });
+        }
+
+        @JavascriptInterface
         public void startSeiAutomation(final String jsonPayload) {
             mainHandler.post(new Runnable() {
                 @Override
@@ -1289,6 +1292,48 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void handleWebPermissionRequest(PermissionRequest request) {
+        if (request == null) return;
+        String[] resources = request.getResources();
+        List<String> neededPerms = new ArrayList<>();
+        if (resources != null) {
+            for (String res : resources) {
+                if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(res)) {
+                    if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                        neededPerms.add(Manifest.permission.RECORD_AUDIO);
+                    }
+                } else if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(res)) {
+                    if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+                        neededPerms.add(Manifest.permission.CAMERA);
+                    }
+                }
+            }
+        }
+        if (neededPerms.isEmpty()) {
+            request.grant(resources);
+        } else {
+            if (pendingWebPermissionRequest != null) {
+                try { pendingWebPermissionRequest.deny(); } catch (Throwable ignored) {}
+            }
+            pendingWebPermissionRequest = request;
+            requestPermissions(neededPerms.toArray(new String[0]), REQ_MEDIA_PERM);
+        }
+    }
+
+    private void dispatchAudioPermissionResultToWeb(boolean granted) {
+        if (netunoWebView == null) return;
+        final String js = "window.dispatchEvent(new CustomEvent('netuno-audio-permission-result', { detail: { granted: "
+                + (granted ? "true" : "false") + " } }));";
+        mainHandler.post(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    netunoWebView.evaluateJavascript(js, null);
+                } catch (Throwable ignored) {}
+            }
+        });
+    }
+
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
@@ -1297,7 +1342,10 @@ public class MainActivity extends Activity {
             pendingGeoCallback.invoke(pendingGeoOrigin, granted, false);
             pendingGeoCallback = null;
             pendingGeoOrigin = null;
-        } else if (requestCode == REQ_MEDIA_PERM && pendingWebPermissionRequest != null) {
+        } else if (requestCode == REQ_AUDIO_BRIDGE_PERM) {
+            boolean granted = grantResults != null && grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED;
+            dispatchAudioPermissionResultToWeb(granted);
+        } else if (requestCode == REQ_MEDIA_PERM) {
             boolean allGranted = grantResults != null && grantResults.length > 0;
             if (allGranted) {
                 for (int r : grantResults) {
@@ -1307,14 +1355,22 @@ public class MainActivity extends Activity {
                     }
                 }
             }
-            try {
-                if (allGranted) {
-                    pendingWebPermissionRequest.grant(pendingWebPermissionRequest.getResources());
-                } else {
-                    pendingWebPermissionRequest.deny();
+            if (pendingWebPermissionRequest != null) {
+                try {
+                    if (allGranted) {
+                        pendingWebPermissionRequest.grant(pendingWebPermissionRequest.getResources());
+                    } else {
+                        pendingWebPermissionRequest.deny();
+                    }
+                } catch (Throwable e) {
+                    if (allGranted) {
+                        Toast.makeText(this, "Permissão concedida! Toque novamente no microfone.", Toast.LENGTH_SHORT).show();
+                    }
                 }
-            } catch (Throwable ignored) {}
-            pendingWebPermissionRequest = null;
+                pendingWebPermissionRequest = null;
+            } else if (allGranted) {
+                Toast.makeText(this, "Permissão concedida! Toque novamente no microfone.", Toast.LENGTH_SHORT).show();
+            }
         } else if (requestCode == REQ_CAMERA_CAPTURE_PERM) {
             boolean granted = grantResults != null && grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED;
             if (!granted || !launchCameraCapture()) {

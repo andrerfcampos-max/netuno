@@ -267,9 +267,47 @@ export default function DevFeedbackModal({
     }
   };
 
+  const requestAndroidAudioPermission = () => {
+    if (typeof window === 'undefined' || !window.NetunoAndroid?.requestAudioPermission) {
+      return Promise.resolve(true);
+    }
+    return new Promise((resolve) => {
+      let settled = false;
+      const cleanup = () => {
+        window.removeEventListener('netuno-audio-permission-result', onResult);
+        clearTimeout(timer);
+      };
+      const onResult = (ev) => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        resolve(Boolean(ev?.detail?.granted));
+      };
+      const timer = setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        resolve(true);
+      }, 20000);
+      window.addEventListener('netuno-audio-permission-result', onResult);
+      try {
+        window.NetunoAndroid.requestAudioPermission();
+      } catch {
+        settled = true;
+        cleanup();
+        resolve(true);
+      }
+    });
+  };
+
   const startRecording = async () => {
     if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
       toast.error('Seu navegador não suporta gravação de áudio.');
+      return;
+    }
+    const androidGranted = await requestAndroidAudioPermission();
+    if (!androidGranted) {
+      toast.error('Permissão do microfone negada no Android. Libere nas configurações do aplicativo.');
       return;
     }
     try {
