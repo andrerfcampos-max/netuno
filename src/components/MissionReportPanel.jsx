@@ -15,15 +15,9 @@ const MissionReportPanel = ({ hidrantes, currentMission, onClose, currentUser, a
   const [copied, setCopied] = useState(false);
   const [copiedMinuta, setCopiedMinuta] = useState(false);
   const [seiDocNumber, setSeiDocNumber] = useState('');
-  const [batchSeiNumber, setBatchSeiNumber] = useState('');
-  const [keepExistingSei, setKeepExistingSei] = useState(true);
-  const [batchSeiFeedback, setBatchSeiFeedback] = useState('');
-  const [editingRowSeiKey, setEditingRowSeiKey] = useState(null);
-  const [editingRowSeiValue, setEditingRowSeiValue] = useState('');
   const [minutaText, setMinutaText] = useState('');
   const [isExportMenuOpen, setIsExportMenuOpen] = useState(false);
   const [showSeiAppHelperModal, setShowSeiAppHelperModal] = useState(false);
-  const [showManageSeiModal, setShowManageSeiModal] = useState(false);
   const [reportType, setReportType] = useState(() => {
     return localStorage.getItem('lastReportType') || 'interno';
   });
@@ -996,14 +990,14 @@ const MissionReportPanel = ({ hidrantes, currentMission, onClose, currentUser, a
               Para autuar processos, anexar o PDF vetorial CAESB, assinar o 1º Memorando e disponibilizar automaticamente o 2º Memorando (COESP) em Bloco de Assinatura direto pelo celular, utilize o aplicativo dedicado <strong>Netuno SEI</strong> (com navegador SEI integrado):
             </p>
             <a
-              href="/downloads/Netuno-SEI.apk?v=2.8.2"
+              href="/downloads/Netuno-SEI.apk?v=2.9.0"
               download="Netuno-SEI.apk"
               target="_blank"
               rel="noopener noreferrer"
               className="w-full py-2.5 px-3.5 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold rounded-xl shadow-lg flex items-center justify-center gap-2 transition-all text-xs sm:text-sm"
             >
               <Download size={16} />
-              <span>📲 Baixar Aplicativo Android (Netuno-SEI.apk v2.8.2)</span>
+              <span>📲 Baixar Aplicativo Android (Netuno-SEI.apk v2.9.0)</span>
             </a>
             <div className="text-[10.5px] text-slate-400 space-y-1 pt-1">
               <div>1. Baixe e instale o <strong>Netuno-SEI.apk</strong> no seu celular Android.</div>
@@ -1025,188 +1019,6 @@ const MissionReportPanel = ({ hidrantes, currentMission, onClose, currentUser, a
       </div>
     </div>
   )}
-
-  {/* MODAL DEDICADO: CADASTRAR PROCESSO SEI (CONTROLE DO GESTOR FORA DO CORPO DO RELATÓRIO) */}
-  {showManageSeiModal && reportType === 'caesb' && isGestorOrAdmin && onBatchUpdateSeiProcess && (
-    <div className="fixed inset-0 z-[1000] bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-fadeIn no-print">
-      <div className="bg-slate-900 border border-amber-500/40 rounded-2xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden shadow-2xl text-slate-100">
-        {/* Cabeçalho */}
-        <div className="px-4 py-3.5 bg-slate-900 border-b border-slate-800 flex items-center justify-between gap-3 shrink-0">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 rounded-lg bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-amber-400 shrink-0">
-              <FileText size={18} />
-            </div>
-            <div className="min-w-0">
-              <h3 className="text-sm sm:text-base font-bold text-white truncate">Cadastrar processo SEI</h3>
-              <p className="text-[11px] text-slate-400 truncate">
-                Controle interno do gestor • {currentData.length} {currentData.length === 1 ? 'hidrante relacionado' : 'hidrantes relacionados'} neste relatório CAESB
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={() => { setShowManageSeiModal(false); setEditingRowSeiKey(null); }}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
-            title="Fechar"
-          >
-            <X size={18} />
-          </button>
-        </div>
-
-        {/* Corpo */}
-        <div className="p-4 overflow-y-auto flex-1 space-y-4">
-          {/* Bloco em Lote */}
-          <div className="p-3.5 rounded-xl bg-amber-950/30 border border-amber-500/40 flex flex-col gap-2.5">
-            <div>
-              <h4 className="text-xs sm:text-sm font-bold text-amber-300">Aplicar a todos os hidrantes deste relatório</h4>
-              <p className="text-[11px] text-slate-300 mt-0.5">
-                No próximo Relatório CAESB, os hidrantes que continuarem com o mesmo problema serão enfatizados como reincidentes.
-              </p>
-            </div>
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-              <input
-                type="text"
-                value={batchSeiNumber}
-                onChange={(e) => setBatchSeiNumber(e.target.value)}
-                placeholder="Ex: 00053-00012345/2026-10"
-                className="flex-1 bg-slate-950 border border-amber-500/40 rounded-lg px-3 py-2 text-xs sm:text-sm text-white font-mono focus:outline-none focus:border-amber-400"
-              />
-              <button
-                type="button"
-                onClick={() => {
-                  const cleanSei = batchSeiNumber.trim();
-                  if (!cleanSei) {
-                    alert('Informe o número do Processo SEI.');
-                    return;
-                  }
-                  const targets = keepExistingSei
-                    ? currentData.filter(h => !String(h.processoSei || '').trim())
-                    : currentData;
-                  if (targets.length === 0) {
-                    setBatchSeiFeedback('Todos os hidrantes já possuem Processo SEI. Desmarque a opção abaixo para sobrescrever.');
-                    setTimeout(() => setBatchSeiFeedback(''), 5000);
-                    return;
-                  }
-                  const count = onBatchUpdateSeiProcess(targets, cleanSei);
-                  setBatchSeiFeedback(`✅ Processo SEI ${cleanSei} vinculado a ${count ?? targets.length} hidrante(s)!`);
-                  setTimeout(() => setBatchSeiFeedback(''), 5000);
-                }}
-                className="px-4 py-2 bg-amber-600 hover:bg-amber-500 text-white font-bold rounded-lg text-xs sm:text-sm transition-colors shadow-md cursor-pointer shrink-0"
-              >
-                Aplicar a Todos
-              </button>
-            </div>
-            <label className="flex items-center gap-1.5 text-[11px] text-slate-300 cursor-pointer select-none">
-              <input
-                type="checkbox"
-                checked={keepExistingSei}
-                onChange={(e) => setKeepExistingSei(e.target.checked)}
-                className="accent-amber-500 rounded"
-              />
-              <span>Manter Processo SEI anterior nos hidrantes que já possuem registro</span>
-            </label>
-            {batchSeiFeedback && (
-              <div className="text-xs text-emerald-300 font-bold bg-emerald-950/40 border border-emerald-500/30 rounded-lg px-3 py-1.5">
-                {batchSeiFeedback}
-              </div>
-            )}
-          </div>
-
-          {/* Lista Individual */}
-          <div>
-            <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">
-              Edição individual ({currentData.length})
-            </h4>
-            {currentData.length === 0 ? (
-              <p className="text-xs text-slate-500 italic">Nenhum hidrante relacionado neste relatório CAESB.</p>
-            ) : (
-              <div className="divide-y divide-slate-800 border border-slate-800 rounded-xl overflow-hidden bg-slate-950/50">
-                {currentData.map((h, i) => {
-                  const code = h.nomHidrante || h.codHidrante || '-';
-                  const prob = h.problemasHidrante ? sanitizeProblem(h.problemasHidrante) : (!h.flgAtivo ? 'INOPERANTE' : '');
-                  const seiInfo = getHydrantSeiRecurrence(h);
-                  const rowKey = h._internalId || h.codHidrante || h.nomHidrante || String(i);
-                  const isEditingRow = editingRowSeiKey === rowKey;
-
-                  return (
-                    <div key={rowKey} className="p-2.5 sm:p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2">
-                          <span className="font-mono font-bold text-xs sm:text-sm text-white">{code}</span>
-                          <span className="text-[11px] text-slate-400 truncate">{normalizeRAName(h.dscLocalidade) || 'DF'}</span>
-                        </div>
-                        <div className="text-[11px] text-red-300 truncate">{prob || 'Inoperante'}</div>
-                        {seiInfo.hasSei && !isEditingRow && (
-                          <div className="text-[11px] text-amber-300 font-mono mt-0.5">
-                            SEI: {seiInfo.processoSei}
-                            {seiInfo.isSameProblem ? ' (mesmo problema)' : ''}
-                          </div>
-                        )}
-                      </div>
-
-                      <div className="shrink-0">
-                        {isEditingRow ? (
-                          <div className="flex items-center gap-1.5">
-                            <input
-                              type="text"
-                              value={editingRowSeiValue}
-                              onChange={(e) => setEditingRowSeiValue(e.target.value)}
-                              placeholder="Nº Processo SEI"
-                              className="w-40 sm:w-48 bg-slate-900 border border-amber-500/50 rounded-lg px-2 py-1 text-xs text-white font-mono focus:outline-none focus:border-amber-400"
-                            />
-                            <button
-                              type="button"
-                              onClick={() => {
-                                onBatchUpdateSeiProcess([h], editingRowSeiValue.trim(), { allowClear: true });
-                                setEditingRowSeiKey(null);
-                              }}
-                              className="px-2.5 py-1 bg-amber-600 hover:bg-amber-500 text-white rounded-lg text-xs font-bold cursor-pointer"
-                            >
-                              Salvar
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setEditingRowSeiKey(null)}
-                              className="px-2 py-1 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg text-xs cursor-pointer"
-                            >
-                              ✕
-                            </button>
-                          </div>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setEditingRowSeiKey(rowKey);
-                              setEditingRowSeiValue(seiInfo.processoSei || '');
-                            }}
-                            className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-500/30 text-xs font-semibold cursor-pointer"
-                          >
-                            {seiInfo.hasSei ? '✏️ Editar SEI' : '+ Inserir SEI'}
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* Rodapé */}
-        <div className="px-4 py-3 bg-slate-900 border-t border-slate-800 flex justify-end shrink-0">
-          <button
-            type="button"
-            onClick={() => { setShowManageSeiModal(false); setEditingRowSeiKey(null); }}
-            className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold rounded-lg text-xs cursor-pointer"
-          >
-            Fechar
-          </button>
-        </div>
-      </div>
-    </div>
-  )}
-  
 
         {/* BOTÕES FLUTUANTES (ELEVADOR + EXPORTAÇÃO RÁPIDA) */}
       <div className="fixed right-3 sm:right-4 bottom-20 sm:bottom-24 z-50 flex flex-col gap-2 no-print">
@@ -1321,17 +1133,6 @@ const MissionReportPanel = ({ hidrantes, currentMission, onClose, currentUser, a
                     >
                       <Smartphone size={15} className="text-cyan-400 shrink-0" />
                       <span>Baixar App Android (SEI Mobile)</span>
-                    </button>
-                  )}
-
-                  {onBatchUpdateSeiProcess && (
-                    <button
-                      onClick={() => { setShowManageSeiModal(true); setIsExportMenuOpen(false); }}
-                      className="flex items-center gap-2.5 sm:gap-3 w-full px-3.5 sm:px-4 py-2.5 text-left hover:bg-amber-950/50 text-amber-300 font-semibold transition-colors border-t border-slate-700/80 cursor-pointer"
-                      title="Cadastrar ou editar número do Processo SEI nos hidrantes deste relatório"
-                    >
-                      <FileText size={16} className="text-amber-400 shrink-0" />
-                      <span>Cadastrar processo SEI</span>
                     </button>
                   )}
                 </>

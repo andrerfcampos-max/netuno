@@ -1077,6 +1077,76 @@ export const deleteTechnicalStudyFromCloud = async (studyId) => {
   }
 };
 
+/**
+ * Sincronização em tempo real de Processos SEI (netuno_hydrant_mutations type: sei_process)
+ */
+export const syncSeiProcessToCloud = async (proc) => {
+  const client = getSupabaseClient();
+  if (!client || !proc) return;
+  const key = String(proc.id || proc.numeroProcesso || proc.idProcedimento || '').replace(/[^a-zA-Z0-9_-]/g, '_');
+  if (!key) return;
+  try {
+    await client.from('netuno_hydrant_mutations').upsert({
+      id: `sei_${key}`,
+      type: 'sei_process',
+      payload: { ...proc, id: proc.id || key },
+      updated_at: new Date().toISOString()
+    }, { onConflict: 'id' });
+  } catch (e) {
+    console.warn('Falha ao sincronizar processo SEI na nuvem:', e);
+  }
+};
+
+export const fetchSeiProcessesFromCloud = async () => {
+  const client = getSupabaseClient();
+  if (!client) return null;
+  try {
+    const { data, error } = await client
+      .from('netuno_hydrant_mutations')
+      .select('payload, updated_at')
+      .eq('type', 'sei_process')
+      .order('updated_at', { ascending: false })
+      .limit(200);
+    if (error) return null;
+    return (data || []).map(r => r.payload).filter(Boolean);
+  } catch (e) {
+    console.warn('Falha ao buscar processos SEI da nuvem:', e);
+    return null;
+  }
+};
+
+export const syncCityCycleConfigToCloud = async (cfg) => {
+  const client = getSupabaseClient();
+  if (!client || !cfg) return;
+  try {
+    await client.from('netuno_hydrant_mutations').upsert({
+      id: 'city_cycle_config',
+      type: 'city_cycle_config',
+      payload: cfg,
+      updated_at: new Date().toISOString()
+    }, { onConflict: 'id' });
+  } catch (e) {
+    console.warn('Falha ao sincronizar marco do ciclo na nuvem:', e);
+  }
+};
+
+export const fetchCityCycleConfigFromCloud = async () => {
+  const client = getSupabaseClient();
+  if (!client) return null;
+  try {
+    const { data, error } = await client
+      .from('netuno_hydrant_mutations')
+      .select('payload')
+      .eq('id', 'city_cycle_config')
+      .maybeSingle();
+    if (error || !data?.payload) return null;
+    return data.payload;
+  } catch (e) {
+    console.warn('Falha ao buscar marco do ciclo da nuvem:', e);
+    return null;
+  }
+};
+
 // ------------------------------------------------------------------------------
 // 5. LISTENER REALTIME EM NUVEM (WEB SOCKETS)
 // ------------------------------------------------------------------------------

@@ -36,12 +36,15 @@ const formatTimeAgo = (days) => {
 
 export const calculateCityPlanningData = ({ 
   hidrantes = [],
+  cycleStartDate = null,
   baseYear = null,
   targetYear = null,
   activeYear = null
 } = {}) => {
   const now = new Date();
   const nowTimestamp = now.getTime();
+  const cycleStartParsed = cycleStartDate ? parseDate(cycleStartDate) : null;
+  const cycleStartTs = cycleStartParsed ? cycleStartParsed.getTime() : null;
 
   // Inicializa mapa com todas as 33 Regiões Administrativas oficiais do DF
   const cityMap = {};
@@ -167,17 +170,24 @@ export const calculateCityPlanningData = ({
 
     const timeAgoLabel = formatTimeAgo(daysSinceLastVisit);
 
-    // Definição de Situação Operacional Clara e sem contradições:
-    // 1. "completed": Campanha RECENTE (últimos 180 dias) cobriu 100% dos hidrantes
-    // 2. "in_progress": Teve vistoria recente (últimos 180 dias), mas ainda não completou 100%
-    // 3. "pending": Não recebe vistorias há mais de 180 dias (ou nunca foi vistoriada) -> Fila de Espera Ativa
+    // Definição de Situação Operacional Clara do Ciclo de Vistorias:
+    // Se houver marco de ciclo (cycleStartTs), considera o ciclo a partir dessa data.
+    // Caso contrário, considera concluída quem fechou 100% nos últimos 365 dias (ciclo anual contínuo).
     let planningStatus = 'pending';
     let statusLabel = 'Aguardando Fila';
 
-    if (daysSinceLastVisit <= 180 && city.totalHydrants > 0 && recentInspectedCount >= city.totalHydrants) {
+    const visitedInCycle = cycleStartTs
+      ? (hasVisits && city.lastVisitTimestamp >= cycleStartTs)
+      : (daysSinceLastVisit <= 365);
+
+    const recentInCycle = cycleStartTs
+      ? (hasVisits && city.lastVisitTimestamp >= cycleStartTs)
+      : (daysSinceLastVisit <= 180);
+
+    if (visitedInCycle && city.totalHydrants > 0 && recentInspectedCount >= city.totalHydrants) {
       planningStatus = 'completed';
-      statusLabel = `Vistoriada Recente (100%)`;
-    } else if (daysSinceLastVisit <= 180 && recentInspectedCount > 0) {
+      statusLabel = `Vistoriada (100%)`;
+    } else if (recentInCycle && recentInspectedCount > 0) {
       planningStatus = 'in_progress';
       statusLabel = `Em Andamento (${recentCoveragePct}%)`;
     } else {
@@ -275,30 +285,19 @@ export const calculateCityPlanningData = ({
     return a.name.localeCompare(b.name, 'pt-BR');
   };
 
-  const inProgressGroup = allCities
-    .filter(c => c.planningStatus === 'in_progress')
-    .sort(sortByOldestVisit);
-
-  const pendingGroup = allCities
-    .filter(c => c.planningStatus === 'pending')
-    .sort(sortByOldestVisit);
-
-  const completedGroup = allCities
-    .filter(c => c.planningStatus === 'completed')
-    .sort(sortByOldestVisit);
-
-  // Lista mestre unificada respeitando a regra operacional:
-  // 1º Em Andamento -> 2º Aguardando Fila -> 3º Concluídas
-  const planningList = [
-    ...inProgressGroup,
-    ...pendingGroup,
-    ...completedGroup
-  ];
-
-  // Atribui classificação sequencial na fila (1º, 2º, ... 33º)
-  planningList.forEach((c, idx) => {
+  // Ordem única oficial contínua (1º ao 33º): da mais antiga sem vistoria para a mais recente
+  const continuousQueue = [...allCities].sort(sortByOldestVisit);
+  continuousQueue.forEach((c, idx) => {
     c.planningRank = idx + 1;
   });
+
+  // Grupos por estágio (mantidos para resumos e exportações)
+  const inProgressGroup = continuousQueue.filter(c => c.planningStatus === 'in_progress');
+  const pendingGroup = continuousQueue.filter(c => c.planningStatus === 'pending');
+  const completedGroup = continuousQueue.filter(c => c.planningStatus === 'completed');
+
+  // Lista mestre na ordem única oficial contínua (1º ao 33º)
+  const planningList = continuousQueue;
 
   // Identificação clara da Próxima Cidade a Vistoriar:
   // 1. Cidades que já estão em andamento ativo

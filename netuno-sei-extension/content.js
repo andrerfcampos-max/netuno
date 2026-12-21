@@ -1,15 +1,15 @@
 // content.js - Motor de Automação Netuno SEI Integrator (Executado no SEI/SIP DF - Chrome Desktop & Android App M3)
 
 (function () {
-if (window.__NETUNO_SEI_MOTOR_V29__) {
+if (window.__NETUNO_SEI_MOTOR_V30__) {
   if (typeof window.__netunoRefreshSeiWidget === 'function') {
     window.__netunoRefreshSeiWidget();
   }
   return;
 }
-window.__NETUNO_SEI_MOTOR_V29__ = true;
+window.__NETUNO_SEI_MOTOR_V30__ = true;
 
-console.log('[Netuno SEI Ext v2.9] Content Script Ativo em:', window.location.href);
+console.log('[Netuno SEI Ext v3.0] Content Script Ativo em:', window.location.href);
 
 // Catálogo Oficial das 35 Regiões Administrativas do DF e Numeração Romana
 const RA_CATALOG = [
@@ -48,6 +48,12 @@ const RA_CATALOG = [
   { name: 'Taguatinga', roman: 'III' },
   { name: 'Varjão', roman: 'XXIII' },
   { name: 'Vicente Pires', roman: 'XXX' }
+];
+
+const DEFAULT_DESTINO_ENVIO_SIGLA = 'CBMDF/COESP/SEAAD';
+const DESTINO_UNIDADES = [
+  { id: 'CBMDF/COESP/SEAAD', sigla: 'CBMDF/COESP/SEAAD', descricao: 'CBMDF/COESP/SEAAD - Seção de Apoio Administrativo COESP' },
+  { id: 'CBMDF/COESP/GPCIU/CMD', sigla: 'CBMDF/COESP/GPCIU/CMD', descricao: 'CBMDF/COESP/GPCIU/CMD - Comando do GPCIU' }
 ];
 
 // Bloco de Assinatura definitivo: Comandante do GPCIU (5499811 - disponibilizado em CBMDF/GPCIU/CMD)
@@ -2079,6 +2085,29 @@ async function executeFullAutomation(pkg) {
     }
 
     // Assim que o Processo, PDF Externo e 1º Memorando foram gerados no SEI, consome/limpa o PDF carregado para nunca repetir em outro processo
+    // Notifica o Netuno (via background/bridge no Desktop ou ponte nativa no App Android) com os metadados completos da Parte 1
+    try {
+      const seiFullPayload = {
+        numeroProcesso: String(ctx.numeroProcesso || '').trim(),
+        idProcedimento: String(ctx.idProcedimento || '').trim(),
+        cidade: ctx.cidade || '',
+        raRomano: ctx.raRomano || '',
+        ano: ctx.ano || new Date().getFullYear(),
+        idDocumentoMemo1: String(ctx.idDocumentoMemo1 || '').trim(),
+        numeroSeiMemo1: String(ctx.numeroSeiMemo1 || '').trim(),
+        idDocumentoMemo2: String(ctx.idDocumentoMemo2 || '').trim(),
+        numeroSeiMemo2: String(ctx.numeroSeiMemo2 || '').trim(),
+        numeroSeiRelatorio: String(ctx.numeroSeiRelatorio || '').trim(),
+        blocoId: String(blocoConfirmado.id || blocoId || '5499811'),
+        blocoNome: blocoCfg.nome || 'Comandante do GPCIU',
+        status: 'aguardando_assinatura',
+        hydrantIds: Array.isArray(activePackage?.hydrantIds) ? activePackage.hydrantIds : (Array.isArray(ctx.hydrantIds) ? ctx.hydrantIds : [])
+      };
+      if (window.NetunoAndroid && typeof window.NetunoAndroid.onSeiProcessCreated === 'function') {
+        window.NetunoAndroid.onSeiProcessCreated(JSON.stringify(seiFullPayload));
+      }
+    } catch (_) {}
+
     clearCurrentLoadedFile();
 
     // Registra o contexto ativo para geração automática do 2º Memorando (COESP) e inclusão no Bloco assim que o 1º Memorando for assinado
@@ -2099,6 +2128,7 @@ async function executeFullAutomation(pkg) {
       urlProcedimentoTrabalhar,
       urlProcVis3: urlProcVis3Saved,
       urlVerificarAssinatura,
+      hydrantIds: Array.isArray(pkg?.hydrantIds) ? pkg.hydrantIds : [],
       idDocumentoMemo2: null,
       tituloMemorando2: null,
       numeroSeiMemo2: null,
@@ -2760,6 +2790,29 @@ async function gerarSegundoMemorandoEIncluirNoBloco(ctx) {
       updateStatus(`🎉 SUCESSO TOTAL! Processo ${ctx.numeroProcesso}: 2º Memorando (${ctx.tituloMemorando2}) incluído e disponibilizado no Bloco ${blocoConfirmado.descricao}!`, '#34d399');
     }
 
+    // Notifica o Netuno (via background/bridge no Desktop ou ponte nativa no App Android) com os metadados completos da Parte 1
+    try {
+      const seiFullPayload = {
+        numeroProcesso: String(ctx.numeroProcesso || '').trim(),
+        idProcedimento: String(ctx.idProcedimento || '').trim(),
+        cidade: ctx.cidade || '',
+        raRomano: ctx.raRomano || '',
+        ano: ctx.ano || new Date().getFullYear(),
+        idDocumentoMemo1: String(ctx.idDocumentoMemo1 || '').trim(),
+        numeroSeiMemo1: String(ctx.numeroSeiMemo1 || '').trim(),
+        idDocumentoMemo2: String(ctx.idDocumentoMemo2 || '').trim(),
+        numeroSeiMemo2: String(ctx.numeroSeiMemo2 || '').trim(),
+        numeroSeiRelatorio: String(ctx.numeroSeiRelatorio || '').trim(),
+        blocoId: String(blocoConfirmado.id || blocoId || '5499811'),
+        blocoNome: blocoCfg.nome || 'Comandante do GPCIU',
+        status: 'aguardando_assinatura',
+        hydrantIds: Array.isArray(activePackage?.hydrantIds) ? activePackage.hydrantIds : (Array.isArray(ctx.hydrantIds) ? ctx.hydrantIds : [])
+      };
+      if (window.NetunoAndroid && typeof window.NetunoAndroid.onSeiProcessCreated === 'function') {
+        window.NetunoAndroid.onSeiProcessCreated(JSON.stringify(seiFullPayload));
+      }
+    } catch (_) {}
+
     clearCurrentLoadedFile();
 
     if (ctx.urlProcedimentoTrabalhar) {
@@ -2789,6 +2842,311 @@ function mergeIncomingPackage(incoming) {
   }
   return incoming;
 }
+
+function isOnSeiLoginPage() {
+  return window.location.href.includes('sip/login.php') || Boolean(document.querySelector('#pwdSenha, input[name="pwdSenha"]'));
+}
+
+// Localiza o formulário de Pesquisa Rápida no topo do SEI para abrir qualquer processo com infra_hash válido
+async function openProcessTreeViaQuickSearch(numeroProcesso) {
+  let formQuick = document.querySelector('form#frmProtocoloPesquisaRapida');
+  let baseQuickUrl = window.location.href;
+
+  if (!formQuick) {
+    const mainMenuLink = document.querySelector('a[href*="acao=procedimento_controlar"]');
+    const urlMain = mainMenuLink
+      ? resolveSeiUrl(mainMenuLink.getAttribute('href'), window.location.href)
+      : `${window.location.origin}/sei/controlador.php?acao=procedimento_controlar&infra_sistema=${getInfraSistema()}&infra_unidade_atual=${getInfraUnidade()}`;
+    const resMain = await safeFetch(urlMain, {}, 'Carregar Tela Principal SEI');
+    const htmlMain = await resMain.text();
+    const docMain = new DOMParser().parseFromString(htmlMain, 'text/html');
+    formQuick = docMain.querySelector('form#frmProtocoloPesquisaRapida');
+    baseQuickUrl = resMain.url || urlMain;
+  }
+
+  if (!formQuick) {
+    throw new Error('Sessão do SEI não está na tela principal (formulário de pesquisa rápida não encontrado).');
+  }
+
+  const actionQuick = resolveSeiUrl(formQuick.getAttribute('action') || 'controlador.php?acao=protocolo_pesquisa_rapida', baseQuickUrl);
+  const postQuick = serializeSeiForm(formQuick);
+  postQuick.set('txtPesquisaRapida', String(numeroProcesso).trim());
+
+  const resSearch = await safeFetch(actionQuick, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=iso-8859-1' },
+    body: encodeSeiFormParams(postQuick)
+  }, `Localizar Processo ${numeroProcesso}`);
+
+  const htmlSearch = await resSearch.text();
+  const matchArvoreIframe = htmlSearch.match(/<iframe[^>]+id=["']ifrArvore["'][^>]*src=["']([^"']+)["']/i) ||
+                            htmlSearch.match(/<iframe[^>]+src=["']([^"']+)["'][^>]*id=["']ifrArvore["']/i) ||
+                            htmlSearch.match(/controlador\.php\?acao=procedimento_visualizar[^"'\s<>]+/i);
+
+  if (!matchArvoreIframe) {
+    throw new Error(`Processo ${numeroProcesso} não localizado na unidade atual do SEI.`);
+  }
+
+  const urlProcVis = resolveSeiUrl(matchArvoreIframe[1] || matchArvoreIframe[0], resSearch.url || actionQuick);
+  const resVis = await safeFetch(urlProcVis, {}, `Árvore do Processo ${numeroProcesso}`);
+  const htmlVis = await resVis.text();
+  const arvoreInfo = parseProcedimentoVisualizar(htmlVis, urlProcVis);
+
+  return {
+    urlProcTrabalhar: resSearch.url,
+    urlProcVis,
+    htmlVis,
+    arvoreInfo
+  };
+}
+
+// Verifica se um documento específico (ex: 2º Memorando COESP) está assinado dentro do processo
+async function checkSingleProcessSignatureInSei(item) {
+  const numProc = String(item?.numeroProcesso || '').trim();
+  const idDocMemo2 = String(item?.idDocumentoMemo2 || '').trim();
+  if (!numProc) return { ...item, checked: false, error: 'Número do processo ausente' };
+
+  const { htmlVis, arvoreInfo, urlProcVis } = await openProcessTreeViaQuickSearch(numProc);
+
+  // Localiza o nó do 2º Memorando (ou o último Memorando do processo se idDocumentoMemo2 não tiver sido salvo)
+  let targetDocId = idDocMemo2;
+  if (!targetDocId && Array.isArray(arvoreInfo.documentos)) {
+    const memos = arvoreInfo.documentos.filter(d => /memorando/i.test(d.tituloCompleto || ''));
+    if (memos.length > 0) {
+      targetDocId = memos[memos.length - 1].idDocumento;
+    }
+  }
+
+  if (!targetDocId) {
+    return { numeroProcesso: numProc, checked: true, signed: false, reason: '2º Memorando não encontrado na árvore' };
+  }
+
+  // Verifica primeiro se já existe indicação de assinatura na própria árvore (NosAcoes / arvore_visualizar)
+  const regexArvoreDoc = new RegExp(`controlador\\.php\\?acao=arvore_visualizar[^"'\\s<>]*id_documento=${targetDocId}[^"'\\s<>]*`, 'i');
+  const mArv = htmlVis.match(regexArvoreDoc);
+  if (mArv) {
+    const urlArvDoc = resolveSeiUrl(mArv[0], urlProcVis);
+    const resArv = await safeFetch(urlArvDoc, {}, `Verificar Assinatura Doc ${targetDocId}`);
+    const htmlArv = await resArv.text();
+
+    const mVerif = htmlArv.match(/controlador_ajax\.php\?acao_ajax=documento_verificar_assinatura[^"'\s<>)]+/i);
+    if (mVerif) {
+      const urlVerif = resolveSeiUrl(mVerif[0], resArv.url || urlArvDoc);
+      const isSigned = await checkMemorandoSignedViaAjax(urlVerif);
+      if (isSigned) {
+        return { numeroProcesso: numProc, idDocumentoMemo2: targetDocId, checked: true, signed: true };
+      }
+    }
+
+    // Fallback: verifica na própria barra de ações se consta ícone/ação de assinatura ou se já foi assinado
+    if (/assinatura\.svg|caneta_assinatura|documento_assinado/i.test(htmlArv)) {
+      return { numeroProcesso: numProc, idDocumentoMemo2: targetDocId, checked: true, signed: true };
+    }
+  }
+
+  // Fallback adicional: consulta documento_visualizar para detectar o bloco de assinatura eletrônica do SEI ("Documento assinado eletronicamente por ...")
+  const regexDocVis = new RegExp(`controlador\\.php\\?acao=documento_visualizar[^"'\\s<>]*id_documento=${targetDocId}[^"'\\s<>]*`, 'i');
+  const mDocVis = htmlVis.match(regexDocVis);
+  if (mDocVis) {
+    const urlDocVis = resolveSeiUrl(mDocVis[0], urlProcVis);
+    const resDocVis = await safeFetch(urlDocVis, {}, `Ler Documento ${targetDocId}`);
+    const htmlDocVis = await resDocVis.text();
+    if (/Documento assinado eletronicamente por/i.test(htmlDocVis)) {
+      const mSigner = htmlDocVis.match(/Documento assinado eletronicamente por\s*<[^>]*>\s*([^<]+)/i) ||
+                      htmlDocVis.match(/Documento assinado eletronicamente por\s+([^\n,<]+)/i);
+      return {
+        numeroProcesso: numProc,
+        idDocumentoMemo2: targetDocId,
+        checked: true,
+        signed: true,
+        assinadoPor: mSigner ? mSigner[1].trim() : ''
+      };
+    }
+  }
+
+  return { numeroProcesso: numProc, idDocumentoMemo2: targetDocId, checked: true, signed: false };
+}
+
+let isExecutingSeiBatchAction = false;
+
+async function executeCheckSignaturesBatch(items = [], isSilentAuto = false) {
+  if (isExecutingSeiBatchAction || !Array.isArray(items) || items.length === 0) return;
+  if (isOnSeiLoginPage()) return;
+
+  isExecutingSeiBatchAction = true;
+  try {
+    if (!isSilentAuto) {
+      setWidgetExpandedState(true);
+      updateStatus(`🔄 Conferindo assinatura de ${items.length} processo(s) no SEI...`, '#38bdf8');
+    }
+
+    const results = [];
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i];
+      try {
+        if (!isSilentAuto) {
+          updateStatus(`🔄 Conferindo (${i + 1}/${items.length}): ${it.cidade || it.numeroProcesso}...`, '#38bdf8');
+        }
+        const r = await checkSingleProcessSignatureInSei(it);
+        results.push(r);
+      } catch (errItem) {
+        results.push({ numeroProcesso: it.numeroProcesso, checked: false, error: errItem.message });
+      }
+    }
+
+    const signedCount = results.filter(r => r.signed).length;
+    if (window.NetunoAndroid && typeof window.NetunoAndroid.onSeiActionResult === 'function') {
+      window.NetunoAndroid.onSeiActionResult(JSON.stringify({
+        type: 'check_signatures',
+        isSilentAuto,
+        results
+      }));
+    }
+
+    if (!isSilentAuto) {
+      if (signedCount > 0) {
+        updateStatus(`✅ Conferência concluída! ${signedCount} de ${items.length} Memorando(s) COESP já assinado(s) pelo Cmt GPCIU!`, '#34d399');
+      } else {
+        updateStatus(`⏳ Conferência concluída: nenhum dos ${items.length} processo(s) consta como assinado ainda.`, '#fbbf24');
+      }
+    }
+  } finally {
+    isExecutingSeiBatchAction = false;
+  }
+}
+
+async function executeSendCoespSeaadBatch(items = []) {
+  if (isExecutingSeiBatchAction || !Array.isArray(items) || items.length === 0) return;
+  if (isOnSeiLoginPage()) return;
+
+  isExecutingSeiBatchAction = true;
+  try {
+    setWidgetExpandedState(true);
+    const results = [];
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i];
+      const numProc = String(it?.numeroProcesso || '').trim();
+      try {
+        updateStatus(`🚀 Enviando (${i + 1}/${items.length}) ${it.cidade || numProc} para ${DEFAULT_DESTINO_ENVIO_SIGLA}...`, '#38bdf8');
+        const { arvoreInfo, urlProcVis, urlProcTrabalhar } = await openProcessTreeViaQuickSearch(numProc);
+        if (!arvoreInfo.urlEnviarProc) {
+          throw new Error(`Link de tramitação (procedimento_enviar) não disponível para ${numProc}.`);
+        }
+
+        const resPageEnviar = await safeFetch(arvoreInfo.urlEnviarProc, {}, `Página Enviar ${numProc}`);
+        const htmlEnviar = await resPageEnviar.text();
+        const docEnviar = new DOMParser().parseFromString(htmlEnviar, 'text/html');
+        const formEnviar = getSeiWorkForm(docEnviar, 'form#frmAtividadeListar, form#frmProcedimentoEnviar');
+        if (!formEnviar) {
+          throw new Error(extractSeiErrorMessage(htmlEnviar) || 'Formulário de envio (#frmAtividadeListar) não encontrado.');
+        }
+
+        const destinoObj = await resolveDestinoUnidade(
+          { id: DEFAULT_DESTINO_ENVIO_SIGLA, sigla: DEFAULT_DESTINO_ENVIO_SIGLA, descricao: DEFAULT_DESTINO_ENVIO_SIGLA },
+          docEnviar,
+          htmlEnviar,
+          resPageEnviar.url || arvoreInfo.urlEnviarProc
+        );
+
+        const hdnTipoPag = formEnviar.querySelector('#hdnInfraTipoPagina, input[name="hdnInfraTipoPagina"]')?.value || '2';
+        const hdnProtocolos = formEnviar.querySelector('#hdnIdProtocolos, input[name="hdnIdProtocolos"]')?.value || String(it.idProcedimento || '');
+        const hdnAtividades = formEnviar.querySelector('#hdnIdAtividades, input[name="hdnIdAtividades"]')?.value || '';
+
+        const postEnviarData = new URLSearchParams();
+        postEnviarData.set('hdnInfraTipoPagina', hdnTipoPag);
+        postEnviarData.set('sbmEnviar', 'Enviar');
+        postEnviarData.set('selOrgao', '');
+        postEnviarData.set('txtUnidade', '');
+        postEnviarData.set('hdnIdUnidade', '');
+        postEnviarData.set('selUnidades', destinoObj.id);
+        postEnviarData.set('chkSinManterAberto', 'on'); // SEMPRE manter aberto em CBMDF/COESP/GPCIU/SEHUR
+        postEnviarData.set('txtPrazoRetornoProgramado', '');
+        postEnviarData.set('txtDiasRetornoProgramado', '');
+        postEnviarData.set('txtPrazoReaberturaProgramada', '');
+        postEnviarData.set('txtDiasReaberturaProgramada', '');
+        postEnviarData.set('hdnIdProtocolos', hdnProtocolos);
+        postEnviarData.set('hdnIdAtividades', hdnAtividades);
+        postEnviarData.set('hdnUnidades', `${destinoObj.id}±${destinoObj.descricao}`);
+
+        const actionEnviar = resolveSeiUrl(formEnviar.getAttribute('action') || arvoreInfo.urlEnviarProc, resPageEnviar.url || urlProcVis);
+        const resEnviar = await safeFetch(actionEnviar, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=iso-8859-1' },
+          body: encodeSeiFormParams(postEnviarData)
+        }, `Tramitar ${numProc} -> ${DEFAULT_DESTINO_ENVIO_SIGLA}`);
+
+        const textEnviar = await resEnviar.text();
+        const erroEnv = extractSeiErrorMessage(textEnviar);
+        if (erroEnv) {
+          throw new Error(erroEnv);
+        }
+        if (textEnviar.includes('id="frmAtividadeListar"') && !(resEnviar.url || '').includes('acao=arvore_visualizar')) {
+          throw new Error('O SEI não confirmou o envio do processo.');
+        }
+
+        results.push({
+          numeroProcesso: numProc,
+          success: true,
+          destino: destinoObj.descricao || DEFAULT_DESTINO_ENVIO_SIGLA,
+          urlProcTrabalhar
+        });
+      } catch (errSend) {
+        results.push({ numeroProcesso: numProc, success: false, error: errSend.message });
+      }
+    }
+
+    const okCount = results.filter(r => r.success).length;
+    if (window.NetunoAndroid && typeof window.NetunoAndroid.onSeiActionResult === 'function') {
+      window.NetunoAndroid.onSeiActionResult(JSON.stringify({
+        type: 'send_coesp_seaad',
+        results
+      }));
+    }
+
+    if (okCount === items.length) {
+      updateStatus(`🎉 ${okCount} processo(s) enviado(s) com sucesso para ${DEFAULT_DESTINO_ENVIO_SIGLA} (mantidos abertos em SEHUR)!`, '#34d399');
+    } else {
+      const firstErr = results.find(r => !r.success)?.error || 'Erro parcial';
+      updateStatus(`⚠️ ${okCount}/${items.length} enviado(s) para ${DEFAULT_DESTINO_ENVIO_SIGLA}. Erro: ${firstErr}`, '#fbbf24');
+    }
+  } finally {
+    isExecutingSeiBatchAction = false;
+  }
+}
+
+window.__netunoReceiveAndroidSeiAction = function (actionOrJson) {
+  try {
+    const actionObj = typeof actionOrJson === 'string' ? JSON.parse(actionOrJson) : actionOrJson;
+    if (!actionObj || !actionObj.type) return false;
+
+    const count = Array.isArray(actionObj.items) ? actionObj.items.length : 0;
+    const actionLabel = actionObj.type === 'send_coesp_seaad'
+      ? `Envio de ${count} processo(s) para ${DEFAULT_DESTINO_ENVIO_SIGLA}`
+      : `Conferência de assinatura de ${count} processo(s)`;
+
+    renderFloatingCard(activePackage);
+    setWidgetExpandedState(true);
+
+    if (isOnSeiLoginPage()) {
+      updateStatus(`🔐 Faça login no SEI para executar automaticamente: ${actionLabel}.`, '#fbbf24');
+      return true;
+    }
+
+    if (window.NetunoAndroid && typeof window.NetunoAndroid.clearPendingSeiAction === 'function') {
+      window.NetunoAndroid.clearPendingSeiAction();
+    }
+
+    if (actionObj.type === 'check_signatures') {
+      executeCheckSignaturesBatch(actionObj.items || [], false);
+    } else if (actionObj.type === 'send_coesp_seaad') {
+      executeSendCoespSeaadBatch(actionObj.items || []);
+    }
+    return true;
+  } catch (e) {
+    console.error('[Netuno Android Action] Erro ao executar ação SEI:', e);
+    return false;
+  }
+};
 
 // Receptor global para o Aplicativo Android Dedicado (Netuno-SEI.apk - M3)
 window.__netunoReceiveAndroidPackage = function (pkgOrJson, autoPlay = false) {
@@ -2888,14 +3246,44 @@ function initExtension() {
 
   renderFloatingCard(activePackage);
 
-  // Integração Nativa Android M3 (mantém pacote vivo mesmo após redirecionamento SIP -> SEI no login)
-  if (window.NetunoAndroid && typeof window.NetunoAndroid.getPendingSeiPackage === 'function') {
-    try {
-      const rawAndroidPkg = window.NetunoAndroid.getPendingSeiPackage();
-      if (rawAndroidPkg) {
-        window.__netunoReceiveAndroidPackage(rawAndroidPkg, false);
-      }
-    } catch (_) {}
+  // Integração Nativa Android M3 (mantém pacote e ações pendentes vivos após redirecionamento SIP -> SEI no login)
+  if (window.NetunoAndroid) {
+    if (typeof window.NetunoAndroid.getPendingSeiPackage === 'function') {
+      try {
+        const rawAndroidPkg = window.NetunoAndroid.getPendingSeiPackage();
+        if (rawAndroidPkg) {
+          window.__netunoReceiveAndroidPackage(rawAndroidPkg, false);
+        }
+      } catch (_) {}
+    }
+
+    if (typeof window.NetunoAndroid.getPendingSeiAction === 'function') {
+      try {
+        const rawAction = window.NetunoAndroid.getPendingSeiAction();
+        if (rawAction) {
+          window.__netunoReceiveAndroidSeiAction(rawAction);
+          return;
+        }
+      } catch (_) {}
+    }
+
+    // Conferência automática silenciosa quando entra/navega na aba SEI já autenticado
+    if (!isOnSeiLoginPage() && typeof window.NetunoAndroid.getPendingCheckProcesses === 'function') {
+      try {
+        const rawList = window.NetunoAndroid.getPendingCheckProcesses();
+        if (rawList) {
+          const parsedList = JSON.parse(rawList);
+          const nowTs = Date.now();
+          const lastAutoTs = Number(sessionStorage.getItem('netuno_sei_last_autocheck_ts') || 0);
+          if (Array.isArray(parsedList) && parsedList.length > 0 && (nowTs - lastAutoTs) > 45000) {
+            sessionStorage.setItem('netuno_sei_last_autocheck_ts', String(nowTs));
+            setTimeout(() => {
+              executeCheckSignaturesBatch(parsedList, true);
+            }, 900);
+          }
+        }
+      } catch (_) {}
+    }
   }
 
   if (typeof chrome !== 'undefined' && chrome.storage?.local) {

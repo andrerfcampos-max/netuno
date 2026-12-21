@@ -92,6 +92,8 @@ public class MainActivity extends Activity {
 
     private volatile String cachedSeiAutomationScript = null;
     private volatile String pendingSeiPackageJson = null;
+    private volatile String pendingSeiActionJson = null;
+    private volatile String pendingCheckProcessesJson = null;
 
     private Dialog progressOverlayDialog = null;
 
@@ -308,8 +310,13 @@ public class MainActivity extends Activity {
             if (!seiLoadedOnce) {
                 seiLoadedOnce = true;
                 seiWebView.loadUrl(SEI_URL);
-            } else if (pendingSeiPackageJson != null) {
-                deliverPendingPackageToSeiWebView();
+            } else {
+                if (pendingSeiPackageJson != null) {
+                    deliverPendingPackageToSeiWebView();
+                }
+                if (pendingSeiActionJson != null) {
+                    deliverPendingSeiActionToSeiWebView();
+                }
             }
         } else {
             seiWebView.setVisibility(View.GONE);
@@ -346,7 +353,7 @@ public class MainActivity extends Activity {
 
         String defaultUa = s.getUserAgentString();
         if (defaultUa != null && !defaultUa.contains("NetunoAndroidSEI")) {
-            s.setUserAgentString(defaultUa + " NetunoAndroidSEI/2.8.2");
+            s.setUserAgentString(defaultUa + " NetunoAndroidSEI/2.9.0");
         }
     }
 
@@ -716,8 +723,13 @@ public class MainActivity extends Activity {
         targetView.evaluateJavascript(script, new ValueCallback<String>() {
             @Override
             public void onReceiveValue(String value) {
-                if (targetView == seiWebView && pendingSeiPackageJson != null) {
-                    deliverPendingPackageToSeiWebView();
+                if (targetView == seiWebView) {
+                    if (pendingSeiPackageJson != null) {
+                        deliverPendingPackageToSeiWebView();
+                    }
+                    if (pendingSeiActionJson != null) {
+                        deliverPendingSeiActionToSeiWebView();
+                    }
                 }
             }
         });
@@ -729,6 +741,15 @@ public class MainActivity extends Activity {
         String call = "if (typeof window.__netunoReceiveAndroidPackage === 'function') { window.__netunoReceiveAndroidPackage("
                 + JSONObject.quote(pkgJson)
                 + ", false); }";
+        seiWebView.evaluateJavascript(call, null);
+    }
+
+    private void deliverPendingSeiActionToSeiWebView() {
+        final String actionJson = pendingSeiActionJson;
+        if (actionJson == null || actionJson.isEmpty()) return;
+        String call = "if (typeof window.__netunoReceiveAndroidSeiAction === 'function') { window.__netunoReceiveAndroidSeiAction("
+                + JSONObject.quote(actionJson)
+                + "); }";
         seiWebView.evaluateJavascript(call, null);
     }
 
@@ -1067,6 +1088,22 @@ public class MainActivity extends Activity {
                 }
             });
         }
+
+        @JavascriptInterface
+        public void syncPendingSeiProcesses(final String processesJson) {
+            pendingCheckProcessesJson = processesJson;
+        }
+
+        @JavascriptInterface
+        public void requestSeiAction(final String actionJson) {
+            mainHandler.post(new Runnable() {
+                @Override
+                public void run() {
+                    pendingSeiActionJson = actionJson;
+                    switchTab(true);
+                }
+            });
+        }
     }
 
     // Ponte de menor privilégio exclusiva da Aba 2 (SEI DF)
@@ -1083,6 +1120,35 @@ public class MainActivity extends Activity {
                 @Override
                 public void run() {
                     updateTabStyles();
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public String getPendingSeiAction() {
+            return pendingSeiActionJson;
+        }
+
+        @JavascriptInterface
+        public void clearPendingSeiAction() {
+            pendingSeiActionJson = null;
+        }
+
+        @JavascriptInterface
+        public String getPendingCheckProcesses() {
+            return pendingCheckProcessesJson;
+        }
+
+        @JavascriptInterface
+        public void onSeiActionResult(final String resultJson) {
+            mainHandler.post(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        JSONObject parsed = new JSONObject(resultJson);
+                        String jsNotify = "window.postMessage({ type: 'NETUNO_SEI_ACTION_RESULT', payload: " + parsed.toString() + " }, '*');";
+                        netunoWebView.evaluateJavascript(jsNotify, null);
+                    } catch (Throwable ignored) {}
                 }
             });
         }

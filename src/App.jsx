@@ -31,7 +31,8 @@ import { logAuditEvent, getUnreadAuditCount, mergeAuditLogs } from './utils/audi
 import { loadPreloadedDatabase } from './utils/xlsxParser';
 import { loadMissions, saveMissions, createNewMission, loadFolders, saveFolders, loadHydrantChanges, saveHydrantChanges, loadActiveMissionState, saveActiveMissionState, mergeMissions, mergeFolders, loadRbacUsers, mergeRbacUsers, purgeExcessLocalStorage } from './utils/storage';
 import { savePhotosToIndexedDB } from './utils/photoStorage';
-import { processOfflineQueue, reconcileLocalChangesToCloud, fetchMissionsFromCloud, syncMissionToCloud, deleteMissionFromCloud, fetchFoldersFromCloud, syncFolderToCloud, syncInspectionToCloud, syncHydrantMutationToCloud, fetchHydrantMutationsFromCloud, fetchAuditLogsFromCloud, fetchInspectionsFromCloud, getLastMutationTimestamp, subscribeToCloudRealtime, fetchUserPreferencesFromCloud, syncUserPreferencesToCloud, fetchRbacUsersFromCloud } from './services/syncService';
+import { processOfflineQueue, reconcileLocalChangesToCloud, fetchMissionsFromCloud, syncMissionToCloud, deleteMissionFromCloud, fetchFoldersFromCloud, syncFolderToCloud, syncInspectionToCloud, syncHydrantMutationToCloud, fetchHydrantMutationsFromCloud, fetchAuditLogsFromCloud, fetchInspectionsFromCloud, getLastMutationTimestamp, subscribeToCloudRealtime, fetchUserPreferencesFromCloud, syncUserPreferencesToCloud, fetchRbacUsersFromCloud, syncSeiProcessToCloud, fetchSeiProcessesFromCloud, syncCityCycleConfigToCloud, fetchCityCycleConfigFromCloud } from './services/syncService';
+import { loadSeiProcesses, saveSeiProcesses, mergeSeiProcesses, upsertSeiProcessLocal, loadCityCycleConfig, saveCityCycleConfig, SEI_STATUS, normalizeSeiProcessKey } from './utils/seiProcessesStorage';
 import { isCloudConfigured } from './services/supabase';
 import { normalizeRAName, RA_LIST } from './utils/raList';
 import { isValidDFCoordinate, calculateDistanceMeters } from './utils/geoUtils';
@@ -745,7 +746,92 @@ syncPreferences({ filters: newFilters });
     return updatedEntities.length;
   };
 
-  // Escuta processos SEI gerados automaticamente pela extensão Netuno SEI Integrator
+  // Estado global de Processos SEI (Parte 1 & Parte 2) e Marco do Ciclo Anual de Cidades
+  const [seiProcesses, setSeiProcesses] = useState(() => loadSeiProcesses());
+  const [cityCycleConfig, setCityCycleConfig] = useState(() => loadCityCycleConfig());
+
+  useEffect(() => {
+    let active = true;
+    const syncSeiAndCycleFromCloud = async () => {
+      const [cloudProcs, cloudCycle] = await Promise.all([
+        fetchSeiProcessesFromCloud(),
+        fetchCityCycleConfigFromCloud()
+      ]);
+      if (!active) return;
+      if (Array.isArray(cloudProcs)) {
+        setSeiProcesses(prev => {
+          const merged = mergeSeiProcesses(prev, cloudProcs);
+          saveSeiProcesses(merged);
+          return merged;
+        });
+      }
+      if (cloudCycle && (cloudCycle.cycleStartDate || cloudCycle.cycleNumber)) {
+        setCityCycleConfig(prev => {
+          const prevTs = new Date(prev?.updatedAt || 0).getTime();
+          const cloudTs = new Date(cloudCycle.updatedAt || 0).getTime();
+          if (cloudTs >= prevTs) {
+            saveCityCycleConfig(cloudCycle);
+            return cloudCycle;
+          }
+          return prev;
+        });
+      }
+    };
+    syncSeiAndCycleFromCloud();
+    return () => { active = false; };
+  }, []);
+
+  // Mantém a ponte do APK Android atualizada com os processos aguardando assinatura do Cmt GPCIU
+  useEffect(() => {
+    try {
+      if (window.NetunoAndroid && typeof window.NetunoAndroid.syncPendingSeiProcesses === 'function') {
+        const aguardando = seiProcesses.filter(p => p.status === SEI_STATUS.AGUARDANDO_ASSINATURA && p.numeroProcesso);
+        window.NetunoAndroid.syncPendingSeiProcesses(JSON.stringify(aguardando));
+      }
+    } catch (_) {}
+  }, [seiProcesses]);
+
+  const handleStartNewCycle = () => {
+    const nextCfg = {
+      cycleStartDate: new Date().toISOString(),
+      cycleNumber: (Number(cityCycleConfig?.cycleNumber) || 1) + 1,
+      updatedAt: new Date().toISOString()
+    };
+    saveCityCycleConfig(nextCfg);
+    setCityCycleConfig(nextCfg);
+    syncCityCycleConfigToCloud(nextCfg);
+    toast.success(`Novo ciclo de vistorias (#${nextCfg.cycleNumber}) iniciado! A sequência contínua das RAs foi preservada.`);
+  };
+
+  const handleCheckSeiSignatures = (items) => {
+    const list = Array.isArray(items) && items.length > 0
+      ? items
+      : seiProcesses.filter(p => p.status === SEI_STATUS.AGUARDANDO_ASSINATURA);
+    if (list.length === 0) {
+      toast.info('Nenhum processo SEI aguardando assinatura no momento.');
+      return;
+    }
+    if (window.NetunoAndroid && typeof window.NetunoAndroid.requestSeiAction === 'function') {
+      window.NetunoAndroid.requestSeiAction(JSON.stringify({ type: 'check_signatures', items: list }));
+    } else {
+      toast.info('Abra o Netuno pelo aplicativo Android Netuno-SEI.apk para conferir assinaturas automaticamente no SEI.');
+    }
+  };
+
+  const handleSendSeiToCoespSeaad = (items) => {
+    const list = (Array.isArray(items) ? items : [items]).filter(Boolean);
+    if (list.length === 0) {
+      toast.info('Nenhum processo assinado selecionado para envio.');
+      return;
+    }
+    if (window.NetunoAndroid && typeof window.NetunoAndroid.requestSeiAction === 'function') {
+      window.NetunoAndroid.requestSeiAction(JSON.stringify({ type: 'send_coesp_seaad', items: list }));
+    } else {
+      toast.info('Abra o Netuno pelo aplicativo Android Netuno-SEI.apk para enviar processos automaticamente para CBMDF/COESP/SEAAD.');
+    }
+  };
+
+  // Escuta processos SEI gerados e resultados da Parte 2 vindos do APK Netuno-SEI
   const [pendingExtSeiQueue, setPendingExtSeiQueue] = useState([]);
   const batchUpdateSeiRef = useRef(null);
   batchUpdateSeiRef.current = handleBatchUpdateSeiProcess;
@@ -755,25 +841,118 @@ syncPreferences({ filters: newFilters });
   useEffect(() => {
     const handleExtSeiMessage = (event) => {
       if (event.source !== window || !event.data) return;
-      if (event.data.type !== 'NETUNO_SEI_PROCESS_CREATED') return;
 
-      const payload = event.data.payload;
-      const numeroProcesso = String(payload?.numeroProcesso || '').trim();
-      const hydrantIds = Array.isArray(payload?.hydrantIds) ? payload.hydrantIds : [];
-      if (!numeroProcesso || hydrantIds.length === 0) return;
+      if (event.data.type === 'NETUNO_SEI_PROCESS_CREATED') {
+        const payload = event.data.payload;
+        const numeroProcesso = String(payload?.numeroProcesso || '').trim();
+        const hydrantIds = Array.isArray(payload?.hydrantIds) ? payload.hydrantIds : [];
+        if (!numeroProcesso) return;
 
-      if (hidrantesCountRef.current === 0) {
-        setPendingExtSeiQueue((prev) => {
-          if (prev.some((p) => p.numeroProcesso === numeroProcesso)) return prev;
-          return [...prev, { numeroProcesso, hydrantIds }];
-        });
-        return;
+        // Registra/atualiza o processo no Controle SEI Unificado (Parte 1 concluída -> Aguardando Cmt GPCIU)
+        const nowIso = new Date().toISOString();
+        const anoProc = Number(payload?.ano) || new Date().getFullYear();
+        const cidadeProc = String(payload?.cidade || '').trim() || 'Distrito Federal';
+        const procRecord = {
+          id: normalizeSeiProcessKey(numeroProcesso),
+          numeroProcesso,
+          idProcedimento: String(payload?.idProcedimento || '').trim(),
+          cidade: cidadeProc,
+          raRomano: payload?.raRomano || '',
+          ano: anoProc,
+          nomeCiclo: `${cidadeProc} ${anoProc}`,
+          idDocumentoMemo1: String(payload?.idDocumentoMemo1 || '').trim(),
+          numeroSeiMemo1: String(payload?.numeroSeiMemo1 || '').trim(),
+          idDocumentoMemo2: String(payload?.idDocumentoMemo2 || '').trim(),
+          numeroSeiMemo2: String(payload?.numeroSeiMemo2 || '').trim(),
+          numeroSeiRelatorio: String(payload?.numeroSeiRelatorio || '').trim(),
+          blocoId: String(payload?.blocoId || '5499811'),
+          blocoNome: String(payload?.blocoNome || 'Comandante do GPCIU'),
+          destinoEnvio: 'CBMDF/COESP/SEAAD',
+          status: payload?.status || SEI_STATUS.AGUARDANDO_ASSINATURA,
+          hydrantIds,
+          updatedAt: nowIso
+        };
+        const updatedList = upsertSeiProcessLocal(procRecord);
+        setSeiProcesses(updatedList);
+        const savedItem = updatedList.find(p => p.id === procRecord.id) || procRecord;
+        syncSeiProcessToCloud(savedItem);
+
+        if (hydrantIds.length === 0) return;
+
+        if (hidrantesCountRef.current === 0) {
+          setPendingExtSeiQueue((prev) => {
+            if (prev.some((p) => p.numeroProcesso === numeroProcesso)) return prev;
+            return [...prev, { numeroProcesso, hydrantIds }];
+          });
+          return;
+        }
+
+        const count = batchUpdateSeiRef.current?.(hydrantIds, numeroProcesso) || 0;
+        if (count > 0) {
+          window.postMessage({ type: 'NETUNO_SEI_PROCESS_APPLIED', numeroProcesso }, '*');
+          toast.success(`Processo SEI ${numeroProcesso} vinculado automaticamente a ${count} hidrante(s)!`);
+        }
       }
 
-      const count = batchUpdateSeiRef.current?.(hydrantIds, numeroProcesso) || 0;
-      if (count > 0) {
-        window.postMessage({ type: 'NETUNO_SEI_PROCESS_APPLIED', numeroProcesso }, '*');
-        toast.success(`Processo SEI ${numeroProcesso} vinculado automaticamente a ${count} hidrante(s)!`);
+      if (event.data.type === 'NETUNO_SEI_ACTION_RESULT') {
+        const resPayload = event.data.payload;
+        if (!resPayload || !Array.isArray(resPayload.results)) return;
+        const nowIso = new Date().toISOString();
+
+        if (resPayload.type === 'check_signatures') {
+          let signedNewly = 0;
+          const currentProcs = loadSeiProcesses();
+          const nextProcs = currentProcs.map(proc => {
+            const match = resPayload.results.find(r => r.numeroProcesso === proc.numeroProcesso);
+            if (match && match.signed && proc.status !== SEI_STATUS.CONCLUIDO) {
+              if (proc.status !== SEI_STATUS.ASSINADO_PRONTO) signedNewly++;
+              const updated = {
+                ...proc,
+                status: SEI_STATUS.ASSINADO_PRONTO,
+                idDocumentoMemo2: match.idDocumentoMemo2 || proc.idDocumentoMemo2,
+                assinadoPor: match.assinadoPor || proc.assinadoPor || 'Comandante do GPCIU',
+                dataAssinatura: proc.dataAssinatura || nowIso,
+                updatedAt: nowIso
+              };
+              syncSeiProcessToCloud(updated);
+              return updated;
+            }
+            return proc;
+          });
+          saveSeiProcesses(nextProcs);
+          setSeiProcesses(nextProcs);
+          if (signedNewly > 0) {
+            toast.success(`✍️ ${signedNewly} Memorando(s) COESP assinado(s) pelo Comandante do GPCIU! Pronto(s) para envio ao COESP/SEAAD.`);
+          } else if (!resPayload.isSilentAuto) {
+            toast.info('Conferência concluída: nenhuma nova assinatura do Comandante do GPCIU detectada ainda.');
+          }
+        }
+
+        if (resPayload.type === 'send_coesp_seaad') {
+          let sentOk = 0;
+          const currentProcs = loadSeiProcesses();
+          const nextProcs = currentProcs.map(proc => {
+            const match = resPayload.results.find(r => r.numeroProcesso === proc.numeroProcesso && r.success);
+            if (match) {
+              sentOk++;
+              const updated = {
+                ...proc,
+                status: SEI_STATUS.CONCLUIDO,
+                destinoEnvio: match.destino || 'CBMDF/COESP/SEAAD',
+                dataEnvioSeaad: nowIso,
+                updatedAt: nowIso
+              };
+              syncSeiProcessToCloud(updated);
+              return updated;
+            }
+            return proc;
+          });
+          saveSeiProcesses(nextProcs);
+          setSeiProcesses(nextProcs);
+          if (sentOk > 0) {
+            toast.success(`🎉 ${sentOk} processo(s) enviado(s) para CBMDF/COESP/SEAAD (mantido(s) aberto(s) na SEHUR)!`);
+          }
+        }
       }
     };
 
@@ -3073,7 +3252,7 @@ syncPreferences({ filters: filters });
                             Compartilhar / Baixar App
                           </span>
                           <span className="text-[11px] text-slate-400 font-normal leading-tight mt-0.5 group-hover:text-slate-300 transition-colors">
-                            Links do Netuno Web/PWA e APK Android Netuno-SEI (v2.8.2)
+                            Links do Netuno Web/PWA e APK Android Netuno-SEI (v2.9.0)
                           </span>
                         </div>
                       </button>
@@ -3883,6 +4062,11 @@ syncPreferences({ filters: filters });
             onClose={handleCloseCityPlanning}
             hidrantes={hidrantes}
             currentUser={currentUser}
+            seiProcesses={seiProcesses}
+            cycleConfig={cityCycleConfig}
+            onStartNewCycle={handleStartNewCycle}
+            onCheckSeiSignatures={handleCheckSeiSignatures}
+            onSendSeiToCoespSeaad={handleSendSeiToCoespSeaad}
             onSelectRA={(raName) => {
               setActiveFilters(prev => ({ ...prev, ra: raName }));
               setActiveView('map');
