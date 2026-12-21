@@ -4,15 +4,19 @@ import {
   Bug,
   Camera,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   CloudOff,
   Download,
   FileText,
   HelpCircle,
   Loader2,
+  MessageSquare,
   MessageSquarePlus,
   Mic,
   Paperclip,
   RefreshCw,
+  RotateCcw,
   Send,
   Sparkles,
   Square,
@@ -64,11 +68,41 @@ const CATEGORY_MAP = {
 };
 
 const STATUS_META = {
-  open: { label: 'Em aberto', badge: 'bg-amber-950/70 text-amber-300 border-amber-500/40' },
-  in_progress: { label: 'Em correção', badge: 'bg-sky-950/70 text-sky-300 border-sky-500/40' },
-  resolved: { label: 'Corrigido — Testar', badge: 'bg-emerald-950/70 text-emerald-300 border-emerald-500/50' },
-  approved: { label: 'Aprovado', badge: 'bg-emerald-600 text-white border-emerald-500' },
-  wont_fix: { label: 'Arquivado', badge: 'bg-slate-800 text-slate-400 border-slate-700' },
+  open: {
+    label: 'Em aberto',
+    badge: 'bg-amber-500/15 text-amber-300 border-amber-500/40',
+    card: 'border-slate-700/80 border-l-4 border-l-amber-500 bg-amber-950/10',
+    dot: 'bg-amber-400',
+    order: 1,
+  },
+  in_progress: {
+    label: 'Em correção',
+    badge: 'bg-sky-500/15 text-sky-300 border-sky-500/40',
+    card: 'border-slate-700/80 border-l-4 border-l-sky-500 bg-sky-950/10',
+    dot: 'bg-sky-400',
+    order: 2,
+  },
+  resolved: {
+    label: 'Corrigido — Testar',
+    badge: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/50',
+    card: 'border-emerald-500/40 border-l-4 border-l-emerald-400 bg-emerald-950/20',
+    dot: 'bg-emerald-400',
+    order: 0,
+  },
+  approved: {
+    label: 'Aprovado',
+    badge: 'bg-emerald-600/80 text-white border-emerald-500/60',
+    card: 'border-slate-800/90 border-l-4 border-l-slate-600 bg-slate-900/50 opacity-80',
+    dot: 'bg-emerald-500',
+    order: 3,
+  },
+  wont_fix: {
+    label: 'Arquivado',
+    badge: 'bg-slate-800 text-slate-400 border-slate-700',
+    card: 'border-slate-800/80 border-l-4 border-l-slate-700 bg-slate-900/40 opacity-65',
+    dot: 'bg-slate-500',
+    order: 4,
+  },
 };
 
 function formatBytes(bytes) {
@@ -135,8 +169,10 @@ export default function DevFeedbackModal({
   const recordingTimerRef = useRef(null);
   const recordingCancelledRef = useRef(false);
 
-  // Listagem, filtros e respostas
+  // Abas principais (compacto no mobile), listagem, filtros e respostas
+  const [activeTab, setActiveTab] = useState('compose'); // 'compose' | 'list'
   const [statusFilter, setStatusFilter] = useState('all');
+  const [expandedIds, setExpandedIds] = useState({});
   const [replyDrafts, setReplyDrafts] = useState({});
   const [reopeningId, setReopeningId] = useState(null);
   const [reopenNote, setReopenNote] = useState('');
@@ -462,6 +498,7 @@ export default function DevFeedbackModal({
       setPendingFiles([]);
       if (recordedAudio?.url) URL.revokeObjectURL(recordedAudio.url);
       setRecordedAudio(null);
+      setActiveTab('list');
       toast.success('Mensagem enviada ao desenvolvedor!');
     } catch (err) {
       const msgText = err instanceof Error ? err.message : '';
@@ -532,18 +569,38 @@ export default function DevFeedbackModal({
   };
 
   const filteredMessages = useMemo(() => {
-    return messages.filter((m) => {
+    const filtered = messages.filter((m) => {
       if (statusFilter === 'pending') return m.status === 'open' || m.status === 'in_progress';
       if (statusFilter === 'resolved') return m.status === 'resolved';
       if (statusFilter === 'approved') return m.status === 'approved';
       return true;
     });
+    return [...filtered].sort((a, b) => {
+      const orderA = (STATUS_META[a.status] || STATUS_META.open).order ?? 9;
+      const orderB = (STATUS_META[b.status] || STATUS_META.open).order ?? 9;
+      if (orderA !== orderB) return orderA - orderB;
+      return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+    });
   }, [messages, statusFilter]);
+
+  const pendingCount = useMemo(
+    () => messages.filter((m) => m.status === 'open' || m.status === 'in_progress').length,
+    [messages]
+  );
 
   const resolvedCount = useMemo(
     () => messages.filter((m) => m.status === 'resolved').length,
     [messages]
   );
+
+  const approvedCount = useMemo(
+    () => messages.filter((m) => m.status === 'approved').length,
+    [messages]
+  );
+
+  const toggleExpand = (id) => {
+    setExpandedIds((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
 
   if (!isOpen) return null;
 
@@ -585,8 +642,63 @@ export default function DevFeedbackModal({
           </div>
         </div>
 
+        {/* Abas de navegação (Nova Mensagem | Acompanhar) */}
+        <div className="px-3 sm:px-4 pt-2 pb-1.5 border-b border-slate-800/80 bg-slate-900/80 flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => setActiveTab('compose')}
+            className={`flex-1 flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
+              activeTab === 'compose'
+                ? 'bg-indigo-600 text-white border-indigo-500 shadow-sm'
+                : 'bg-slate-800/60 text-slate-300 border-slate-700/80 hover:bg-slate-800'
+            }`}
+          >
+            <MessageSquarePlus size={14} />
+            Nova Mensagem
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('list')}
+            className={`flex-1 flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
+              activeTab === 'list'
+                ? 'bg-indigo-600 text-white border-indigo-500 shadow-sm'
+                : 'bg-slate-800/60 text-slate-300 border-slate-700/80 hover:bg-slate-800'
+            }`}
+          >
+            <MessageSquare size={14} />
+            <span>Acompanhar ({messages.length})</span>
+            {resolvedCount > 0 && (
+              <span className="px-1.5 py-0.5 rounded-full bg-emerald-500 text-white text-[10px] font-bold leading-none">
+                {resolvedCount} testar
+              </span>
+            )}
+          </button>
+        </div>
+
         {/* Corpo rolável */}
-        <div className="flex-1 overflow-y-auto p-3 sm:p-4 space-y-4">
+        <div className="flex-1 overflow-y-auto p-3 sm:p-4 space-y-3">
+          {/* Atalho quando há correções aguardando teste na aba de envio */}
+          {activeTab === 'compose' && resolvedCount > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab('list');
+                setStatusFilter('resolved');
+              }}
+              className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-emerald-950/50 hover:bg-emerald-950/70 border border-emerald-500/40 text-emerald-200 text-xs transition-colors cursor-pointer"
+            >
+              <span className="flex items-center gap-2 font-medium">
+                <CheckCircle2 size={15} className="text-emerald-400 shrink-0" />
+                <span>
+                  <strong>{resolvedCount}</strong> {resolvedCount === 1 ? 'correção pronta' : 'correções prontas'} para testar
+                </span>
+              </span>
+              <span className="text-[11px] font-semibold text-emerald-300 underline shrink-0">
+                Ver agora
+              </span>
+            </button>
+          )}
+
           {/* Banner de fila offline */}
           {outboxCount > 0 && (
             <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-amber-950/50 border border-amber-500/40 text-amber-200 text-xs">
@@ -608,6 +720,7 @@ export default function DevFeedbackModal({
           )}
 
           {/* Formulário de Novo Relato */}
+          {activeTab === 'compose' && (
           <div
             onDragOver={(e) => {
               e.preventDefault();
@@ -619,7 +732,7 @@ export default function DevFeedbackModal({
               setIsDragging(false);
               if (e.dataTransfer?.files?.length) addFiles(e.dataTransfer.files);
             }}
-            className={`rounded-2xl border p-3 sm:p-4 space-y-3 transition-colors ${
+            className={`rounded-2xl border p-2.5 sm:p-3.5 space-y-2.5 transition-colors ${
               isDragging
                 ? 'border-indigo-400 bg-indigo-950/30'
                 : 'border-slate-700/80 bg-slate-800/50'
@@ -811,21 +924,25 @@ export default function DevFeedbackModal({
               </button>
             </div>
           </div>
+          )}
 
+          {/* Aba de Acompanhamento (Filtros + Lista compacta) */}
+          {activeTab === 'list' && (
+          <>
           {/* Filtros do histórico */}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap gap-1.5">
               {[
                 { id: 'all', label: `Todos (${messages.length})` },
-                { id: 'pending', label: 'Em aberto' },
-                { id: 'resolved', label: `Corrigidos (${resolvedCount})` },
-                { id: 'approved', label: 'Aprovados' },
+                { id: 'pending', label: `Pendentes (${pendingCount})` },
+                { id: 'resolved', label: `Testar (${resolvedCount})` },
+                { id: 'approved', label: `Aprovados (${approvedCount})` },
               ].map((tab) => (
                 <button
                   key={tab.id}
                   type="button"
                   onClick={() => setStatusFilter(tab.id)}
-                  className={`px-3 py-1 rounded-full text-xs font-medium border transition-colors cursor-pointer ${
+                  className={`px-2.5 py-1 rounded-full text-[11px] font-medium border transition-colors cursor-pointer ${
                     statusFilter === tab.id
                       ? 'bg-indigo-600 text-white border-indigo-500'
                       : 'bg-slate-800/70 text-slate-300 border-slate-700 hover:bg-slate-800'
@@ -837,7 +954,7 @@ export default function DevFeedbackModal({
             </div>
           </div>
 
-          {/* Lista de mensagens */}
+          {/* Lista de mensagens compacta e expansível */}
           {isLoading && messages.length === 0 ? (
             <div className="py-8 flex items-center justify-center gap-2 text-slate-400 text-sm">
               <Loader2 size={16} className="animate-spin" />
@@ -848,170 +965,226 @@ export default function DevFeedbackModal({
               Nenhuma mensagem nesta categoria.
             </div>
           ) : (
-            <div className="space-y-3">
+            <div className="space-y-2">
               {filteredMessages.map((msg) => {
                 const cat = CATEGORY_MAP[msg.category] || CATEGORY_MAP.bug;
                 const st = STATUS_META[msg.status] || STATUS_META.open;
+                const isExpanded = Boolean(expandedIds[msg.id]) || reopeningId === msg.id;
+                const attachmentsCount = Array.isArray(msg.attachments) ? msg.attachments.length : 0;
+                const repliesCount = Array.isArray(msg.replies) ? msg.replies.length : 0;
+                const lastDevReply = Array.isArray(msg.replies)
+                  ? [...msg.replies].reverse().find((r) => r.role === 'developer')
+                  : null;
+
                 return (
                   <div
                     key={msg.id}
-                    className="rounded-2xl border border-slate-800 bg-slate-900/80 p-3 sm:p-4 space-y-2.5"
+                    className={`rounded-xl border p-2.5 sm:p-3 space-y-2 transition-colors ${st.card}`}
                   >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="text-[11px] font-mono text-slate-400">{msg.id}</span>
-                        <span className={`px-2 py-0.5 rounded-full text-[11px] border ${cat.badge}`}>
-                          {cat.label}
-                        </span>
-                        <span className={`px-2 py-0.5 rounded-full text-[11px] border ${st.badge}`}>
-                          {st.label}
+                    {/* Cabeçalho clicável para expandir/recolher */}
+                    <button
+                      type="button"
+                      onClick={() => toggleExpand(msg.id)}
+                      className="w-full text-left space-y-1.5 cursor-pointer"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                          <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-semibold border ${st.badge}`}>
+                            <span className={`w-1.5 h-1.5 rounded-full ${st.dot}`} />
+                            {st.label}
+                          </span>
+                          <span className="text-[10px] font-mono text-slate-400">{msg.id}</span>
+                          <span className={`px-1.5 py-0.5 rounded-full text-[10px] border ${cat.badge}`}>
+                            {cat.label}
+                          </span>
+                        </div>
+                        <span className="text-slate-400 shrink-0 p-0.5">
+                          {isExpanded ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
                         </span>
                       </div>
-                      <span className="text-[11px] text-slate-500">
-                        {msg.senderName} • {new Date(msg.createdAt).toLocaleString('pt-BR')}
-                      </span>
-                    </div>
 
-                    <p className="text-sm text-slate-200 whitespace-pre-wrap">{msg.description}</p>
-
-                    {msg.pageContext && (
-                      <p className="text-[11px] text-slate-500 font-mono truncate">
-                        {msg.pageContext}
+                      <p className={`text-xs sm:text-sm text-slate-100 whitespace-pre-wrap leading-snug ${isExpanded ? '' : 'line-clamp-2'}`}>
+                        {msg.description}
                       </p>
-                    )}
 
-                    {/* Anexos */}
-                    {Array.isArray(msg.attachments) && msg.attachments.length > 0 && (
-                      <div className="flex flex-wrap gap-2 pt-1">
-                        {msg.attachments.map((att) =>
-                          att.kind === 'image' ? (
-                            <button
-                              key={att.id}
-                              type="button"
-                              onClick={() => setLightboxImage({ url: att.url, name: att.name })}
-                              className="relative group rounded-xl overflow-hidden border border-slate-700 cursor-pointer"
-                            >
-                              <img
-                                src={att.url}
-                                alt={att.name}
-                                className="w-20 h-20 object-cover"
-                              />
-                              <span className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
-                                <ZoomIn size={16} className="text-white" />
-                              </span>
-                            </button>
-                          ) : att.kind === 'audio' || (att.mimeType || '').startsWith('audio/') ? (
-                            <div
-                              key={att.id}
-                              className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-slate-800 border border-slate-700"
-                            >
-                              <Mic size={14} className="text-emerald-400 shrink-0" />
-                              <audio controls src={att.url} className="h-8 max-w-[220px]" />
-                            </div>
-                          ) : (
-                            <a
-                              key={att.id}
-                              href={att.url}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-800 border border-slate-700 text-xs text-slate-200 hover:bg-slate-700"
-                            >
-                              <Download size={13} />
-                              {att.name}
-                            </a>
-                          )
-                        )}
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-400">
+                        <span>
+                          {msg.senderName} • {new Date(msg.createdAt).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}
+                        </span>
+                        <div className="flex items-center gap-2">
+                          {attachmentsCount > 0 && (
+                            <span className="inline-flex items-center gap-1 text-slate-300">
+                              <Paperclip size={11} />
+                              {attachmentsCount}
+                            </span>
+                          )}
+                          {repliesCount > 0 && (
+                            <span className="inline-flex items-center gap-1 text-indigo-300">
+                              <MessageSquare size={11} />
+                              {repliesCount}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </button>
+
+                    {/* Resumo da última resposta do dev quando recolhido (para itens p/ testar) */}
+                    {!isExpanded && msg.status === 'resolved' && lastDevReply && (
+                      <div className="px-2.5 py-1.5 rounded-lg bg-indigo-950/40 border border-indigo-500/30 text-[11px] text-indigo-100 line-clamp-2">
+                        <span className="font-semibold text-indigo-300">Dev: </span>
+                        {lastDevReply.message}
                       </div>
                     )}
 
-                    {/* Histórico de respostas */}
-                    {Array.isArray(msg.replies) && msg.replies.length > 0 && (
-                      <div className="space-y-1.5 pt-2 border-t border-slate-800/80">
-                        {msg.replies.map((rep) => (
-                          <div
-                            key={rep.id}
-                            className={`px-3 py-2 rounded-xl text-xs ${
-                              rep.role === 'developer'
-                                ? 'bg-indigo-950/50 border border-indigo-500/30 text-indigo-100'
-                                : 'bg-slate-800/70 border border-slate-700 text-slate-200'
-                            }`}
-                          >
-                            <div className="flex justify-between text-[10px] text-slate-400 mb-0.5">
-                              <span className="font-semibold">{rep.author}</span>
-                              <span>{new Date(rep.createdAt).toLocaleString('pt-BR')}</span>
-                            </div>
-                            <p className="whitespace-pre-wrap">{rep.message}</p>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-
-                    {/* Ações de validação quando corrigido */}
+                    {/* Ações rápidas de validação sempre visíveis quando corrigido */}
                     {msg.status === 'resolved' && (
-                      <div className="pt-2 flex flex-wrap items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
                         <button
                           type="button"
                           onClick={() => handleApprove(msg)}
-                          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold cursor-pointer"
+                          className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-semibold cursor-pointer"
                         >
-                          <CheckCircle2 size={14} />
+                          <CheckCircle2 size={13} />
                           Testei e Aprovo
                         </button>
                         <button
                           type="button"
-                          onClick={() => setReopeningId(reopeningId === msg.id ? null : msg.id)}
-                          className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs text-slate-200 cursor-pointer"
+                          onClick={() => {
+                            setReopeningId(reopeningId === msg.id ? null : msg.id);
+                            setExpandedIds((prev) => ({ ...prev, [msg.id]: true }));
+                          }}
+                          className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] text-slate-200 cursor-pointer"
                         >
-                          Ainda precisa de ajuste
+                          <RotateCcw size={12} />
+                          Precisa ajuste
                         </button>
                       </div>
                     )}
 
-                    {reopeningId === msg.id && (
-                      <div className="flex gap-2 pt-1">
-                        <input
-                          type="text"
-                          value={reopenNote}
-                          onChange={(e) => setReopenNote(e.target.value)}
-                          placeholder="Explique o que ainda falhou..."
-                          className="flex-1 px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => handleReopen(msg)}
-                          className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold cursor-pointer"
-                        >
-                          Reabrir
-                        </button>
+                    {/* Detalhes expandidos */}
+                    {isExpanded && (
+                      <div className="space-y-2.5 pt-2 border-t border-slate-800/70">
+                        {msg.pageContext && (
+                          <p className="text-[10px] text-slate-400 font-mono truncate">
+                            {msg.pageContext}
+                          </p>
+                        )}
+
+                        {/* Anexos */}
+                        {attachmentsCount > 0 && (
+                          <div className="flex flex-wrap gap-2">
+                            {msg.attachments.map((att) =>
+                              att.kind === 'image' ? (
+                                <button
+                                  key={att.id}
+                                  type="button"
+                                  onClick={() => setLightboxImage({ url: att.url, name: att.name })}
+                                  className="relative group rounded-lg overflow-hidden border border-slate-700 cursor-pointer"
+                                >
+                                  <img
+                                    src={att.url}
+                                    alt={att.name}
+                                    className="w-16 h-16 object-cover"
+                                  />
+                                  <span className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
+                                    <ZoomIn size={15} className="text-white" />
+                                  </span>
+                                </button>
+                              ) : att.kind === 'audio' || (att.mimeType || '').startsWith('audio/') ? (
+                                <div
+                                  key={att.id}
+                                  className="flex items-center gap-2 px-2.5 py-1 rounded-lg bg-slate-800 border border-slate-700"
+                                >
+                                  <Mic size={13} className="text-emerald-400 shrink-0" />
+                                  <audio controls src={att.url} className="h-7 max-w-[200px]" />
+                                </div>
+                              ) : (
+                                <a
+                                  key={att.id}
+                                  href={att.url}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-800 border border-slate-700 text-[11px] text-slate-200 hover:bg-slate-700"
+                                >
+                                  <Download size={12} />
+                                  {att.name}
+                                </a>
+                              )
+                            )}
+                          </div>
+                        )}
+
+                        {/* Histórico de respostas */}
+                        {repliesCount > 0 && (
+                          <div className="space-y-1.5">
+                            {msg.replies.map((rep) => (
+                              <div
+                                key={rep.id}
+                                className={`px-2.5 py-1.5 rounded-lg text-xs ${
+                                  rep.role === 'developer'
+                                    ? 'bg-indigo-950/50 border border-indigo-500/30 text-indigo-100'
+                                    : 'bg-slate-800/70 border border-slate-700 text-slate-200'
+                                }`}
+                              >
+                                <div className="flex justify-between text-[10px] text-slate-400 mb-0.5">
+                                  <span className="font-semibold">{rep.author}</span>
+                                  <span>{new Date(rep.createdAt).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</span>
+                                </div>
+                                <p className="whitespace-pre-wrap text-[11px]">{rep.message}</p>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+
+                        {reopeningId === msg.id && (
+                          <div className="flex gap-2">
+                            <input
+                              type="text"
+                              value={reopenNote}
+                              onChange={(e) => setReopenNote(e.target.value)}
+                              placeholder="Explique o que ainda falhou..."
+                              className="flex-1 px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => handleReopen(msg)}
+                              className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold cursor-pointer"
+                            >
+                              Reabrir
+                            </button>
+                          </div>
+                        )}
+
+                        {/* Campo rápido de comentário */}
+                        <div className="flex gap-1.5">
+                          <input
+                            type="text"
+                            value={replyDrafts[msg.id] || ''}
+                            onChange={(e) =>
+                              setReplyDrafts((prev) => ({ ...prev, [msg.id]: e.target.value }))
+                            }
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') handleSendReply(msg);
+                            }}
+                            placeholder="Adicionar comentário..."
+                            className="flex-1 px-2.5 py-1.5 rounded-lg bg-slate-950/70 border border-slate-800 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-indigo-500"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => handleSendReply(msg)}
+                            className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs cursor-pointer"
+                          >
+                            Enviar
+                          </button>
+                        </div>
                       </div>
                     )}
-
-                    {/* Campo rápido de comentário */}
-                    <div className="flex gap-2 pt-1">
-                      <input
-                        type="text"
-                        value={replyDrafts[msg.id] || ''}
-                        onChange={(e) =>
-                          setReplyDrafts((prev) => ({ ...prev, [msg.id]: e.target.value }))
-                        }
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') handleSendReply(msg);
-                        }}
-                        placeholder="Adicionar comentário..."
-                        className="flex-1 px-3 py-1.5 rounded-lg bg-slate-950/70 border border-slate-800 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-indigo-500"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => handleSendReply(msg)}
-                        className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs cursor-pointer"
-                      >
-                        Enviar
-                      </button>
-                    </div>
                   </div>
                 );
               })}
             </div>
+          )}
+          </>
           )}
         </div>
       </div>
