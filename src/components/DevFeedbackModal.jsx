@@ -218,16 +218,19 @@ export default function DevFeedbackModal({
   const [outboxCount, setOutboxCount] = useState(() => getOfflineFeedbackOutbox().length);
   const [isFlushingOutbox, setIsFlushingOutbox] = useState(false);
 
-  // Gravação de áudio estilo WhatsApp
-  const [isRecording, setIsRecording] = useState(false);
+  // Gravação de áudio estilo WhatsApp (mensagem principal e secundárias)
+  const [recordingTarget, setRecordingTarget] = useState(null); // null | 'compose' | `${id}:reopen` | `${id}:reply`
   const [recordingSeconds, setRecordingSeconds] = useState(0);
   const [recordedAudio, setRecordedAudio] = useState(null); // { file, url, duration }
+  const [cardRecordedAudios, setCardRecordedAudios] = useState({}); // { [key]: { file, url, duration } }
   const mediaRecorderRef = useRef(null);
   const mediaStreamRef = useRef(null);
   const audioChunksRef = useRef([]);
   const recordingTimerRef = useRef(null);
   const recordingSecondsRef = useRef(0);
+  const recordingTargetRef = useRef(null);
   const recordingCancelledRef = useRef(false);
+  const isRecording = Boolean(recordingTarget);
 
   // Abas principais (compacto no mobile), listagem, filtros e respostas
   const [activeTab, setActiveTab] = useState('compose'); // 'compose' | 'list'
@@ -338,8 +341,12 @@ export default function DevFeedbackModal({
       if (recordedAudio?.url) {
         URL.revokeObjectURL(recordedAudio.url);
       }
+      Object.values(cardRecordedAudios).forEach((aud) => {
+        if (aud?.url) URL.revokeObjectURL(aud.url);
+      });
     };
-  }, [recordedAudio]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const addFiles = (incoming) => {
     const list = Array.from(incoming || []);
@@ -480,13 +487,31 @@ export default function DevFeedbackModal({
     return true;
   };
 
-  const startRecording = async () => {
+  const clearRecordedAudioFor = (target = 'compose') => {
+    if (target === 'compose') {
+      if (recordedAudio?.url) URL.revokeObjectURL(recordedAudio.url);
+      setRecordedAudio(null);
+      return;
+    }
+    setCardRecordedAudios((prev) => {
+      if (prev[target]?.url) URL.revokeObjectURL(prev[target].url);
+      const next = { ...prev };
+      delete next[target];
+      return next;
+    });
+  };
+
+  const startRecording = async (target = 'compose') => {
     if (isLegacyAndroidApk) {
       toast.warning('Atualize o aplicativo Netuno-SEI.apk para a v2.9.2 (botão abaixo) para liberar o microfone no Android.');
       return;
     }
     if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
       toast.error('Seu navegador não suporta gravação de áudio.');
+      return;
+    }
+    if (recordingTarget) {
+      toast.info('Finalize ou cancele a gravação atual antes de iniciar outra.');
       return;
     }
     if (isMicBlockedByDocumentPolicy()) {
@@ -509,6 +534,7 @@ export default function DevFeedbackModal({
       audioChunksRef.current = [];
       recordingCancelledRef.current = false;
       recordingSecondsRef.current = 0;
+      recordingTargetRef.current = target;
 
       recorder.ondataavailable = (ev) => {
         if (ev.data && ev.data.size > 0) {
@@ -523,7 +549,9 @@ export default function DevFeedbackModal({
           clearInterval(recordingTimerRef.current);
           recordingTimerRef.current = null;
         }
-        setIsRecording(false);
+        const finishedTarget = recordingTargetRef.current || 'compose';
+        recordingTargetRef.current = null;
+        setRecordingTarget(null);
 
         if (recordingCancelledRef.current || audioChunksRef.current.length === 0) {
           recordingSecondsRef.current = 0;
@@ -536,14 +564,26 @@ export default function DevFeedbackModal({
         const blob = new Blob(audioChunksRef.current, { type: finalMime });
         const file = new File([blob], `audio-campo-${Date.now()}.${ext}`, { type: finalMime });
         const url = URL.createObjectURL(blob);
-        setRecordedAudio({ file, url, duration: recordingSecondsRef.current });
+        const audioEntry = { file, url, duration: recordingSecondsRef.current };
+
+        if (finishedTarget === 'compose') {
+          setRecordedAudio((prev) => {
+            if (prev?.url) URL.revokeObjectURL(prev.url);
+            return audioEntry;
+          });
+        } else {
+          setCardRecordedAudios((prev) => {
+            if (prev[finishedTarget]?.url) URL.revokeObjectURL(prev[finishedTarget].url);
+            return { ...prev, [finishedTarget]: audioEntry };
+          });
+        }
         recordingSecondsRef.current = 0;
         setRecordingSeconds(0);
       };
 
       mediaRecorderRef.current = recorder;
       recorder.start(250);
-      setIsRecording(true);
+      setRecordingTarget(target);
       setRecordingSeconds(0);
 
       recordingTimerRef.current = setInterval(() => {
@@ -562,6 +602,8 @@ export default function DevFeedbackModal({
         });
       }, 1000);
     } catch (err) {
+      recordingTargetRef.current = null;
+      setRecordingTarget(null);
       const name = err?.name || '';
       const msg = (err?.message || '').toLowerCase();
       if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
@@ -586,14 +628,16 @@ export default function DevFeedbackModal({
     }
   };
 
-  const cancelRecording = () => {
-    recordingCancelledRef.current = true;
-    if (mediaRecorderRef.current && mediaRecorderRef.current.state === 'recording') {
-      mediaRecorderRef.current.stop();
+  const cancelRecording = (target = 'compose') => {
+    if (recordingTarget === target || !target) {
+      recordingCancelledRef.current = true;
+      if (mediaRecorderRef.current && mediaRecorderRef.current.state === 'recording') {
+        mediaRecorderRef.current.stop();
+      }
+      setRecordingTarget(null);
+      setRecordingSeconds(0);
     }
-    if (recordedAudio?.url) URL.revokeObjectURL(recordedAudio.url);
-    setRecordedAudio(null);
-    setRecordingSeconds(0);
+    clearRecordedAudioFor(target || 'compose');
   };
 
   const buildPageContext = () => {
@@ -700,11 +744,19 @@ export default function DevFeedbackModal({
 
   const handleReopen = async (msg) => {
     const fileKey = `${msg.id}:reopen`;
+    if (recordingTarget === fileKey) {
+      toast.info('Pare a gravação de áudio antes de reabrir.');
+      return;
+    }
     const files = cardPendingFiles[fileKey] || [];
+    const audioEntry = cardRecordedAudios[fileKey];
+    const allFiles = [...files, ...(audioEntry?.file ? [audioEntry.file] : [])];
     setSendingReplyKey(fileKey);
     try {
-      const note = reopenNote.trim() || 'Ainda precisa de ajuste após teste em campo.';
-      const uploadedAttachments = await uploadFileList(files);
+      const note =
+        reopenNote.trim() ||
+        (audioEntry ? 'Relato em áudio enviado para ajuste.' : 'Ainda precisa de ajuste após teste em campo.');
+      const uploadedAttachments = await uploadFileList(allFiles);
       const nextReplies = await addDevFeedbackReply(msg.id, msg.replies, {
         author: senderName.trim() || currentUser?.name || 'Usuário',
         role: 'tester',
@@ -715,6 +767,7 @@ export default function DevFeedbackModal({
       setReopeningId(null);
       setReopenNote('');
       setCardPendingFiles((prev) => ({ ...prev, [fileKey]: [] }));
+      clearRecordedAudioFor(fileKey);
       await loadMessages();
       toast.info('Relato reaberto para nova análise.');
     } catch (err) {
@@ -726,20 +779,27 @@ export default function DevFeedbackModal({
 
   const handleSendReply = async (msg) => {
     const fileKey = `${msg.id}:reply`;
+    if (recordingTarget === fileKey) {
+      toast.info('Pare a gravação de áudio antes de enviar.');
+      return;
+    }
     const files = cardPendingFiles[fileKey] || [];
+    const audioEntry = cardRecordedAudios[fileKey];
+    const allFiles = [...files, ...(audioEntry?.file ? [audioEntry.file] : [])];
     const text = (replyDrafts[msg.id] || '').trim();
-    if (!text && files.length === 0) return;
+    if (!text && allFiles.length === 0) return;
     setSendingReplyKey(fileKey);
     try {
-      const uploadedAttachments = await uploadFileList(files);
+      const uploadedAttachments = await uploadFileList(allFiles);
       await addDevFeedbackReply(msg.id, msg.replies, {
         author: senderName.trim() || currentUser?.name || 'Usuário',
         role: 'tester',
-        message: text || '📎 Anexo enviado',
+        message: text || (audioEntry ? '🎤 Áudio enviado' : '📎 Anexo enviado'),
         attachments: uploadedAttachments,
       });
       setReplyDrafts((prev) => ({ ...prev, [msg.id]: '' }));
       setCardPendingFiles((prev) => ({ ...prev, [fileKey]: [] }));
+      clearRecordedAudioFor(fileKey);
       await loadMessages();
       toast.success('Comentário enviado.');
     } catch (err) {
@@ -963,15 +1023,16 @@ export default function DevFeedbackModal({
               />
               <button
                 type="button"
-                onClick={isRecording ? stopRecording : startRecording}
-                title={isRecording ? 'Parar gravação' : 'Gravar áudio explicando'}
-                className={`absolute right-2.5 bottom-2.5 w-9 h-9 rounded-full flex items-center justify-center transition-all cursor-pointer ${
-                  isRecording
+                onClick={() => (recordingTarget === 'compose' ? stopRecording() : startRecording('compose'))}
+                disabled={Boolean(recordingTarget && recordingTarget !== 'compose')}
+                title={recordingTarget === 'compose' ? 'Parar gravação' : 'Gravar áudio explicando'}
+                className={`absolute right-2.5 bottom-2.5 w-9 h-9 rounded-full flex items-center justify-center transition-all cursor-pointer disabled:opacity-40 ${
+                  recordingTarget === 'compose'
                     ? 'bg-rose-600 hover:bg-rose-500 text-white animate-pulse shadow-lg shadow-rose-900/50'
                     : 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-md'
                 }`}
               >
-                {isRecording ? <Square size={15} /> : <Mic size={17} />}
+                {recordingTarget === 'compose' ? <Square size={15} /> : <Mic size={17} />}
               </button>
             </div>
 
@@ -996,7 +1057,7 @@ export default function DevFeedbackModal({
             )}
 
             {/* Barra de gravação ativa ou pré-escuta de áudio */}
-            {isRecording && (
+            {recordingTarget === 'compose' && (
               <div className="flex items-center justify-between gap-3 px-3 py-2 rounded-xl bg-rose-950/60 border border-rose-500/50 text-rose-200 text-xs">
                 <div className="flex items-center gap-2">
                   <span className="w-2.5 h-2.5 rounded-full bg-rose-500 animate-ping" />
@@ -1005,7 +1066,7 @@ export default function DevFeedbackModal({
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
-                    onClick={cancelRecording}
+                    onClick={() => cancelRecording('compose')}
                     className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 cursor-pointer"
                   >
                     Cancelar
@@ -1021,7 +1082,7 @@ export default function DevFeedbackModal({
               </div>
             )}
 
-            {recordedAudio && !isRecording && (
+            {recordedAudio && recordingTarget !== 'compose' && (
               <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-emerald-950/40 border border-emerald-500/40">
                 <div className="flex items-center gap-2 min-w-0 flex-1">
                   <Mic size={15} className="text-emerald-400 shrink-0" />
@@ -1029,7 +1090,7 @@ export default function DevFeedbackModal({
                 </div>
                 <button
                   type="button"
-                  onClick={cancelRecording}
+                  onClick={() => cancelRecording('compose')}
                   title="Remover áudio"
                   className="p-1.5 rounded-lg bg-slate-800 hover:bg-rose-900/60 text-slate-300 hover:text-rose-300 cursor-pointer"
                 >
@@ -1307,18 +1368,33 @@ export default function DevFeedbackModal({
                         {reopeningId === msg.id && (() => {
                           const reopenKey = `${msg.id}:reopen`;
                           const reopenFiles = cardPendingFiles[reopenKey] || [];
+                          const reopenAudio = cardRecordedAudios[reopenKey];
+                          const isRecThis = recordingTarget === reopenKey;
                           const isBusy = sendingReplyKey === reopenKey;
                           return (
                             <div className="space-y-2 p-2.5 rounded-xl bg-rose-950/20 border border-rose-500/30">
-                              <div className="flex gap-1.5">
+                              <div className="flex flex-wrap sm:flex-nowrap gap-1.5">
                                 <input
                                   type="text"
                                   value={reopenNote}
                                   onChange={(e) => setReopenNote(e.target.value)}
                                   onPaste={(e) => handleCardPaste(reopenKey, e)}
-                                  placeholder="Explique o que ainda falhou (cole print ou anexe)..."
-                                  className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100"
+                                  placeholder="Explique o que ainda falhou (cole print ou grave áudio)..."
+                                  className="flex-1 min-w-[140px] px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100"
                                 />
+                                <button
+                                  type="button"
+                                  onClick={() => (isRecThis ? stopRecording() : startRecording(reopenKey))}
+                                  disabled={Boolean(recordingTarget && !isRecThis)}
+                                  title={isRecThis ? 'Parar gravação' : 'Gravar áudio'}
+                                  className={`px-2 py-1.5 rounded-lg border cursor-pointer shrink-0 disabled:opacity-40 ${
+                                    isRecThis
+                                      ? 'bg-rose-600 hover:bg-rose-500 border-rose-400 text-white animate-pulse'
+                                      : 'bg-emerald-700/80 hover:bg-emerald-600 border-emerald-500/60 text-white'
+                                  }`}
+                                >
+                                  {isRecThis ? <Square size={14} /> : <Mic size={14} />}
+                                </button>
                                 <button
                                   type="button"
                                   onClick={() => triggerCardFilePicker(reopenKey, false)}
@@ -1337,7 +1413,7 @@ export default function DevFeedbackModal({
                                 </button>
                                 <button
                                   type="button"
-                                  disabled={isBusy}
+                                  disabled={isBusy || isRecThis}
                                   onClick={() => handleReopen(msg)}
                                   className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 disabled:opacity-50 text-white text-xs font-semibold cursor-pointer shrink-0 inline-flex items-center gap-1"
                                 >
@@ -1345,6 +1421,46 @@ export default function DevFeedbackModal({
                                   Reabrir
                                 </button>
                               </div>
+                              {isRecThis && (
+                                <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-rose-950/70 border border-rose-500/50 text-rose-200 text-[11px]">
+                                  <div className="flex items-center gap-1.5">
+                                    <span className="w-2 h-2 rounded-full bg-rose-500 animate-ping" />
+                                    <span className="font-semibold">Gravando áudio... {formatDuration(recordingSeconds)}</span>
+                                  </div>
+                                  <div className="flex items-center gap-1.5">
+                                    <button
+                                      type="button"
+                                      onClick={() => cancelRecording(reopenKey)}
+                                      className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 cursor-pointer"
+                                    >
+                                      Cancelar
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={stopRecording}
+                                      className="px-2 py-0.5 rounded bg-rose-600 hover:bg-rose-500 text-white font-semibold cursor-pointer"
+                                    >
+                                      Concluir
+                                    </button>
+                                  </div>
+                                </div>
+                              )}
+                              {reopenAudio && !isRecThis && (
+                                <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-emerald-950/40 border border-emerald-500/40">
+                                  <div className="flex items-center gap-2 min-w-0 flex-1">
+                                    <Mic size={13} className="text-emerald-400 shrink-0" />
+                                    <audio controls src={reopenAudio.url} className="h-7 w-full max-w-[220px]" />
+                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={() => cancelRecording(reopenKey)}
+                                    title="Remover áudio"
+                                    className="p-1 rounded bg-slate-800 hover:bg-rose-900/60 text-slate-300 hover:text-rose-300 cursor-pointer"
+                                  >
+                                    <Trash2 size={13} />
+                                  </button>
+                                </div>
+                              )}
                               {reopenFiles.length > 0 && (
                                 <div className="flex flex-wrap gap-1.5">
                                   {reopenFiles.map((f, idx) => (
@@ -1372,10 +1488,12 @@ export default function DevFeedbackModal({
                         {(() => {
                           const replyKey = `${msg.id}:reply`;
                           const replyFiles = cardPendingFiles[replyKey] || [];
+                          const replyAudio = cardRecordedAudios[replyKey];
+                          const isRecThis = recordingTarget === replyKey;
                           const isBusy = sendingReplyKey === replyKey;
                           return (
                             <div className="space-y-1.5">
-                              <div className="flex gap-1.5">
+                              <div className="flex flex-wrap sm:flex-nowrap gap-1.5">
                                 <input
                                   type="text"
                                   value={replyDrafts[msg.id] || ''}
@@ -1384,11 +1502,24 @@ export default function DevFeedbackModal({
                                   }
                                   onPaste={(e) => handleCardPaste(replyKey, e)}
                                   onKeyDown={(e) => {
-                                    if (e.key === 'Enter' && !isBusy) handleSendReply(msg);
+                                    if (e.key === 'Enter' && !isBusy && !isRecThis) handleSendReply(msg);
                                   }}
-                                  placeholder="Adicionar comentário (cole print ou anexe)..."
-                                  className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-slate-950/70 border border-slate-800 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-indigo-500"
+                                  placeholder="Adicionar comentário (cole print ou grave áudio)..."
+                                  className="flex-1 min-w-[140px] px-2.5 py-1.5 rounded-lg bg-slate-950/70 border border-slate-800 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-indigo-500"
                                 />
+                                <button
+                                  type="button"
+                                  onClick={() => (isRecThis ? stopRecording() : startRecording(replyKey))}
+                                  disabled={Boolean(recordingTarget && !isRecThis)}
+                                  title={isRecThis ? 'Parar gravação' : 'Gravar áudio'}
+                                  className={`px-2 py-1.5 rounded-lg border cursor-pointer shrink-0 disabled:opacity-40 ${
+                                    isRecThis
+                                      ? 'bg-rose-600 hover:bg-rose-500 border-rose-400 text-white animate-pulse'
+                                      : 'bg-emerald-700/80 hover:bg-emerald-600 border-emerald-500/60 text-white'
+                                  }`}
+                                >
+                                  {isRecThis ? <Square size={14} /> : <Mic size={14} />}
+                                </button>
                                 <button
                                   type="button"
                                   onClick={() => triggerCardFilePicker(replyKey, false)}
@@ -1407,7 +1538,7 @@ export default function DevFeedbackModal({
                                 </button>
                                 <button
                                   type="button"
-                                  disabled={isBusy}
+                                  disabled={isBusy || isRecThis}
                                   onClick={() => handleSendReply(msg)}
                                   className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-slate-200 text-xs cursor-pointer shrink-0 inline-flex items-center gap-1"
                                 >
@@ -1415,6 +1546,46 @@ export default function DevFeedbackModal({
                                   Enviar
                                 </button>
                               </div>
+                              {isRecThis && (
+                                <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-rose-950/70 border border-rose-500/50 text-rose-200 text-[11px]">
+                                  <div className="flex items-center gap-1.5">
+                                    <span className="w-2 h-2 rounded-full bg-rose-500 animate-ping" />
+                                    <span className="font-semibold">Gravando áudio... {formatDuration(recordingSeconds)}</span>
+                                  </div>
+                                  <div className="flex items-center gap-1.5">
+                                    <button
+                                      type="button"
+                                      onClick={() => cancelRecording(replyKey)}
+                                      className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 cursor-pointer"
+                                    >
+                                      Cancelar
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={stopRecording}
+                                      className="px-2 py-0.5 rounded bg-rose-600 hover:bg-rose-500 text-white font-semibold cursor-pointer"
+                                    >
+                                      Concluir
+                                    </button>
+                                  </div>
+                                </div>
+                              )}
+                              {replyAudio && !isRecThis && (
+                                <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-emerald-950/40 border border-emerald-500/40">
+                                  <div className="flex items-center gap-2 min-w-0 flex-1">
+                                    <Mic size={13} className="text-emerald-400 shrink-0" />
+                                    <audio controls src={replyAudio.url} className="h-7 w-full max-w-[220px]" />
+                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={() => cancelRecording(replyKey)}
+                                    title="Remover áudio"
+                                    className="p-1 rounded bg-slate-800 hover:bg-rose-900/60 text-slate-300 hover:text-rose-300 cursor-pointer"
+                                  >
+                                    <Trash2 size={13} />
+                                  </button>
+                                </div>
+                              )}
                               {replyFiles.length > 0 && (
                                 <div className="flex flex-wrap gap-1.5">
                                   {replyFiles.map((f, idx) => (
