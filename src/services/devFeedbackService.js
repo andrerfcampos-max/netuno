@@ -190,6 +190,9 @@ export async function addDevFeedbackReply(id, existingReplies, reply) {
       author: reply.author,
       role: reply.role,
       message: reply.message,
+      ...(Array.isArray(reply.attachments) && reply.attachments.length > 0
+        ? { attachments: reply.attachments }
+        : {}),
       createdAt: new Date().toISOString(),
     },
   ];

@@ -139,6 +139,65 @@ function pickSupportedAudioMime() {
   return '';
 }
 
+function extractPastedImages(clipboardData) {
+  const items = clipboardData?.items;
+  if (!items) return [];
+  const pasted = [];
+  for (let i = 0; i < items.length; i++) {
+    if (items[i].type.startsWith('image/')) {
+      const blob = items[i].getAsFile();
+      if (blob) {
+        const ext = items[i].type.split('/')[1] || 'png';
+        pasted.push(new File([blob], `print-${Date.now()}.${ext}`, { type: items[i].type }));
+      }
+    }
+  }
+  return pasted;
+}
+
+function AttachmentGallery({ attachments, onImageClick, compact = false }) {
+  if (!Array.isArray(attachments) || attachments.length === 0) return null;
+  const thumbClass = compact ? 'w-12 h-12 object-cover' : 'w-16 h-16 object-cover';
+  return (
+    <div className="flex flex-wrap gap-2">
+      {attachments.map((att) =>
+        att.kind === 'image' ? (
+          <button
+            key={att.id}
+            type="button"
+            onClick={() => onImageClick({ url: att.url, name: att.name })}
+            className="relative group rounded-lg overflow-hidden border border-slate-700 cursor-pointer"
+          >
+            <img src={att.url} alt={att.name} className={thumbClass} />
+            <span className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
+              <ZoomIn size={15} className="text-white" />
+            </span>
+          </button>
+        ) : att.kind === 'audio' || (att.mimeType || '').startsWith('audio/') ? (
+          <div
+            key={att.id}
+            className="flex items-center gap-2 px-2.5 py-1 rounded-lg bg-slate-800 border border-slate-700"
+          >
+            <Mic size={13} className="text-emerald-400 shrink-0" />
+            <audio controls src={att.url} className="h-7 max-w-[200px]" />
+          </div>
+        ) : (
+          <a
+            key={att.id}
+            href={att.url}
+            target="_blank"
+            rel="noreferrer"
+            className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-800 border border-slate-700 text-[11px] text-slate-200 hover:bg-slate-700"
+          >
+            <Download size={12} />
+            {att.name}
+          </a>
+        )
+      )}
+    </div>
+  );
+}
+
 export default function DevFeedbackModal({
   isOpen,
   onClose,
@@ -176,10 +235,15 @@ export default function DevFeedbackModal({
   const [replyDrafts, setReplyDrafts] = useState({});
   const [reopeningId, setReopeningId] = useState(null);
   const [reopenNote, setReopenNote] = useState('');
+  const [cardPendingFiles, setCardPendingFiles] = useState({});
+  const [sendingReplyKey, setSendingReplyKey] = useState(null);
   const [lightboxImage, setLightboxImage] = useState(null);
 
   const fileInputRef = useRef(null);
   const cameraInputRef = useRef(null);
+  const replyFileInputRef = useRef(null);
+  const replyCameraInputRef = useRef(null);
+  const replyFileTargetRef = useRef(null);
 
   useEffect(() => {
     try {
@@ -283,24 +347,49 @@ export default function DevFeedbackModal({
   };
 
   const handlePaste = (e) => {
-    const items = e.clipboardData?.items;
-    if (!items) return;
-    const pasted = [];
-    for (let i = 0; i < items.length; i++) {
-      if (items[i].type.startsWith('image/')) {
-        const blob = items[i].getAsFile();
-        if (blob) {
-          const ext = items[i].type.split('/')[1] || 'png';
-          pasted.push(
-            new File([blob], `print-${Date.now()}.${ext}`, { type: items[i].type })
-          );
-        }
-      }
-    }
+    const pasted = extractPastedImages(e.clipboardData);
     if (pasted.length > 0) {
       addFiles(pasted);
       toast.info(`${pasted.length} print(s) colado(s)!`);
     }
+  };
+
+  const addCardFiles = (key, incoming) => {
+    const list = Array.from(incoming || []);
+    if (list.length === 0) return;
+    setCardPendingFiles((prev) => ({
+      ...prev,
+      [key]: [...(prev[key] || []), ...list].slice(0, 6),
+    }));
+  };
+
+  const removeCardFile = (key, idx) => {
+    setCardPendingFiles((prev) => ({
+      ...prev,
+      [key]: (prev[key] || []).filter((_, i) => i !== idx),
+    }));
+  };
+
+  const triggerCardFilePicker = (key, isCamera = false) => {
+    replyFileTargetRef.current = key;
+    const ref = isCamera ? replyCameraInputRef : replyFileInputRef;
+    ref.current?.click();
+  };
+
+  const handleCardPaste = (key, e) => {
+    const pasted = extractPastedImages(e.clipboardData);
+    if (pasted.length > 0) {
+      addCardFiles(key, pasted);
+      toast.info(`${pasted.length} print(s) colado(s)!`);
+    }
+  };
+
+  const uploadFileList = async (files) => {
+    const uploaded = [];
+    for (const file of files || []) {
+      uploaded.push(await uploadFeedbackAttachment(file));
+    }
+    return uploaded;
   };
 
   const isLegacyAndroidApk = useMemo(
@@ -546,37 +635,53 @@ export default function DevFeedbackModal({
   };
 
   const handleReopen = async (msg) => {
+    const fileKey = `${msg.id}:reopen`;
+    const files = cardPendingFiles[fileKey] || [];
+    setSendingReplyKey(fileKey);
     try {
       const note = reopenNote.trim() || 'Ainda precisa de ajuste após teste em campo.';
+      const uploadedAttachments = await uploadFileList(files);
       const nextReplies = await addDevFeedbackReply(msg.id, msg.replies, {
         author: senderName.trim() || currentUser?.name || 'Usuário',
         role: 'tester',
         message: `🔄 Reaberto: ${note}`,
+        attachments: uploadedAttachments,
       });
       await updateDevFeedbackStatus(msg.id, 'open', nextReplies);
       setReopeningId(null);
       setReopenNote('');
+      setCardPendingFiles((prev) => ({ ...prev, [fileKey]: [] }));
       await loadMessages();
       toast.info('Relato reaberto para nova análise.');
     } catch (err) {
       toast.error(err.message || 'Erro ao reabrir.');
+    } finally {
+      setSendingReplyKey(null);
     }
   };
 
   const handleSendReply = async (msg) => {
+    const fileKey = `${msg.id}:reply`;
+    const files = cardPendingFiles[fileKey] || [];
     const text = (replyDrafts[msg.id] || '').trim();
-    if (!text) return;
+    if (!text && files.length === 0) return;
+    setSendingReplyKey(fileKey);
     try {
+      const uploadedAttachments = await uploadFileList(files);
       await addDevFeedbackReply(msg.id, msg.replies, {
         author: senderName.trim() || currentUser?.name || 'Usuário',
         role: 'tester',
-        message: text,
+        message: text || '📎 Anexo enviado',
+        attachments: uploadedAttachments,
       });
       setReplyDrafts((prev) => ({ ...prev, [msg.id]: '' }));
+      setCardPendingFiles((prev) => ({ ...prev, [fileKey]: [] }));
       await loadMessages();
       toast.success('Comentário enviado.');
     } catch (err) {
       toast.error(err.message || 'Erro ao responder.');
+    } finally {
+      setSendingReplyKey(null);
     }
   };
 
@@ -1103,48 +1208,10 @@ export default function DevFeedbackModal({
                         )}
 
                         {/* Anexos */}
-                        {attachmentsCount > 0 && (
-                          <div className="flex flex-wrap gap-2">
-                            {msg.attachments.map((att) =>
-                              att.kind === 'image' ? (
-                                <button
-                                  key={att.id}
-                                  type="button"
-                                  onClick={() => setLightboxImage({ url: att.url, name: att.name })}
-                                  className="relative group rounded-lg overflow-hidden border border-slate-700 cursor-pointer"
-                                >
-                                  <img
-                                    src={att.url}
-                                    alt={att.name}
-                                    className="w-16 h-16 object-cover"
-                                  />
-                                  <span className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
-                                    <ZoomIn size={15} className="text-white" />
-                                  </span>
-                                </button>
-                              ) : att.kind === 'audio' || (att.mimeType || '').startsWith('audio/') ? (
-                                <div
-                                  key={att.id}
-                                  className="flex items-center gap-2 px-2.5 py-1 rounded-lg bg-slate-800 border border-slate-700"
-                                >
-                                  <Mic size={13} className="text-emerald-400 shrink-0" />
-                                  <audio controls src={att.url} className="h-7 max-w-[200px]" />
-                                </div>
-                              ) : (
-                                <a
-                                  key={att.id}
-                                  href={att.url}
-                                  target="_blank"
-                                  rel="noreferrer"
-                                  className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-800 border border-slate-700 text-[11px] text-slate-200 hover:bg-slate-700"
-                                >
-                                  <Download size={12} />
-                                  {att.name}
-                                </a>
-                              )
-                            )}
-                          </div>
-                        )}
+                        <AttachmentGallery
+                          attachments={msg.attachments}
+                          onImageClick={setLightboxImage}
+                        />
 
                         {/* Histórico de respostas */}
                         {repliesCount > 0 && (
@@ -1152,63 +1219,160 @@ export default function DevFeedbackModal({
                             {msg.replies.map((rep) => (
                               <div
                                 key={rep.id}
-                                className={`px-2.5 py-1.5 rounded-lg text-xs ${
+                                className={`px-2.5 py-1.5 rounded-lg text-xs space-y-1.5 ${
                                   rep.role === 'developer'
                                     ? 'bg-indigo-950/50 border border-indigo-500/30 text-indigo-100'
                                     : 'bg-slate-800/70 border border-slate-700 text-slate-200'
                                 }`}
                               >
-                                <div className="flex justify-between text-[10px] text-slate-400 mb-0.5">
+                                <div className="flex justify-between text-[10px] text-slate-400">
                                   <span className="font-semibold">{rep.author}</span>
                                   <span>{new Date(rep.createdAt).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</span>
                                 </div>
                                 <p className="whitespace-pre-wrap text-[11px]">{rep.message}</p>
+                                <AttachmentGallery
+                                  attachments={rep.attachments}
+                                  onImageClick={setLightboxImage}
+                                  compact
+                                />
                               </div>
                             ))}
                           </div>
                         )}
 
-                        {reopeningId === msg.id && (
-                          <div className="flex gap-2">
-                            <input
-                              type="text"
-                              value={reopenNote}
-                              onChange={(e) => setReopenNote(e.target.value)}
-                              placeholder="Explique o que ainda falhou..."
-                              className="flex-1 px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100"
-                            />
-                            <button
-                              type="button"
-                              onClick={() => handleReopen(msg)}
-                              className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold cursor-pointer"
-                            >
-                              Reabrir
-                            </button>
-                          </div>
-                        )}
+                        {reopeningId === msg.id && (() => {
+                          const reopenKey = `${msg.id}:reopen`;
+                          const reopenFiles = cardPendingFiles[reopenKey] || [];
+                          const isBusy = sendingReplyKey === reopenKey;
+                          return (
+                            <div className="space-y-2 p-2.5 rounded-xl bg-rose-950/20 border border-rose-500/30">
+                              <div className="flex gap-1.5">
+                                <input
+                                  type="text"
+                                  value={reopenNote}
+                                  onChange={(e) => setReopenNote(e.target.value)}
+                                  onPaste={(e) => handleCardPaste(reopenKey, e)}
+                                  placeholder="Explique o que ainda falhou (cole print ou anexe)..."
+                                  className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => triggerCardFilePicker(reopenKey, false)}
+                                  title="Anexar print ou arquivo"
+                                  className="px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 cursor-pointer shrink-0"
+                                >
+                                  <Paperclip size={14} />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => triggerCardFilePicker(reopenKey, true)}
+                                  title="Tirar foto"
+                                  className="px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 cursor-pointer shrink-0"
+                                >
+                                  <Camera size={14} />
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => handleReopen(msg)}
+                                  className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 disabled:opacity-50 text-white text-xs font-semibold cursor-pointer shrink-0 inline-flex items-center gap-1"
+                                >
+                                  {isBusy && <Loader2 size={12} className="animate-spin" />}
+                                  Reabrir
+                                </button>
+                              </div>
+                              {reopenFiles.length > 0 && (
+                                <div className="flex flex-wrap gap-1.5">
+                                  {reopenFiles.map((f, idx) => (
+                                    <span
+                                      key={`${f.name}-${idx}`}
+                                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-900 border border-slate-700 text-[10px] text-slate-200"
+                                    >
+                                      <span className="max-w-[120px] truncate">{f.name}</span>
+                                      <button
+                                        type="button"
+                                        onClick={() => removeCardFile(reopenKey, idx)}
+                                        className="text-slate-400 hover:text-rose-400 cursor-pointer"
+                                      >
+                                        <X size={11} />
+                                      </button>
+                                    </span>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })()}
 
                         {/* Campo rápido de comentário */}
-                        <div className="flex gap-1.5">
-                          <input
-                            type="text"
-                            value={replyDrafts[msg.id] || ''}
-                            onChange={(e) =>
-                              setReplyDrafts((prev) => ({ ...prev, [msg.id]: e.target.value }))
-                            }
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter') handleSendReply(msg);
-                            }}
-                            placeholder="Adicionar comentário..."
-                            className="flex-1 px-2.5 py-1.5 rounded-lg bg-slate-950/70 border border-slate-800 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-indigo-500"
-                          />
-                          <button
-                            type="button"
-                            onClick={() => handleSendReply(msg)}
-                            className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs cursor-pointer"
-                          >
-                            Enviar
-                          </button>
-                        </div>
+                        {(() => {
+                          const replyKey = `${msg.id}:reply`;
+                          const replyFiles = cardPendingFiles[replyKey] || [];
+                          const isBusy = sendingReplyKey === replyKey;
+                          return (
+                            <div className="space-y-1.5">
+                              <div className="flex gap-1.5">
+                                <input
+                                  type="text"
+                                  value={replyDrafts[msg.id] || ''}
+                                  onChange={(e) =>
+                                    setReplyDrafts((prev) => ({ ...prev, [msg.id]: e.target.value }))
+                                  }
+                                  onPaste={(e) => handleCardPaste(replyKey, e)}
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Enter' && !isBusy) handleSendReply(msg);
+                                  }}
+                                  placeholder="Adicionar comentário (cole print ou anexe)..."
+                                  className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-slate-950/70 border border-slate-800 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-indigo-500"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => triggerCardFilePicker(replyKey, false)}
+                                  title="Anexar print ou arquivo"
+                                  className="px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 cursor-pointer shrink-0"
+                                >
+                                  <Paperclip size={14} />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => triggerCardFilePicker(replyKey, true)}
+                                  title="Tirar foto"
+                                  className="px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 cursor-pointer shrink-0"
+                                >
+                                  <Camera size={14} />
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => handleSendReply(msg)}
+                                  className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-slate-200 text-xs cursor-pointer shrink-0 inline-flex items-center gap-1"
+                                >
+                                  {isBusy && <Loader2 size={12} className="animate-spin" />}
+                                  Enviar
+                                </button>
+                              </div>
+                              {replyFiles.length > 0 && (
+                                <div className="flex flex-wrap gap-1.5">
+                                  {replyFiles.map((f, idx) => (
+                                    <span
+                                      key={`${f.name}-${idx}`}
+                                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-900 border border-slate-700 text-[10px] text-slate-200"
+                                    >
+                                      <span className="max-w-[120px] truncate">{f.name}</span>
+                                      <button
+                                        type="button"
+                                        onClick={() => removeCardFile(replyKey, idx)}
+                                        className="text-slate-400 hover:text-rose-400 cursor-pointer"
+                                      >
+                                        <X size={11} />
+                                      </button>
+                                    </span>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })()}
                       </div>
                     )}
                   </div>
@@ -1220,6 +1384,31 @@ export default function DevFeedbackModal({
           )}
         </div>
       </div>
+
+      <input
+        ref={replyFileInputRef}
+        type="file"
+        multiple
+        accept="image/*,.pdf,.txt,.log,.json,.csv,.xlsx"
+        className="hidden"
+        onChange={(e) => {
+          const key = replyFileTargetRef.current;
+          if (key) addCardFiles(key, e.target.files);
+          e.target.value = '';
+        }}
+      />
+      <input
+        ref={replyCameraInputRef}
+        type="file"
+        accept="image/*"
+        capture="environment"
+        className="hidden"
+        onChange={(e) => {
+          const key = replyFileTargetRef.current;
+          if (key) addCardFiles(key, e.target.files);
+          e.target.value = '';
+        }}
+      />
 
       {/* Lightbox de imagem */}
       {lightboxImage && (

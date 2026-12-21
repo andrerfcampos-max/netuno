@@ -167,8 +167,15 @@ async function pullFeedbacks() {
   for (const row of rows) {
     const itemDir = path.join(INBOX_DIR, row.id);
     const savedFiles = [];
-    const attachments = Array.isArray(row.attachments) ? row.attachments : [];
-    for (const att of attachments) {
+    const replies = Array.isArray(row.replies) ? row.replies : [];
+    const replyAttachments = replies.flatMap((r) =>
+      Array.isArray(r.attachments) ? r.attachments : []
+    );
+    const allAttachments = [
+      ...(Array.isArray(row.attachments) ? row.attachments : []),
+      ...replyAttachments,
+    ];
+    for (const att of allAttachments) {
       try {
         const localPath = await saveAttachment(att, itemDir);
         if (localPath) {
@@ -212,7 +219,6 @@ async function pullFeedbacks() {
       sections.push("");
     }
 
-    const replies = Array.isArray(row.replies) ? row.replies : [];
     if (replies.length > 0) {
       sections.push("**Histórico de conversa:**");
       for (const r of replies) {
