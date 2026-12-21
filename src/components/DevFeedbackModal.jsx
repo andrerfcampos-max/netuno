@@ -329,8 +329,15 @@ export default function DevFeedbackModal({
           return prev + 1;
         });
       }, 1000);
-    } catch {
-      toast.error('Permissão do microfone negada ou indisponível.');
+    } catch (err) {
+      const name = err?.name || '';
+      if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
+        toast.error('Permissão do microfone negada. Libere o acesso ao microfone nas configurações do app ou navegador.');
+      } else if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
+        toast.error('Nenhum microfone encontrado neste dispositivo.');
+      } else {
+        toast.error('Não foi possível acessar o microfone. Verifique as permissões do aplicativo.');
+      }
     }
   };
 

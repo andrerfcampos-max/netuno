@@ -36,6 +36,7 @@ import android.webkit.CookieManager;
 import android.webkit.DownloadListener;
 import android.webkit.GeolocationPermissions;
 import android.webkit.JavascriptInterface;
+import android.webkit.PermissionRequest;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
@@ -61,6 +62,8 @@ import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 
 public class MainActivity extends Activity {
 
@@ -70,6 +73,8 @@ public class MainActivity extends Activity {
 
     private static final int REQ_FILE_CHOOSER = 1001;
     private static final int REQ_LOCATION_PERM = 1002;
+    private static final int REQ_MEDIA_PERM = 1003;
+    private static final int REQ_CAMERA_CAPTURE_PERM = 1004;
 
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
 
@@ -87,8 +92,10 @@ public class MainActivity extends Activity {
     private boolean seiLoadedOnce = false;
 
     private ValueCallback<Uri[]> pendingFileCallback;
+    private Uri pendingCameraUri;
     private GeolocationPermissions.Callback pendingGeoCallback;
     private String pendingGeoOrigin;
+    private PermissionRequest pendingWebPermissionRequest;
 
     private volatile String cachedSeiAutomationScript = null;
     private volatile String pendingSeiPackageJson = null;
@@ -353,7 +360,7 @@ public class MainActivity extends Activity {
 
         String defaultUa = s.getUserAgentString();
         if (defaultUa != null && !defaultUa.contains("NetunoAndroidSEI")) {
-            s.setUserAgentString(defaultUa + " NetunoAndroidSEI/2.9.0");
+            s.setUserAgentString(defaultUa + " NetunoAndroidSEI/2.9.1");
         }
     }
 
@@ -489,11 +496,58 @@ public class MainActivity extends Activity {
             }
 
             @Override
+            public void onPermissionRequest(final PermissionRequest request) {
+                mainHandler.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (request == null) return;
+                        String[] resources = request.getResources();
+                        List<String> neededPerms = new ArrayList<>();
+                        if (resources != null) {
+                            for (String res : resources) {
+                                if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(res)) {
+                                    if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                                        neededPerms.add(Manifest.permission.RECORD_AUDIO);
+                                    }
+                                } else if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(res)) {
+                                    if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+                                        neededPerms.add(Manifest.permission.CAMERA);
+                                    }
+                                }
+                            }
+                        }
+                        if (neededPerms.isEmpty()) {
+                            request.grant(resources);
+                        } else {
+                            if (pendingWebPermissionRequest != null) {
+                                try { pendingWebPermissionRequest.deny(); } catch (Throwable ignored) {}
+                            }
+                            pendingWebPermissionRequest = request;
+                            requestPermissions(neededPerms.toArray(new String[0]), REQ_MEDIA_PERM);
+                        }
+                    }
+                });
+            }
+
+            @Override
             public boolean onShowFileChooser(WebView webView, ValueCallback<Uri[]> filePathCallback, FileChooserParams fileChooserParams) {
                 if (pendingFileCallback != null) {
                     try { pendingFileCallback.onReceiveValue(null); } catch (Throwable ignored) {}
                 }
                 pendingFileCallback = filePathCallback;
+                pendingCameraUri = null;
+
+                boolean captureEnabled = fileChooserParams != null && fileChooserParams.isCaptureEnabled();
+                if (captureEnabled) {
+                    if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+                        requestPermissions(new String[]{Manifest.permission.CAMERA}, REQ_CAMERA_CAPTURE_PERM);
+                        return true;
+                    }
+                    if (launchCameraCapture()) {
+                        return true;
+                    }
+                    // Se não foi possível abrir a câmera diretamente, cai no seletor padrão abaixo
+                }
 
                 Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
                 intent.addCategory(Intent.CATEGORY_OPENABLE);
@@ -1182,23 +1236,54 @@ public class MainActivity extends Activity {
         }
     }
 
+    private boolean launchCameraCapture() {
+        try {
+            Intent cameraIntent = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
+            if (cameraIntent.resolveActivity(getPackageManager()) == null) {
+                return false;
+            }
+            ContentValues values = new ContentValues();
+            values.put(MediaStore.Images.Media.TITLE, "Netuno_" + System.currentTimeMillis() + ".jpg");
+            values.put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg");
+            pendingCameraUri = getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values);
+            if (pendingCameraUri == null) {
+                return false;
+            }
+            cameraIntent.putExtra(MediaStore.EXTRA_OUTPUT, pendingCameraUri);
+            cameraIntent.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            startActivityForResult(cameraIntent, REQ_FILE_CHOOSER);
+            return true;
+        } catch (Throwable e) {
+            if (pendingCameraUri != null) {
+                try { getContentResolver().delete(pendingCameraUri, null, null); } catch (Throwable ignored) {}
+                pendingCameraUri = null;
+            }
+            return false;
+        }
+    }
+
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == REQ_FILE_CHOOSER) {
             if (pendingFileCallback == null) return;
             Uri[] results = null;
-            if (resultCode == Activity.RESULT_OK && data != null) {
-                if (data.getClipData() != null) {
+            if (resultCode == Activity.RESULT_OK) {
+                if (data != null && data.getClipData() != null) {
                     int count = data.getClipData().getItemCount();
                     results = new Uri[count];
                     for (int i = 0; i < count; i++) {
                         results[i] = data.getClipData().getItemAt(i).getUri();
                     }
-                } else if (data.getData() != null) {
+                } else if (data != null && data.getData() != null) {
                     results = new Uri[]{data.getData()};
+                } else if (pendingCameraUri != null) {
+                    results = new Uri[]{pendingCameraUri};
                 }
+            } else if (pendingCameraUri != null) {
+                try { getContentResolver().delete(pendingCameraUri, null, null); } catch (Throwable ignored) {}
             }
+            pendingCameraUri = null;
             pendingFileCallback.onReceiveValue(results);
             pendingFileCallback = null;
         }
@@ -1212,6 +1297,35 @@ public class MainActivity extends Activity {
             pendingGeoCallback.invoke(pendingGeoOrigin, granted, false);
             pendingGeoCallback = null;
             pendingGeoOrigin = null;
+        } else if (requestCode == REQ_MEDIA_PERM && pendingWebPermissionRequest != null) {
+            boolean allGranted = grantResults != null && grantResults.length > 0;
+            if (allGranted) {
+                for (int r : grantResults) {
+                    if (r != PackageManager.PERMISSION_GRANTED) {
+                        allGranted = false;
+                        break;
+                    }
+                }
+            }
+            try {
+                if (allGranted) {
+                    pendingWebPermissionRequest.grant(pendingWebPermissionRequest.getResources());
+                } else {
+                    pendingWebPermissionRequest.deny();
+                }
+            } catch (Throwable ignored) {}
+            pendingWebPermissionRequest = null;
+        } else if (requestCode == REQ_CAMERA_CAPTURE_PERM) {
+            boolean granted = grantResults != null && grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED;
+            if (!granted || !launchCameraCapture()) {
+                if (pendingFileCallback != null) {
+                    try { pendingFileCallback.onReceiveValue(null); } catch (Throwable ignored) {}
+                    pendingFileCallback = null;
+                }
+                if (!granted) {
+                    Toast.makeText(this, "Permissão da câmera negada.", Toast.LENGTH_SHORT).show();
+                }
+            }
         }
     }
 
