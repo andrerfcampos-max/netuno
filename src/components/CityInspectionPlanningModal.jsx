@@ -17,7 +17,8 @@ import {
   Building2,
   ChevronDown,
   ChevronUp,
-  RotateCcw
+  RotateCcw,
+  Plus
 } from 'lucide-react';
 import { toast } from 'react-toastify';
 import {
@@ -39,6 +40,7 @@ const CityInspectionPlanningModal = ({
   cycleConfig = null,
   onStartNewCycle = null,
   onToggleManualComplete = null,
+  onSaveManualSeiProcess = null,
   onCheckSeiSignatures = null,
   onSendSeiToCoespSeaad = null,
   onSelectRA = null,
@@ -53,6 +55,10 @@ const CityInspectionPlanningModal = ({
   const [copied, setCopied] = useState(false);
   const [copiedProcNum, setCopiedProcNum] = useState(null);
   const [expandedCity, setExpandedCity] = useState(null);
+  const [seiFormCity, setSeiFormCity] = useState(null);
+  const [seiNumInput, setSeiNumInput] = useState('');
+  const [seiYearInput, setSeiYearInput] = useState('');
+  const [seiStatusInput, setSeiStatusInput] = useState(SEI_STATUS.CONCLUIDO);
 
   const cycleYear = Number(cycleConfig?.cycleYear) || (cycleConfig?.cycleStartDate ? new Date(cycleConfig.cycleStartDate).getFullYear() : new Date().getFullYear());
   const cycleName = String(cycleConfig?.cycleName || cycleYear);
@@ -172,6 +178,31 @@ const CityInspectionPlanningModal = ({
       toast.success(`Processo ${num} copiado!`);
       setTimeout(() => setCopiedProcNum(null), 2000);
     }).catch(() => {});
+  };
+
+  const handleOpenSeiForm = (cityName) => {
+    setSeiFormCity(cityName);
+    setSeiNumInput('');
+    setSeiYearInput(String(cycleYear));
+    setSeiStatusInput(SEI_STATUS.CONCLUIDO);
+  };
+
+  const handleSubmitSeiForm = (e, cityName) => {
+    e.preventDefault();
+    if (!seiNumInput.trim()) {
+      toast.error('Digite o número do processo SEI.');
+      return;
+    }
+    if (typeof onSaveManualSeiProcess === 'function') {
+      onSaveManualSeiProcess({
+        cidade: cityName,
+        numeroProcesso: seiNumInput.trim(),
+        ano: Number(seiYearInput) || cycleYear,
+        status: seiStatusInput
+      });
+    }
+    setSeiFormCity(null);
+    setSeiNumInput('');
   };
 
   const handlePrint = () => {
@@ -661,7 +692,17 @@ const CityInspectionPlanningModal = ({
                       <div className="px-3 pb-2.5 pt-2 border-t border-slate-800/80 bg-slate-950/50 text-[11px] space-y-1.5">
                         <div className="flex flex-wrap items-center justify-between gap-2 text-slate-400">
                           <span>Cobertura atual: <strong className="text-white">{city.recentInspectedCount} de {city.totalHydrants}</strong> hidrantes ({city.recentCoveragePct}%)</span>
-                          <div className="flex items-center gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
+                            {typeof onSaveManualSeiProcess === 'function' && (
+                              <button
+                                type="button"
+                                onClick={() => seiFormCity === city.name ? setSeiFormCity(null) : handleOpenSeiForm(city.name)}
+                                className="px-2 py-0.5 rounded text-[10px] font-bold flex items-center gap-1 cursor-pointer border bg-cyan-950/70 hover:bg-cyan-900/80 text-cyan-300 border-cyan-600/50"
+                              >
+                                <Plus size={10} />
+                                <span>Registrar SEI</span>
+                              </button>
+                            )}
                             {typeof onToggleManualComplete === 'function' && (!isCompleted || city.isManualCompleted) && (
                               <button
                                 type="button"
@@ -679,6 +720,53 @@ const CityInspectionPlanningModal = ({
                             <span className="font-mono text-[10px]">{cityProcs.length} processo(s) SEI</span>
                           </div>
                         </div>
+
+                        {seiFormCity === city.name && (
+                          <form
+                            onSubmit={(e) => handleSubmitSeiForm(e, city.name)}
+                            className="flex flex-wrap items-center gap-1.5 bg-slate-900 border border-cyan-700/50 rounded p-2"
+                          >
+                            <input
+                              type="text"
+                              value={seiNumInput}
+                              onChange={(e) => setSeiNumInput(e.target.value)}
+                              placeholder="Nº Processo SEI (ex: 00053-00012345/2026-11)"
+                              className="flex-1 min-w-[190px] px-2 py-1 bg-slate-950 border border-slate-700 rounded text-[11px] text-white placeholder-slate-500 outline-none focus:border-cyan-500 font-mono"
+                              autoFocus
+                            />
+                            <input
+                              type="number"
+                              min="2020"
+                              max="2099"
+                              value={seiYearInput}
+                              onChange={(e) => setSeiYearInput(e.target.value)}
+                              className="w-16 px-2 py-1 bg-slate-950 border border-slate-700 rounded text-[11px] text-white outline-none focus:border-cyan-500 text-center"
+                              title="Ano do ciclo do processo SEI"
+                            />
+                            <select
+                              value={seiStatusInput}
+                              onChange={(e) => setSeiStatusInput(e.target.value)}
+                              className="px-2 py-1 bg-slate-950 border border-slate-700 rounded text-[11px] text-slate-200 outline-none focus:border-cyan-500 cursor-pointer"
+                            >
+                              <option value={SEI_STATUS.CONCLUIDO}>Enviado SEAAD</option>
+                              <option value={SEI_STATUS.ASSINADO_PRONTO}>Assinado (Enviar)</option>
+                              <option value={SEI_STATUS.AGUARDANDO_ASSINATURA}>Bloco GPCIU</option>
+                            </select>
+                            <button
+                              type="submit"
+                              className="px-2.5 py-1 bg-cyan-600 hover:bg-cyan-500 text-white rounded text-[10px] font-bold cursor-pointer"
+                            >
+                              Salvar
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setSeiFormCity(null)}
+                              className="px-2 py-1 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded text-[10px] cursor-pointer"
+                            >
+                              Cancelar
+                            </button>
+                          </form>
+                        )}
                         {cityProcs.length === 0 ? (
                           <div className="text-slate-500 italic">Nenhum processo SEI registrado ainda para {city.name} pelo Netuno-SEI.</div>
                         ) : (

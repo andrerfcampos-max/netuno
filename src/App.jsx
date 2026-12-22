@@ -865,6 +865,36 @@ syncPreferences({ filters: newFilters });
     );
   };
 
+  const handleSaveManualSeiProcess = ({ cidade, numeroProcesso, ano, status }) => {
+    const cleanNum = String(numeroProcesso || '').trim();
+    const cleanCity = String(cidade || '').trim();
+    if (!cleanNum || !cleanCity) {
+      toast.error('Informe a cidade e o número do processo SEI.');
+      return;
+    }
+    const nowIso = new Date().toISOString();
+    const anoNum = Number(ano) || Number(cityCycleConfig?.cycleYear) || new Date().getFullYear();
+    const finalStatus = status || SEI_STATUS.CONCLUIDO;
+    const procRecord = {
+      id: normalizeSeiProcessKey(cleanNum),
+      numeroProcesso: cleanNum,
+      cidade: cleanCity,
+      ano: anoNum,
+      cycleYear: anoNum,
+      nomeCiclo: `${cleanCity} ${anoNum}`,
+      destinoEnvio: 'CBMDF/COESP/SEAAD',
+      status: finalStatus,
+      ...(finalStatus === SEI_STATUS.CONCLUIDO ? { dataEnvioSeaad: nowIso } : {}),
+      manualEntry: true,
+      updatedAt: nowIso
+    };
+    const updatedList = upsertSeiProcessLocal(procRecord);
+    setSeiProcesses(updatedList);
+    const savedItem = updatedList.find(p => p.id === procRecord.id) || procRecord;
+    syncSeiProcessToCloud(savedItem);
+    toast.success(`Processo SEI ${cleanNum} (${cleanCity} ${anoNum}) salvo e sincronizado!`);
+  };
+
   const handleCheckSeiSignatures = (items) => {
     const list = Array.isArray(items) && items.length > 0
       ? items
@@ -4168,6 +4198,7 @@ syncPreferences({ filters: filters });
             cycleConfig={cityCycleConfig}
             onStartNewCycle={handleStartNewCycle}
             onToggleManualComplete={handleToggleManualCityComplete}
+            onSaveManualSeiProcess={handleSaveManualSeiProcess}
             onCheckSeiSignatures={handleCheckSeiSignatures}
             onSendSeiToCoespSeaad={handleSendSeiToCoespSeaad}
             onSelectRA={(raName) => {
