@@ -804,7 +804,22 @@ const MissionManagerModal = ({ missions, folders = [], openMissionIds = [], acti
                                             </div>
                                           </div>
 
-                                          {/* Ação Rápida de Imprimir Rascunho */}
+                                          {/* Ação Principal: Abrir Rota no Mapa */}
+                                          <button
+                                            type="button"
+                                            onClick={() => {
+                                              onOpenMission(m.id);
+                                              onClose();
+                                            }}
+                                            className="p-1.5 px-3 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg transition-all shrink-0 active:scale-95 flex items-center gap-1.5 text-xs font-extrabold cursor-pointer shadow-md shadow-emerald-500/25 ring-1 ring-emerald-400/50"
+                                            title="Abrir missão no mapa"
+                                          >
+                                            <Target size={14} />
+                                            <span className="hidden sm:inline">Abrir Rota</span>
+                                            <ArrowRight size={14} />
+                                          </button>
+
+                                          {/* Ação Secundária: Imprimir Rascunho */}
                                           <button
                                             type="button"
                                             onClick={() => {
@@ -818,24 +833,11 @@ const MissionManagerModal = ({ missions, folders = [], openMissionIds = [], acti
                                                 });
                                               }
                                             }}
-                                            className="p-1.5 px-2.5 bg-indigo-600/30 hover:bg-indigo-600/60 text-indigo-200 border border-indigo-500/40 rounded-lg transition-all shrink-0 active:scale-95 flex items-center gap-1 text-xs font-semibold cursor-pointer"
+                                            className="p-1.5 px-2.5 bg-slate-800/90 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-600/80 rounded-lg transition-all shrink-0 active:scale-95 flex items-center gap-1 text-xs font-semibold cursor-pointer"
                                             title="Imprimir rascunho de campo da missão"
                                           >
                                             <Printer size={14} />
                                             <span className="hidden sm:inline">Rascunho</span>
-                                          </button>
-
-                                          {/* Ação Rápida de Abertura */}
-                                          <button
-                                            onClick={() => {
-                                              onOpenMission(m.id);
-                                              onClose();
-                                            }}
-                                            className="p-1.5 px-2.5 bg-slate-700 hover:bg-emerald-600 text-slate-300 hover:text-white rounded-lg transition-all shrink-0 active:scale-95 flex items-center gap-1 text-xs font-semibold cursor-pointer"
-                                            title="Abrir missão no mapa"
-                                          >
-                                            <span className="hidden sm:inline">Abrir</span>
-                                            <ArrowRight size={14} />
                                           </button>
                                         </div>
                                       </div>
@@ -1046,25 +1048,7 @@ const MissionManagerModal = ({ missions, folders = [], openMissionIds = [], acti
                 </div>
 
                 <div className="flex flex-wrap gap-2 w-full sm:w-auto mt-2 sm:mt-0 items-center">
-                  {/* Botão Imprimir Rascunho (Acessível a Qualquer Perfil) */}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const parentFolder = folders.find(f => f.id === mission.parentFolderId);
-                      printMissionDraft({
-                        mission,
-                        hidrantes,
-                        folderName: parentFolder?.name || '',
-                        currentUser
-                      });
-                    }}
-                    className="flex-1 sm:flex-none px-3.5 py-2 bg-indigo-600/30 hover:bg-indigo-600/50 text-indigo-200 border border-indigo-500/40 font-bold rounded-lg transition-all flex items-center justify-center gap-1.5 active:scale-95 cursor-pointer text-xs sm:text-sm shadow-sm"
-                    title="Imprimir rascunho de campo da missão"
-                  >
-                    <Printer size={16} />
-                    <span>Imprimir rascunho</span>
-                  </button>
-
+                  {/* Ação Principal: Abrir Rota / Ver Rota Aberta */}
                   {isOpen ? (
                     <div className="flex items-center gap-1.5 flex-1 sm:flex-none">
                       <button 
@@ -1073,10 +1057,10 @@ const MissionManagerModal = ({ missions, folders = [], openMissionIds = [], acti
                           onOpenMission(mission.id);
                           onClose();
                         }}
-                        className="flex-1 sm:flex-none px-3.5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-lg transition-colors cursor-pointer text-xs sm:text-sm flex items-center justify-center gap-1.5 shadow-sm"
+                        className="flex-1 sm:flex-none px-4 py-2.5 bg-gradient-to-r from-emerald-500 to-emerald-600 hover:from-emerald-400 hover:to-emerald-500 text-white font-extrabold rounded-lg transition-all cursor-pointer text-xs sm:text-sm flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/30 ring-1 ring-emerald-400/50 active:scale-95"
                         title="Ver a rota aberta desta missão"
                       >
-                        <CheckCircle2 size={15} />
+                        <CheckCircle2 size={16} />
                         <span>Ver Rota Aberta</span>
                       </button>
                       <button 
@@ -1097,12 +1081,31 @@ const MissionManagerModal = ({ missions, folders = [], openMissionIds = [], acti
                         onOpenMission(mission.id);
                         onClose();
                       }}
-                      className="flex-1 sm:flex-none px-4 py-2 bg-emerald-700/90 hover:bg-emerald-600 text-white font-bold rounded-lg transition-all cursor-pointer text-xs sm:text-sm flex items-center justify-center gap-1.5 shadow-sm active:scale-95"
+                      className="flex-1 sm:flex-none px-5 py-2.5 bg-gradient-to-r from-emerald-500 to-emerald-600 hover:from-emerald-400 hover:to-emerald-500 text-white font-extrabold rounded-lg transition-all cursor-pointer text-xs sm:text-sm flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/30 ring-1 ring-emerald-400/50 active:scale-95"
                     >
-                      <Target size={15} />
+                      <Target size={16} />
                       <span>Abrir Rota</span>
                     </button>
                   )}
+
+                  {/* Ação Secundária: Imprimir Rascunho (Acessível a Qualquer Perfil) */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const parentFolder = folders.find(f => f.id === mission.parentFolderId);
+                      printMissionDraft({
+                        mission,
+                        hidrantes,
+                        folderName: parentFolder?.name || '',
+                        currentUser
+                      });
+                    }}
+                    className="flex-1 sm:flex-none px-3 py-2 bg-slate-800/90 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-600/80 font-semibold rounded-lg transition-all flex items-center justify-center gap-1.5 active:scale-95 cursor-pointer text-xs sm:text-sm"
+                    title="Imprimir rascunho de campo da missão"
+                  >
+                    <Printer size={15} />
+                    <span>Imprimir rascunho</span>
+                  </button>
                   {isGestor && !isMoveMode && (
                     <>
                       <button onClick={() => handleMoveMission(mission)} className="p-2 bg-slate-800 hover:bg-blue-600 text-slate-400 hover:text-white rounded-lg transition-colors cursor-pointer" title="Mover para...">
