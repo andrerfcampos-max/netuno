@@ -56,9 +56,10 @@ const CityInspectionPlanningModal = ({
   const data = useMemo(() => {
     return calculateCityPlanningData({
       hidrantes,
-      cycleStartDate: cycleConfig?.cycleStartDate || null
+      cycleStartDate: cycleConfig?.cycleStartDate || null,
+      seiProcesses
     });
-  }, [hidrantes, cycleConfig?.cycleStartDate]);
+  }, [hidrantes, cycleConfig?.cycleStartDate, seiProcesses]);
 
   // Agrupa processos SEI por nome normalizado da RA (ordenados do mais recente para o mais antigo)
   const seiByCity = useMemo(() => {
@@ -482,40 +483,53 @@ const CityInspectionPlanningModal = ({
                 const latestProc = cityProcs[0] || null;
                 const isExpanded = expandedCity === city.name;
 
-                // Bolinha exclusiva de Vistoria (nunca misturada com status SEI)
+                // Bolinha e cores exclusivas de Vistoria (nunca misturadas com status SEI)
                 const vistoriaDotClass = isCompleted
                   ? 'bg-emerald-400'
                   : isInProgress
                   ? 'bg-amber-400'
                   : 'bg-rose-400';
+                const vistoriaTextClass = isCompleted
+                  ? 'text-emerald-300'
+                  : isInProgress
+                  ? 'text-amber-300'
+                  : 'text-rose-300';
                 const vistoriaText = isCompleted
                   ? `Concluída (${city.recentCoveragePct}%)`
                   : isInProgress
-                  ? `Andamento (${city.recentCoveragePct}%)`
+                  ? `Em Andamento (${city.recentCoveragePct}%)`
+                  : !city.hasVisits
+                  ? 'Nunca Vistoriada'
                   : 'Na Fila';
+
+                const rowStyleClass = isNext
+                  ? 'bg-emerald-950/35 border-emerald-500/80 ring-1 ring-emerald-500/30'
+                  : isInProgress
+                  ? 'bg-amber-950/25 border-amber-500/60 hover:border-amber-400'
+                  : isCompleted
+                  ? 'bg-emerald-950/15 border-emerald-800/40 hover:border-emerald-700/60 opacity-85'
+                  : 'bg-rose-950/15 border-rose-900/40 hover:border-rose-700/60';
+
+                const rankBadgeClass = isNext
+                  ? 'bg-emerald-500 text-slate-950 border-emerald-400 font-black'
+                  : isInProgress
+                  ? 'bg-amber-500/20 text-amber-300 border-amber-500/50'
+                  : isCompleted
+                  ? 'bg-emerald-950/60 text-emerald-300 border-emerald-700/50'
+                  : 'bg-slate-800 text-rose-200 border-rose-800/50';
 
                 return (
                   <div
                     key={city.name}
-                    className={`rounded-lg border transition-all ${
-                      isNext
-                        ? 'bg-emerald-950/35 border-emerald-500/80 ring-1 ring-emerald-500/30'
-                        : isInProgress
-                        ? 'bg-amber-950/15 border-amber-600/40'
-                        : 'bg-slate-900/85 border-slate-800 hover:border-slate-700'
-                    }`}
+                    className={`rounded-lg border transition-all ${rowStyleClass}`}
                   >
                     <div className="px-2.5 py-2 flex flex-wrap md:flex-nowrap items-center justify-between gap-2">
-                      {/* Bloco 1: Ordem + Cidade + Tempo sem visita */}
+                      {/* Bloco 1: Ordem + Cidade + Mediana da campanha */}
                       <div
                         onClick={() => setExpandedCity(isExpanded ? null : city.name)}
                         className="flex items-center gap-2 min-w-0 flex-1 cursor-pointer"
                       >
-                        <span className={`w-7 h-6 rounded flex items-center justify-center text-[11px] font-bold shrink-0 border ${
-                          isNext
-                            ? 'bg-emerald-500 text-slate-950 border-emerald-400 font-black'
-                            : 'bg-slate-800 text-slate-300 border-slate-700'
-                        }`}>
+                        <span className={`w-7 h-6 rounded flex items-center justify-center text-[11px] font-bold shrink-0 border ${rankBadgeClass}`}>
                           {city.planningRank}º
                         </span>
 
@@ -530,10 +544,15 @@ const CityInspectionPlanningModal = ({
                             )}
                           </div>
                           <div className="flex items-center gap-2 text-[10px] text-slate-400">
-                            <span>Última: <strong className="text-slate-200">{city.lastVisitDateStr}</strong></span>
+                            <span>Mediana: <strong className="text-slate-200">{city.lastVisitDateStr}</strong></span>
                             <span>•</span>
                             <span className={city.daysSinceLastVisit > 300 ? 'text-amber-400 font-semibold' : ''}>{city.timeAgoLabel}</span>
                             <span className="hidden sm:inline">• {city.recentInspectedCount}/{city.totalHydrants} hidr.</span>
+                            {city.isolatedRecentCount > 0 && (
+                              <span className="hidden md:inline text-slate-500" title="Vistorias pontuais fora de campanha (não alteram a fila)">
+                                (+{city.isolatedRecentCount} avulsa{city.isolatedRecentCount > 1 ? 's' : ''})
+                              </span>
+                            )}
                           </div>
                         </div>
                       </div>
@@ -541,11 +560,11 @@ const CityInspectionPlanningModal = ({
                       {/* Bloco 2: Pílula VISTORIA (Bolinha) + Pílula SEI (Prédio/Escudo) claramente separados */}
                       <div className="flex flex-wrap items-center gap-1.5 shrink-0">
                         <span
-                          className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-slate-950/70 border border-slate-800 text-[10px] font-semibold text-slate-200 whitespace-nowrap"
+                          className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-slate-950/70 border border-slate-800 text-[10px] font-semibold whitespace-nowrap ${vistoriaTextClass}`}
                           title="Status da Vistoria em Campo"
                         >
                           <span className={`w-2 h-2 rounded-full shrink-0 ${vistoriaDotClass}`} />
-                          <span>Vistoria: {vistoriaText}</span>
+                          <span>{vistoriaText}</span>
                         </span>
 
                         {renderSeiBadge(latestProc)}
@@ -657,7 +676,7 @@ const CityInspectionPlanningModal = ({
                     <tr className="bg-slate-950/90 text-slate-400 border-b border-slate-800 text-[10px] uppercase font-bold tracking-wider">
                       <th className="py-2 px-2.5 text-center w-10">Ord.</th>
                       <th className="py-2 px-3">Região Administrativa</th>
-                      <th className="py-2 px-2.5 text-center">Última Vistoria</th>
+                      <th className="py-2 px-2.5 text-center">Data Mediana</th>
                       <th className="py-2 px-2.5 text-center">Progresso</th>
                       <th className="py-2 px-2.5 text-center">Vistoria</th>
                       <th className="py-2 px-2.5 text-center">Controle SEI</th>

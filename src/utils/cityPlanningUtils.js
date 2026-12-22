@@ -37,6 +37,7 @@ const formatTimeAgo = (days) => {
 export const calculateCityPlanningData = ({ 
   hidrantes = [],
   cycleStartDate = null,
+  seiProcesses = [],
   baseYear = null,
   targetYear = null,
   activeYear = null
@@ -45,6 +46,25 @@ export const calculateCityPlanningData = ({
   const nowTimestamp = now.getTime();
   const cycleStartParsed = cycleStartDate ? parseDate(cycleStartDate) : null;
   const cycleStartTs = cycleStartParsed ? cycleStartParsed.getTime() : null;
+
+  // Mapa de processos SEI concluídos/assinados por cidade dentro do ciclo atual
+  const seiConcludedByCity = new Set();
+  (seiProcesses || []).forEach(proc => {
+    const cityKey = normalizeRAName(proc?.cidade || '') || String(proc?.cidade || '').trim();
+    if (!cityKey) return;
+    const status = String(proc?.status || '').toLowerCase();
+    const isFinishedSei = status === 'concluido' || status === 'assinado_pronto';
+    if (!isFinishedSei) return;
+
+    const procDt = parseDate(proc?.dataEnvioSeaad || proc?.updatedAt || proc?.createdAt);
+    const procTs = procDt ? procDt.getTime() : null;
+    const inCycle = cycleStartTs
+      ? (procTs !== null && procTs >= cycleStartTs)
+      : (procTs !== null && (nowTimestamp - procTs) / (1000 * 60 * 60 * 24) <= 365);
+    if (inCycle) {
+      seiConcludedByCity.add(cityKey);
+    }
+  });
 
   // Inicializa mapa com todas as 33 Regiões Administrativas oficiais do DF
   const cityMap = {};
@@ -144,7 +164,29 @@ export const calculateCityPlanningData = ({
     });
     if (currentCamp.length > 0) campaigns.push(currentCamp);
 
-    const latestCamp = campaigns[campaigns.length - 1] || [];
+    // Limiar mínimo de campanha real para ignorar vistorias pontuais/avulsas (ex.: 1 ou 2 hidrantes isolados)
+    const minCampaignHydrants = city.totalHydrants > 0
+      ? Math.min(city.totalHydrants, Math.max(3, Math.ceil(city.totalHydrants * 0.05)))
+      : 1;
+
+    // Seleciona a campanha mais recente com volume relevante; se nenhuma atingir o mínimo, usa a última disponível
+    let relevantCamp = campaigns[campaigns.length - 1] || [];
+    let isolatedRecentCount = 0;
+    for (let i = campaigns.length - 1; i >= 0; i--) {
+      const uniqueCount = new Set(campaigns[i].map(v => v.hydrantId)).size;
+      if (uniqueCount >= minCampaignHydrants) {
+        relevantCamp = campaigns[i];
+        // Conta vistorias avulsas posteriores à campanha relevante
+        const laterIds = new Set();
+        for (let j = i + 1; j < campaigns.length; j++) {
+          campaigns[j].forEach(v => laterIds.add(v.hydrantId));
+        }
+        isolatedRecentCount = laterIds.size;
+        break;
+      }
+    }
+
+    const latestCamp = relevantCamp;
     const uniqueHydrantIdsInCampaign = new Set(latestCamp.map(v => v.hydrantId));
     const recentInspectedCount = uniqueHydrantIdsInCampaign.size;
     const recentCoveragePct = city.totalHydrants > 0 
@@ -157,42 +199,78 @@ export const calculateCityPlanningData = ({
       ? Math.max(1, Math.round((campEndDate.getTime() - campStartDate.getTime()) / (1000 * 60 * 60 * 24)) + 1)
       : 0;
 
+    // Data Mediana da campanha (1 timestamp mais recente por hidrante único, eliminando extremos/outliers)
+    const latestByHydrantInCamp = new Map();
+    latestCamp.forEach(v => {
+      const prev = latestByHydrantInCamp.get(v.hydrantId);
+      if (prev === undefined || v.timestamp > prev) {
+        latestByHydrantInCamp.set(v.hydrantId, v.timestamp);
+      }
+    });
+    const sortedCampTimestamps = Array.from(latestByHydrantInCamp.values()).sort((a, b) => a - b);
+    let campMedianTimestamp = -Infinity;
+    if (sortedCampTimestamps.length > 0) {
+      const mid = Math.floor(sortedCampTimestamps.length / 2);
+      campMedianTimestamp = sortedCampTimestamps.length % 2 === 1
+        ? sortedCampTimestamps[mid]
+        : Math.round((sortedCampTimestamps[mid - 1] + sortedCampTimestamps[mid]) / 2);
+    }
+    const campMedianDate = isFinite(campMedianTimestamp) && campMedianTimestamp > 0 ? new Date(campMedianTimestamp) : null;
+
     const campAvgTimestamp = latestCamp.length > 0
       ? Math.round(latestCamp.reduce((sum, v) => sum + v.timestamp, 0) / latestCamp.length)
       : -Infinity;
     const campAvgDate = isFinite(campAvgTimestamp) && campAvgTimestamp > 0 ? new Date(campAvgTimestamp) : null;
 
-    // Cálculo de tempo decorrido desde a última vistoria
+    // Data de referência oficial para ordenação: Mediana da campanha relevante (fallback: última visita)
     const hasVisits = city.lastVisitDate !== null && isFinite(city.lastVisitTimestamp);
-    const daysSinceLastVisit = hasVisits 
-      ? Math.max(0, Math.round((nowTimestamp - city.lastVisitTimestamp) / (1000 * 60 * 60 * 24)))
+    const referenceTimestamp = isFinite(campMedianTimestamp) && campMedianTimestamp > 0
+      ? campMedianTimestamp
+      : city.lastVisitTimestamp;
+    const referenceDate = isFinite(referenceTimestamp) && referenceTimestamp > 0
+      ? new Date(referenceTimestamp)
+      : null;
+
+    const daysSinceLastVisit = referenceDate
+      ? Math.max(0, Math.round((nowTimestamp - referenceTimestamp) / (1000 * 60 * 60 * 24)))
       : Infinity;
 
     const timeAgoLabel = formatTimeAgo(daysSinceLastVisit);
 
     // Definição de Situação Operacional Clara do Ciclo de Vistorias:
-    // Se houver marco de ciclo (cycleStartTs), considera o ciclo a partir dessa data.
-    // Caso contrário, considera concluída quem fechou 100% nos últimos 365 dias (ciclo anual contínuo).
+    // 1. Concluída: 100%, ou tolerância de erro humano (<= 3 faltantes ou >= 95%), ou SEI enviado/assinado no ciclo
+    // 2. Em Andamento: campanha ativa no ciclo atual com volume >= limiar mínimo
+    // 3. Na Fila: aguardando sua vez no ciclo
     let planningStatus = 'pending';
     let statusLabel = 'Aguardando Fila';
 
+    const campEndTs = campEndDate ? campEndDate.getTime() : -Infinity;
     const visitedInCycle = cycleStartTs
-      ? (hasVisits && city.lastVisitTimestamp >= cycleStartTs)
+      ? (isFinite(campEndTs) && campEndTs >= cycleStartTs)
       : (daysSinceLastVisit <= 365);
 
     const recentInCycle = cycleStartTs
-      ? (hasVisits && city.lastVisitTimestamp >= cycleStartTs)
+      ? (isFinite(campEndTs) && campEndTs >= cycleStartTs)
       : (daysSinceLastVisit <= 180);
 
-    if (visitedInCycle && city.totalHydrants > 0 && recentInspectedCount >= city.totalHydrants) {
+    const hasSeiConcludedInCycle = seiConcludedByCity.has(city.name);
+    const missingHydrants = Math.max(0, city.totalHydrants - recentInspectedCount);
+    const isNearComplete = city.totalHydrants > 0 && (
+      recentInspectedCount >= city.totalHydrants ||
+      missingHydrants <= 3 ||
+      recentCoveragePct >= 95
+    );
+    const isRealCampaign = recentInspectedCount >= minCampaignHydrants;
+
+    if ((visitedInCycle && isNearComplete && isRealCampaign) || (hasSeiConcludedInCycle && recentInspectedCount > 0)) {
       planningStatus = 'completed';
-      statusLabel = `Vistoriada (100%)`;
-    } else if (recentInCycle && recentInspectedCount > 0) {
+      statusLabel = `Vistoriada (${recentCoveragePct}%)`;
+    } else if (recentInCycle && isRealCampaign) {
       planningStatus = 'in_progress';
       statusLabel = `Em Andamento (${recentCoveragePct}%)`;
     } else {
       planningStatus = 'pending';
-      statusLabel = daysSinceLastVisit === Infinity 
+      statusLabel = !hasVisits 
         ? 'Nunca Vistoriada' 
         : 'Aguardando Fila';
     }
@@ -253,12 +331,17 @@ export const calculateCityPlanningData = ({
       hasVisits,
       daysSinceLastVisit,
       timeAgoLabel,
-      lastVisitDateStr: city.lastVisitDate ? formatDateOnly(city.lastVisitDate) : 'Sem registro',
+      lastVisitDateStr: referenceDate ? formatDateOnly(referenceDate) : 'Sem registro',
+      medianDateStr: campMedianDate ? formatDateOnly(campMedianDate) : (referenceDate ? formatDateOnly(referenceDate) : 'Sem registro'),
+      referenceTimestamp,
+      isolatedRecentCount,
+      hasSeiConcludedInCycle,
       recentInspectedCount,
       recentCoveragePct,
       campStartDate,
       campEndDate,
       campDurationDays,
+      campMedianDate,
       campAvgDate,
       planningStatus,
       statusLabel,
@@ -269,24 +352,34 @@ export const calculateCityPlanningData = ({
   });
 
   // =========================================================================
-  // ORDENAÇÃO E SEPARAÇÃO TÁTICA DOS 3 ESTÁGIOS OPERACIONAIS:
-  // 1º Bloco: CIDADES EM ANDAMENTO (frentes de trabalho já abertas que DEVEM ser finalizadas)
-  // 2º Bloco: AGUARDANDO NA FILA (cidades pendentes ordenadas da mais antiga sem visita para a mais recente)
-  // 3º Bloco: CONCLUÍDAS (cidades que completaram a campanha recente)
+  // ORDENAÇÃO ÚNICA CONTÍNUA (1º AO 33º) EM 3 BLOCOS POR ESTÁGIO E MEDIANA:
+  // 1º Bloco: EM ANDAMENTO (frentes de trabalho abertas que devem ser finalizadas)
+  // 2º Bloco: NA FILA (cidades pendentes ordenadas pela data mediana mais antiga)
+  // 3º Bloco: CONCLUÍDAS NO CICLO (cidades finalizadas, ordenadas da mais antiga para a mais recente)
   // =========================================================================
 
-  const sortByOldestVisit = (a, b) => {
-    // Quem nunca foi vistoriado tem prioridade máxima
+  const STAGE_ORDER = {
+    in_progress: 0,
+    pending: 1,
+    completed: 2
+  };
+
+  const sortByStageAndMedian = (a, b) => {
+    const stageA = STAGE_ORDER[a.planningStatus] ?? 1;
+    const stageB = STAGE_ORDER[b.planningStatus] ?? 1;
+    if (stageA !== stageB) return stageA - stageB;
+
+    // Dentro do mesmo estágio, quem nunca foi vistoriado tem prioridade máxima
     if (!a.hasVisits && b.hasVisits) return -1;
     if (a.hasVisits && !b.hasVisits) return 1;
-    if (a.lastVisitTimestamp !== b.lastVisitTimestamp) {
-      return a.lastVisitTimestamp - b.lastVisitTimestamp;
+    if (a.referenceTimestamp !== b.referenceTimestamp) {
+      return a.referenceTimestamp - b.referenceTimestamp;
     }
     return a.name.localeCompare(b.name, 'pt-BR');
   };
 
-  // Ordem única oficial contínua (1º ao 33º): da mais antiga sem vistoria para a mais recente
-  const continuousQueue = [...allCities].sort(sortByOldestVisit);
+  // Ordem única oficial contínua (1º ao 33º)
+  const continuousQueue = [...allCities].sort(sortByStageAndMedian);
   continuousQueue.forEach((c, idx) => {
     c.planningRank = idx + 1;
   });
