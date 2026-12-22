@@ -89,11 +89,11 @@ const CanvasCoverageLayer = ({ activeHydrants, radiusMeters, showRadius, showPoi
       const circle = L.circle([h.lat, h.lng], {
         renderer,
         radius: initialRadius,
-        color: '#10b981',
-        weight: 1,
-        opacity: 0.45,
+        color: '#34d399',
+        weight: 2,
+        opacity: 0.9,
         fillColor: '#10b981',
-        fillOpacity: 0.16,
+        fillOpacity: 0.07,
         interactive: false
       });
       circles.push(circle);
@@ -101,11 +101,11 @@ const CanvasCoverageLayer = ({ activeHydrants, radiusMeters, showRadius, showPoi
 
       const dot = L.circleMarker([h.lat, h.lng], {
         renderer,
-        radius: 3,
-        color: '#064e3b',
-        weight: 1,
-        fillColor: '#34d399',
-        fillOpacity: 0.9,
+        radius: 4,
+        color: '#ffffff',
+        weight: 1.5,
+        fillColor: '#10b981',
+        fillOpacity: 0.95,
         interactive: false
       });
       dGroup.addLayer(dot);
@@ -1455,17 +1455,18 @@ const CoverageDiagnosisModal = ({ isOpen, onClose, hidrantes = [], currentUser: 
                         color: isInSelectedLocality
                           ? highlightStroke
                           : sec.hasWaterNetwork
-                            ? '#dc2626'
-                            : '#9333ea',
-                        weight: isInSelectedLocality ? 3 : isInSelectedRA ? 2 : 1.1,
+                            ? '#fb7185'
+                            : '#d8b4fe',
+                        weight: isInSelectedLocality ? 3 : isInSelectedRA ? 2.2 : 1.7,
+                        opacity: dimmed ? 0.75 : 0.95,
                         fillColor: baseFill,
                         fillOpacity: isInSelectedLocality
-                          ? 0.45
+                          ? 0.42
                           : dimmed
-                            ? 0.1
+                            ? 0.12
                             : isInSelectedRA
-                              ? 0.38
-                              : 0.28
+                              ? 0.35
+                              : 0.26
                       }}
                       eventHandlers={{
                         click: () => {
