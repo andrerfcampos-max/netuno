@@ -500,27 +500,28 @@ export const mergeMissions = (localMissions = [], cloudMissions = []) => {
       ]));
 
       if (cloudTime > localTime) {
-        // Se a nuvem for mais recente, mas não tiver hidrantes e o local tiver, preserva os hidrantes locais
+        // Nuvem é mais recente: respeita completedIds da nuvem (evita ressuscitar vistorias excluídas)
         if (safeCloudM.selectedIds.length === 0 && localM.selectedIds.length > 0) {
           map.set(key, { 
             ...safeCloudM, 
             selectedIds: localM.selectedIds, 
-            completedIds: combinedCompletedIds,
+            completedIds: safeCloudM.completedIds || [],
             orderedIds: bestOrderedIds,
             atribuicao: safeCloudM.atribuicao || localM.atribuicao || ""
           });
         } else {
           map.set(key, {
             ...safeCloudM,
-            completedIds: combinedCompletedIds,
+            completedIds: safeCloudM.completedIds || [],
             orderedIds: bestOrderedIds,
             atribuicao: safeCloudM.atribuicao || localM.atribuicao || ""
           });
         }
       } else if (localTime > cloudTime) {
+        // Local é mais recente: respeita completedIds locais (evita ressuscitar vistorias recém-excluídas)
         map.set(key, {
           ...localM,
-          completedIds: combinedCompletedIds
+          completedIds: localM.completedIds || []
         });
       } else {
         if (safeCloudM.selectedIds.length >= localM.selectedIds.length) {

@@ -32,7 +32,7 @@ import { logAuditEvent, getUnreadAuditCount, mergeAuditLogs } from './utils/audi
 import { loadPreloadedDatabase } from './utils/xlsxParser';
 import { loadMissions, saveMissions, createNewMission, loadFolders, saveFolders, loadHydrantChanges, saveHydrantChanges, loadActiveMissionState, saveActiveMissionState, mergeMissions, mergeFolders, loadRbacUsers, mergeRbacUsers, purgeExcessLocalStorage } from './utils/storage';
 import { savePhotosToIndexedDB } from './utils/photoStorage';
-import { processOfflineQueue, reconcileLocalChangesToCloud, fetchMissionsFromCloud, syncMissionToCloud, deleteMissionFromCloud, fetchFoldersFromCloud, syncFolderToCloud, syncInspectionToCloud, syncHydrantMutationToCloud, fetchHydrantMutationsFromCloud, fetchAuditLogsFromCloud, fetchInspectionsFromCloud, getLastMutationTimestamp, subscribeToCloudRealtime, fetchUserPreferencesFromCloud, syncUserPreferencesToCloud, fetchRbacUsersFromCloud, syncSeiProcessToCloud, fetchSeiProcessesFromCloud, syncCityCycleConfigToCloud, fetchCityCycleConfigFromCloud } from './services/syncService';
+import { processOfflineQueue, reconcileLocalChangesToCloud, fetchMissionsFromCloud, syncMissionToCloud, deleteMissionFromCloud, fetchFoldersFromCloud, syncFolderToCloud, syncInspectionToCloud, deleteInspectionFromCloud, syncHydrantMutationToCloud, fetchHydrantMutationsFromCloud, fetchAuditLogsFromCloud, fetchInspectionsFromCloud, getLastMutationTimestamp, subscribeToCloudRealtime, fetchUserPreferencesFromCloud, syncUserPreferencesToCloud, fetchRbacUsersFromCloud, syncSeiProcessToCloud, fetchSeiProcessesFromCloud, syncCityCycleConfigToCloud, fetchCityCycleConfigFromCloud } from './services/syncService';
 import { loadSeiProcesses, saveSeiProcesses, mergeSeiProcesses, upsertSeiProcessLocal, loadCityCycleConfig, saveCityCycleConfig, ensureCurrentYearCycleConfig, SEI_STATUS, normalizeSeiProcessKey } from './utils/seiProcessesStorage';
 import { isCloudConfigured } from './services/supabase';
 import { normalizeRAName, RA_LIST } from './utils/raList';
@@ -412,7 +412,7 @@ syncPreferences({ activeView: view });
     } catch (e) {
       return pendingList;
     }
-  }, [allMissionRouteHydrants, currentMission?.completedIds, currentMission?.orderedIds, currentMission?.id, userLocation]);
+  }, [allMissionRouteHydrants, completedMissionIds, currentMission?.completedIds, currentMission?.orderedIds, currentMission?.id, userLocation]);
 
   // Pré-carregamento agressivo em background dos primeiros hidrantes da rota para acesso instantâneo pós-login
   useEffect(() => {
@@ -2132,23 +2132,67 @@ syncPreferences({ filters: filters });
     const sanitized = { ...hidranteToRevert };
     const historico = Array.isArray(sanitized.HISTORICO_VISTORIAS) ? [...sanitized.HISTORICO_VISTORIAS] : [];
     
-    // Remove a vistoria mais recente
+    // Remove a vistoria mais recente (suporta histórico ordenado do mais novo ao mais antigo ou vice-versa)
     if (historico.length > 0) {
-      historico.pop();
+      const targetDt = sanitized.datHoraUltimaVistoria || sanitized.datHoraVistoria || '';
+      let removeIdx = -1;
+      if (targetDt) {
+        removeIdx = historico.findIndex(v => (v.datHoraVistoria || v.dataVistoria || v.datHoraUltimaVistoria) === targetDt);
+      }
+      if (removeIdx < 0) {
+        let bestTime = -Infinity;
+        historico.forEach((v, idx) => {
+          const d = parseDate(v.datHoraVistoria || v.dataVistoria || v.datHoraUltimaVistoria || v.timestamp || v.data);
+          const t = d ? d.getTime() : -1;
+          if (t >= bestTime) {
+            bestTime = t;
+            removeIdx = idx;
+          }
+        });
+      }
+      if (removeIdx >= 0) {
+        historico.splice(removeIdx, 1);
+      } else {
+        historico.pop();
+      }
     }
 
-    const previousVistoria = historico.length > 0 ? historico[historico.length - 1] : null;
+    let previousVistoria = null;
+    if (historico.length > 0) {
+      let bestTime = -Infinity;
+      historico.forEach(v => {
+        const d = parseDate(v.datHoraVistoria || v.dataVistoria || v.datHoraUltimaVistoria || v.timestamp || v.data);
+        const t = d ? d.getTime() : 0;
+        if (t >= bestTime) {
+          bestTime = t;
+          previousVistoria = v;
+        }
+      });
+      if (!previousVistoria) previousVistoria = historico[historico.length - 1];
+    }
+
+    const prevDate = previousVistoria ? (previousVistoria.datHoraVistoria || previousVistoria.dataVistoria || null) : null;
+    const prevObs = previousVistoria ? (previousVistoria.dscObservacao || previousVistoria.observacoes || '') : '';
 
     const reverted = {
       ...sanitized,
       HISTORICO_VISTORIAS: historico,
-      datHoraUltimaVistoria: previousVistoria ? previousVistoria.datHoraVistoria : null,
-      problemasHidrante: previousVistoria ? previousVistoria.problemasHidrante : '',
+      datHoraUltimaVistoria: prevDate,
+      datHoraVistoria: prevDate,
+      datUltimaVistoria: prevDate,
+      dataUltimaVistoria: prevDate,
+      dataVistoria: prevDate,
+      datVistoria: prevDate,
+      problemasHidrante: previousVistoria ? (previousVistoria.problemasHidrante || '') : '',
       flgAtivo: previousVistoria !== null ? previousVistoria.flgAtivo : true,
-      fotoVistoria: previousVistoria ? previousVistoria.fotoVistoria : null,
-      fotosVistoria: previousVistoria ? previousVistoria.fotosVistoria : [],
-      vistoriadorNome: previousVistoria ? previousVistoria.vistoriadorNome : null,
-      vistoriadorMatricula: previousVistoria ? previousVistoria.vistoriadorMatricula : null,
+      fotoVistoria: previousVistoria ? (previousVistoria.fotoVistoria || null) : null,
+      fotosVistoria: previousVistoria ? (previousVistoria.fotosVistoria || []) : [],
+      vistoriadorNome: previousVistoria ? (previousVistoria.vistoriadorNome || null) : null,
+      vistoriador: previousVistoria ? (previousVistoria.vistoriadorNome || null) : null,
+      vistoriadorMatricula: previousVistoria ? (previousVistoria.vistoriadorMatricula || null) : null,
+      dscObservacao: prevObs,
+      observacoes: prevObs,
+      obsVistoria: prevObs,
       flgRemovido: false,
       isInconsistent: false
     };
@@ -2163,6 +2207,9 @@ syncPreferences({ filters: filters });
     setHidrantes(newHidrantes);
 
     const changes = loadHydrantChanges();
+    getHydrantAllIds(sanitized).forEach(k => {
+      if (changes.updated[k]) delete changes.updated[k];
+    });
     const idKey = reverted._internalId || reverted.codHidrante || reverted.nomHidrante;
     if (Array.isArray(reverted.fotosVistoria) && reverted.fotosVistoria.length > 0) {
       savePhotosToIndexedDB(idKey, reverted.fotosVistoria);
@@ -2174,6 +2221,7 @@ syncPreferences({ filters: filters });
     changes.updated[idKey] = reverted;
     saveHydrantChanges(changes);
 
+    deleteInspectionFromCloud(sanitized);
     syncHydrantMutationToCloud('update', reverted);
 
     // Reverte o status de hidrante concluído na rota de missões ativas e salvas
@@ -2192,13 +2240,18 @@ syncPreferences({ filters: filters });
     let missionsChanged = false;
     const newMissions = missions.map(m => {
       const curComp = m.completedIds || [];
+      const curSel = m.selectedIds || [];
       const isCompletedInMission = curComp.some(id => isMatchHydrantId(id));
-      if (isCompletedInMission) {
+      const isSelectedInMission = curSel.some(id => isMatchHydrantId(id));
+      const curOrdered = Array.isArray(m.orderedIds) ? [...m.orderedIds] : [];
+      const isMissingFromOrdered = isSelectedInMission && curOrdered.length > 0 && !curOrdered.some(id => isMatchHydrantId(id));
+
+      if (isCompletedInMission || isMissingFromOrdered) {
         missionsChanged = true;
         const newCompleted = curComp.filter(id => !isMatchHydrantId(id));
         
-        // Reinsere o hidrante na lista ordenada da rota, colocando-o no topo para guiar o militar
-        let newOrdered = Array.isArray(m.orderedIds) ? [...m.orderedIds] : [];
+        // Reinsere o hidrante na lista ordenada da rota caso tenha sido removido, colocando-o no topo para guiar o militar
+        const newOrdered = [...curOrdered];
         const primaryKey = String(sanitized.codHidrante || sanitized._internalId || sanitized.nomHidrante);
         if (!newOrdered.some(id => isMatchHydrantId(id))) {
           newOrdered.unshift(primaryKey);

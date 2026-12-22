@@ -388,23 +388,23 @@ export const isHydrantCompletedInMission = (hydrant, mission, localChanges = nul
     return true;
   }
 
-  // 2. Verifica se foi vistoriado/alterado offline localmente no dispositivo (loadHydrantChanges)
+  // 2. Verifica se há versão local mais recente em loadHydrantChanges()
+  let effectiveHydrant = hydrant;
   if (localChanges?.updated) {
     const allIds = getHydrantAllIds(hydrant);
-    const hasLocal = allIds.some(id => Boolean(localChanges.updated[id]));
-    if (hasLocal) {
-      const localObj = allIds.map(id => localChanges.updated[id]).find(Boolean);
-      if (localObj && (
-        (localObj.datHoraUltimaVistoria && localObj.datHoraUltimaVistoria !== '-') ||
-        (Array.isArray(localObj.HISTORICO_VISTORIAS) && localObj.HISTORICO_VISTORIAS.length > 0)
-      )) {
-        return true;
+    const localObj = allIds.map(id => localChanges.updated[id]).find(Boolean);
+    if (localObj) {
+      // Se a versão local removeu a vistoria (ex.: exclusão/reversão), não usa dados antigos de hydrant
+      const localInspDate = getHydrantLatestInspectionDate(localObj);
+      if (!localInspDate) {
+        return false;
       }
+      effectiveHydrant = localObj;
     }
   }
 
-  // 3. Verifica a data da vistoria registrada no próprio hidrante
-  const inspDate = getHydrantLatestInspectionDate(hydrant);
+  // 3. Verifica a data da vistoria registrada no próprio hidrante (ou na versão local)
+  const inspDate = getHydrantLatestInspectionDate(effectiveHydrant);
   if (!inspDate) return false;
 
   const now = new Date();

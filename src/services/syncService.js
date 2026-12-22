@@ -304,6 +304,8 @@ const processOfflineQueue = async () => {
       } else if (task.action === 'syncInspection') {
         success = await _doSyncInspectionToCloud(...resolvedArgs);
         if (success) processedInspections++;
+      } else if (task.action === 'deleteInspection') {
+        success = await _doDeleteInspectionFromCloud(...resolvedArgs);
       } else if (task.action === 'syncHydrantMutation') {
         success = await _doSyncHydrantMutationToCloud(...resolvedArgs);
       }
@@ -726,6 +728,49 @@ const _doSyncInspectionToCloud = async (hidrante) => {
   }
   return true;
 }
+
+/**
+ * Remove uma vistoria técnica excluída/revertida do Supabase (netuno_inspections)
+ */
+export const deleteInspectionFromCloud = async (hidrante) => {
+  if (!hidrante) return;
+  if (!navigator.onLine) { enqueueOfflineAction('deleteInspection', [hidrante]); return; }
+  const success = await _doDeleteInspectionFromCloud(hidrante);
+  if (!success) enqueueOfflineAction('deleteInspection', [hidrante]);
+};
+
+const _doDeleteInspectionFromCloud = async (hidrante) => {
+  const client = getSupabaseClient();
+  if (!client || !hidrante) return false;
+
+  try {
+    const inspId = getInspectionCanonicalId(hidrante);
+    const { error } = await client
+      .from('netuno_inspections')
+      .delete()
+      .eq('id', inspId);
+
+    if (error) {
+      console.warn('Erro ao excluir vistoria da nuvem:', error.message);
+      return false;
+    }
+
+    const dtRaw = hidrante?.datHoraUltimaVistoria || hidrante?.datHoraVistoria;
+    const nom = String(hidrante?.nomHidrante || '').trim();
+    if (dtRaw && nom) {
+      const isoDt = dateToIsoString(dtRaw);
+      await client
+        .from('netuno_inspections')
+        .delete()
+        .eq('nom_hidrante', nom)
+        .eq('data_hora_vistoria', isoDt);
+    }
+  } catch (err) {
+    console.warn('Falha ao excluir vistoria na nuvem:', err);
+    return false;
+  }
+  return true;
+};
 
 /**
  * Busca as vistorias técnicas salvas no Supabase (netuno_inspections)
