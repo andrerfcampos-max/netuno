@@ -277,8 +277,8 @@ const CoverageDiagnosisModal = ({ isOpen, onClose, hidrantes = [], currentUser: 
   const [showCoverageRadius, setShowCoverageRadius] = useState(true);
   const [radiusMeters, setRadiusMeters] = useState(300); // 150 | 300 | 500
   const [showUncoveredPolygons, setShowUncoveredPolygons] = useState(true);
-  // Sugestão C: 'clean' | 'satellite'
-  const [baseMap, setBaseMap] = useState('clean');
+  // Sugestão C: 'satellite' | 'clean' (padrão satélite, igual ao mapa principal)
+  const [baseMap, setBaseMap] = useState('satellite');
 
   // Seleção sincronizada Lista <-> Mapa
   const [selectedRAName, setSelectedRAName] = useState(null);
@@ -1352,19 +1352,8 @@ const CoverageDiagnosisModal = ({ isOpen, onClose, hidrantes = [], currentUser: 
               </button>
             </div>
 
-            {/* Grupo 2: Mapa Limpo vs Satélite (Sugestão C) */}
+            {/* Grupo 2: Satélite vs Mapa Limpo (Sugestão C) */}
             <div className="pointer-events-auto flex items-center bg-slate-950/92 backdrop-blur-md border border-slate-700/90 rounded-xl p-1 shadow-xl">
-              <button
-                type="button"
-                onClick={() => setBaseMap('clean')}
-                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer transition-colors ${
-                  baseMap === 'clean'
-                    ? 'bg-cyan-600 text-white'
-                    : 'text-slate-400 hover:text-slate-200'
-                }`}
-              >
-                Mapa Limpo
-              </button>
               <button
                 type="button"
                 onClick={() => setBaseMap('satellite')}
@@ -1375,6 +1364,17 @@ const CoverageDiagnosisModal = ({ isOpen, onClose, hidrantes = [], currentUser: 
                 }`}
               >
                 Satélite
+              </button>
+              <button
+                type="button"
+                onClick={() => setBaseMap('clean')}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer transition-colors ${
+                  baseMap === 'clean'
+                    ? 'bg-cyan-600 text-white'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                Mapa Limpo
               </button>
             </div>
           </div>
