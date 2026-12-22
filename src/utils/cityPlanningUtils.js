@@ -37,6 +37,8 @@ const formatTimeAgo = (days) => {
 export const calculateCityPlanningData = ({ 
   hidrantes = [],
   cycleStartDate = null,
+  cycleYear = null,
+  manualCompletedCities = [],
   seiProcesses = [],
   baseYear = null,
   targetYear = null,
@@ -46,8 +48,15 @@ export const calculateCityPlanningData = ({
   const nowTimestamp = now.getTime();
   const cycleStartParsed = cycleStartDate ? parseDate(cycleStartDate) : null;
   const cycleStartTs = cycleStartParsed ? cycleStartParsed.getTime() : null;
+  const activeCycleYear = Number(cycleYear) || (cycleStartParsed ? cycleStartParsed.getFullYear() : now.getFullYear());
 
-  // Mapa de processos SEI concluídos/assinados por cidade dentro do ciclo atual
+  const manualCompletedSet = new Set(
+    (Array.isArray(manualCompletedCities) ? manualCompletedCities : [])
+      .map(name => normalizeRAName(name) || String(name || '').trim())
+      .filter(Boolean)
+  );
+
+  // Mapa de processos SEI concluídos/assinados por cidade dentro do ano/ciclo atual
   const seiConcludedByCity = new Set();
   (seiProcesses || []).forEach(proc => {
     const cityKey = normalizeRAName(proc?.cidade || '') || String(proc?.cidade || '').trim();
@@ -55,6 +64,14 @@ export const calculateCityPlanningData = ({
     const status = String(proc?.status || '').toLowerCase();
     const isFinishedSei = status === 'concluido' || status === 'assinado_pronto';
     if (!isFinishedSei) return;
+
+    const procYear = Number(proc?.ano || proc?.cycleYear);
+    if (procYear) {
+      if (procYear === activeCycleYear) {
+        seiConcludedByCity.add(cityKey);
+      }
+      return;
+    }
 
     const procDt = parseDate(proc?.dataEnvioSeaad || proc?.updatedAt || proc?.createdAt);
     const procTs = procDt ? procDt.getTime() : null;
@@ -262,7 +279,12 @@ export const calculateCityPlanningData = ({
     );
     const isRealCampaign = recentInspectedCount >= minCampaignHydrants;
 
-    if ((visitedInCycle && isNearComplete && isRealCampaign) || (hasSeiConcludedInCycle && recentInspectedCount > 0)) {
+    const isManualCompleted = manualCompletedSet.has(city.name);
+
+    if (isManualCompleted) {
+      planningStatus = 'completed';
+      statusLabel = `Concluída (Manual)`;
+    } else if ((visitedInCycle && isNearComplete && isRealCampaign) || (hasSeiConcludedInCycle && recentInspectedCount > 0)) {
       planningStatus = 'completed';
       statusLabel = `Vistoriada (${recentCoveragePct}%)`;
     } else if (recentInCycle && isRealCampaign) {
@@ -336,6 +358,7 @@ export const calculateCityPlanningData = ({
       referenceTimestamp,
       isolatedRecentCount,
       hasSeiConcludedInCycle,
+      isManualCompleted,
       recentInspectedCount,
       recentCoveragePct,
       campStartDate,

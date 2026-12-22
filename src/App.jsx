@@ -33,7 +33,7 @@ import { loadPreloadedDatabase } from './utils/xlsxParser';
 import { loadMissions, saveMissions, createNewMission, loadFolders, saveFolders, loadHydrantChanges, saveHydrantChanges, loadActiveMissionState, saveActiveMissionState, mergeMissions, mergeFolders, loadRbacUsers, mergeRbacUsers, purgeExcessLocalStorage } from './utils/storage';
 import { savePhotosToIndexedDB } from './utils/photoStorage';
 import { processOfflineQueue, reconcileLocalChangesToCloud, fetchMissionsFromCloud, syncMissionToCloud, deleteMissionFromCloud, fetchFoldersFromCloud, syncFolderToCloud, syncInspectionToCloud, syncHydrantMutationToCloud, fetchHydrantMutationsFromCloud, fetchAuditLogsFromCloud, fetchInspectionsFromCloud, getLastMutationTimestamp, subscribeToCloudRealtime, fetchUserPreferencesFromCloud, syncUserPreferencesToCloud, fetchRbacUsersFromCloud, syncSeiProcessToCloud, fetchSeiProcessesFromCloud, syncCityCycleConfigToCloud, fetchCityCycleConfigFromCloud } from './services/syncService';
-import { loadSeiProcesses, saveSeiProcesses, mergeSeiProcesses, upsertSeiProcessLocal, loadCityCycleConfig, saveCityCycleConfig, SEI_STATUS, normalizeSeiProcessKey } from './utils/seiProcessesStorage';
+import { loadSeiProcesses, saveSeiProcesses, mergeSeiProcesses, upsertSeiProcessLocal, loadCityCycleConfig, saveCityCycleConfig, ensureCurrentYearCycleConfig, SEI_STATUS, normalizeSeiProcessKey } from './utils/seiProcessesStorage';
 import { isCloudConfigured } from './services/supabase';
 import { normalizeRAName, RA_LIST } from './utils/raList';
 import { isValidDFCoordinate, calculateDistanceMeters } from './utils/geoUtils';
@@ -770,13 +770,17 @@ syncPreferences({ filters: newFilters });
           return merged;
         });
       }
-      if (cloudCycle && (cloudCycle.cycleStartDate || cloudCycle.cycleNumber)) {
+      if (cloudCycle && (cloudCycle.cycleStartDate || cloudCycle.cycleNumber || cloudCycle.cycleYear)) {
+        const normalizedCloud = ensureCurrentYearCycleConfig(cloudCycle);
         setCityCycleConfig(prev => {
           const prevTs = new Date(prev?.updatedAt || 0).getTime();
-          const cloudTs = new Date(cloudCycle.updatedAt || 0).getTime();
-          if (cloudTs >= prevTs) {
-            saveCityCycleConfig(cloudCycle);
-            return cloudCycle;
+          const cloudTs = new Date(normalizedCloud.updatedAt || 0).getTime();
+          if (normalizedCloud.autoRolledOver || cloudTs >= prevTs) {
+            const saved = saveCityCycleConfig(normalizedCloud);
+            if (normalizedCloud.autoRolledOver) {
+              syncCityCycleConfigToCloud(saved);
+            }
+            return saved;
           }
           return prev;
         });
@@ -785,6 +789,28 @@ syncPreferences({ filters: newFilters });
     syncSeiAndCycleFromCloud();
     return () => { active = false; };
   }, []);
+
+  // Verifica automaticamente a virada de ano (ex.: 2026 -> 2027) mesmo com o app aberto
+  useEffect(() => {
+    const checkYearRollover = () => {
+      const currentYear = new Date().getFullYear();
+      const cfgYear = Number(cityCycleConfig?.cycleYear) || currentYear;
+      if (cfgYear < currentYear) {
+        const rolled = ensureCurrentYearCycleConfig(cityCycleConfig);
+        const saved = saveCityCycleConfig(rolled);
+        setCityCycleConfig(saved);
+        syncCityCycleConfigToCloud(saved);
+        toast.info(`Virada de ano detectada! Ciclo ${saved.cycleName} iniciado mantendo a sequência da fila.`);
+      }
+    };
+    checkYearRollover();
+    const timer = setInterval(checkYearRollover, 60000);
+    window.addEventListener('focus', checkYearRollover);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('focus', checkYearRollover);
+    };
+  }, [cityCycleConfig]);
 
   // Mantém a ponte do APK Android atualizada com os processos aguardando assinatura do Cmt GPCIU
   useEffect(() => {
@@ -797,15 +823,46 @@ syncPreferences({ filters: newFilters });
   }, [seiProcesses]);
 
   const handleStartNewCycle = () => {
+    const currentYear = new Date().getFullYear();
     const nextCfg = {
+      cycleYear: currentYear,
+      cycleName: String(currentYear),
       cycleStartDate: new Date().toISOString(),
       cycleNumber: (Number(cityCycleConfig?.cycleNumber) || 1) + 1,
+      manualCompletedCities: [],
       updatedAt: new Date().toISOString()
     };
-    saveCityCycleConfig(nextCfg);
-    setCityCycleConfig(nextCfg);
-    syncCityCycleConfigToCloud(nextCfg);
-    toast.success(`Novo ciclo de vistorias (#${nextCfg.cycleNumber}) iniciado! A sequência contínua das RAs foi preservada.`);
+    const saved = saveCityCycleConfig(nextCfg);
+    setCityCycleConfig(saved);
+    syncCityCycleConfigToCloud(saved);
+    toast.success(`Ciclo ${saved.cycleName} (#${saved.cycleNumber}) iniciado! A sequência contínua das RAs foi preservada.`);
+  };
+
+  const handleToggleManualCityComplete = (raName) => {
+    if (!raName) return;
+    const currentList = Array.isArray(cityCycleConfig?.manualCompletedCities)
+      ? cityCycleConfig.manualCompletedCities
+      : [];
+    const exists = currentList.includes(raName);
+    const nextManual = exists
+      ? currentList.filter(name => name !== raName)
+      : [...currentList, raName];
+    const cycleYear = Number(cityCycleConfig?.cycleYear) || new Date().getFullYear();
+    const nextCfg = {
+      ...cityCycleConfig,
+      cycleYear,
+      cycleName: cityCycleConfig?.cycleName || String(cycleYear),
+      manualCompletedCities: nextManual,
+      updatedAt: new Date().toISOString()
+    };
+    const saved = saveCityCycleConfig(nextCfg);
+    setCityCycleConfig(saved);
+    syncCityCycleConfigToCloud(saved);
+    toast.success(
+      exists
+        ? `${raName} reaberta no Ciclo ${saved.cycleName}.`
+        : `${raName} marcada como concluída no Ciclo ${saved.cycleName}!`
+    );
   };
 
   const handleCheckSeiSignatures = (items) => {
@@ -855,7 +912,7 @@ syncPreferences({ filters: newFilters });
 
         // Registra/atualiza o processo no Controle SEI Unificado (Parte 1 concluída -> Aguardando Cmt GPCIU)
         const nowIso = new Date().toISOString();
-        const anoProc = Number(payload?.ano) || new Date().getFullYear();
+        const anoProc = Number(payload?.ano) || Number(cityCycleConfig?.cycleYear) || new Date().getFullYear();
         const cidadeProc = String(payload?.cidade || '').trim() || 'Distrito Federal';
         const procRecord = {
           id: normalizeSeiProcessKey(numeroProcesso),
@@ -864,6 +921,7 @@ syncPreferences({ filters: newFilters });
           cidade: cidadeProc,
           raRomano: payload?.raRomano || '',
           ano: anoProc,
+          cycleYear: anoProc,
           nomeCiclo: `${cidadeProc} ${anoProc}`,
           idDocumentoMemo1: String(payload?.idDocumentoMemo1 || '').trim(),
           numeroSeiMemo1: String(payload?.numeroSeiMemo1 || '').trim(),
@@ -4109,6 +4167,7 @@ syncPreferences({ filters: filters });
             seiProcesses={seiProcesses}
             cycleConfig={cityCycleConfig}
             onStartNewCycle={handleStartNewCycle}
+            onToggleManualComplete={handleToggleManualCityComplete}
             onCheckSeiSignatures={handleCheckSeiSignatures}
             onSendSeiToCoespSeaad={handleSendSeiToCoespSeaad}
             onSelectRA={(raName) => {

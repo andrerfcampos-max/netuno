@@ -38,6 +38,7 @@ const CityInspectionPlanningModal = ({
   seiProcesses = [],
   cycleConfig = null,
   onStartNewCycle = null,
+  onToggleManualComplete = null,
   onCheckSeiSignatures = null,
   onSendSeiToCoespSeaad = null,
   onSelectRA = null,
@@ -53,13 +54,18 @@ const CityInspectionPlanningModal = ({
   const [copiedProcNum, setCopiedProcNum] = useState(null);
   const [expandedCity, setExpandedCity] = useState(null);
 
+  const cycleYear = Number(cycleConfig?.cycleYear) || (cycleConfig?.cycleStartDate ? new Date(cycleConfig.cycleStartDate).getFullYear() : new Date().getFullYear());
+  const cycleName = String(cycleConfig?.cycleName || cycleYear);
+
   const data = useMemo(() => {
     return calculateCityPlanningData({
       hidrantes,
       cycleStartDate: cycleConfig?.cycleStartDate || null,
+      cycleYear,
+      manualCompletedCities: cycleConfig?.manualCompletedCities || [],
       seiProcesses
     });
-  }, [hidrantes, cycleConfig?.cycleStartDate, seiProcesses]);
+  }, [hidrantes, cycleConfig?.cycleStartDate, cycleYear, cycleConfig?.manualCompletedCities, seiProcesses]);
 
   // Agrupa processos SEI por nome normalizado da RA (ordenados do mais recente para o mais antigo)
   const seiByCity = useMemo(() => {
@@ -75,6 +81,25 @@ const CityInspectionPlanningModal = ({
     });
     return map;
   }, [seiProcesses]);
+
+  // Processos SEI apenas do ciclo/ano atual (para não confundir processos de anos anteriores na fila)
+  const seiByCityCurrentCycle = useMemo(() => {
+    const map = {};
+    const cycleStartTs = cycleConfig?.cycleStartDate ? new Date(cycleConfig.cycleStartDate).getTime() : null;
+    Object.entries(seiByCity).forEach(([cityKey, list]) => {
+      const filtered = list.filter(proc => {
+        const procYear = Number(proc?.ano || proc?.cycleYear);
+        if (procYear) return procYear === cycleYear;
+        if (cycleStartTs) {
+          const ts = new Date(proc?.dataEnvioSeaad || proc?.updatedAt || proc?.createdAt || 0).getTime();
+          return ts >= cycleStartTs;
+        }
+        return true;
+      });
+      if (filtered.length > 0) map[cityKey] = filtered;
+    });
+    return map;
+  }, [seiByCity, cycleYear, cycleConfig?.cycleStartDate]);
 
   const seiMetrics = useMemo(() => {
     const aguardando = (seiProcesses || []).filter(p => p.status === SEI_STATUS.AGUARDANDO_ASSINATURA);
@@ -97,7 +122,7 @@ const CityInspectionPlanningModal = ({
 
     if (statusFilter === 'sei_pending') {
       list = list.filter(c => {
-        const latest = (seiByCity[c.name] || [])[0];
+        const latest = (seiByCityCurrentCycle[c.name] || [])[0];
         return latest && (latest.status === SEI_STATUS.AGUARDANDO_ASSINATURA || latest.status === SEI_STATUS.ASSINADO_PRONTO);
       });
     } else if (statusFilter !== 'all') {
@@ -113,13 +138,12 @@ const CityInspectionPlanningModal = ({
     });
 
     return list;
-  }, [data, searchTerm, statusFilter, sortBy, seiByCity]);
+  }, [data, searchTerm, statusFilter, sortBy, seiByCity, seiByCityCurrentCycle]);
 
   if (!isOpen) return null;
 
   const nextCity = data.nextPendingCity || data.planningList[0];
   const inProgressCity = data.inProgressCity;
-  const cycleNumber = Number(cycleConfig?.cycleNumber) || 1;
   const isCycleComplete = data.metrics.totalCities > 0 && data.metrics.completedCities >= data.metrics.totalCities;
 
   const handleCopyWhatsApp = () => {
@@ -175,16 +199,16 @@ const CityInspectionPlanningModal = ({
     onClose();
   };
 
-  const renderSeiBadge = (latestProc) => {
+  const renderSeiBadge = (latestProc, targetYear = cycleYear) => {
     if (!latestProc) {
       return (
         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-slate-800 bg-slate-950/60 text-[10px] text-slate-500 font-medium whitespace-nowrap">
           <Building2 size={10} className="opacity-50" />
-          <span>Sem SEI</span>
+          <span>Sem SEI ({targetYear})</span>
         </span>
       );
     }
-    const anoTag = latestProc.ano || new Date().getFullYear();
+    const anoTag = latestProc.ano || targetYear;
     if (latestProc.status === SEI_STATUS.CONCLUIDO) {
       return (
         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-emerald-600/50 bg-emerald-950/60 text-[10px] text-emerald-300 font-bold whitespace-nowrap">
@@ -230,7 +254,7 @@ const CityInspectionPlanningModal = ({
               <h2 className="text-sm sm:text-base font-bold text-white tracking-tight truncate flex items-center gap-2">
                 <span>Fila Oficial de Vistorias & Controle SEI</span>
                 <span className="bg-emerald-500/20 text-emerald-300 text-[10px] px-2 py-0.5 rounded-full border border-emerald-500/40 font-semibold hidden md:inline-flex">
-                  Ciclo #{cycleNumber} • {data.metrics.completedCities}/{data.metrics.totalCities} RAs
+                  Ciclo {cycleName} • {data.metrics.completedCities}/{data.metrics.totalCities} RAs
                 </span>
               </h2>
               <p className="text-[10px] sm:text-xs text-slate-400 truncate">
@@ -304,7 +328,7 @@ const CityInspectionPlanningModal = ({
 
               {/* Indicador de Ciclo + Botão Novo Ciclo */}
               <div className="flex items-center gap-1.5 bg-slate-900 border border-slate-700/80 rounded-lg px-2.5 py-1 text-[11px]">
-                <span className="text-slate-400">Ciclo #{cycleNumber}:</span>
+                <span className="text-slate-400">Ciclo {cycleName}:</span>
                 <strong className={isCycleComplete ? 'text-emerald-400' : 'text-white'}>
                   {data.metrics.completedCities}/{data.metrics.totalCities} RAs
                 </strong>
@@ -480,7 +504,8 @@ const CityInspectionPlanningModal = ({
                 const isCompleted = city.planningStatus === 'completed';
                 const isInProgress = city.planningStatus === 'in_progress';
                 const cityProcs = seiByCity[city.name] || [];
-                const latestProc = cityProcs[0] || null;
+                const currentCycleProcs = seiByCityCurrentCycle[city.name] || [];
+                const latestProc = currentCycleProcs[0] || null;
                 const isExpanded = expandedCity === city.name;
 
                 // Bolinha e cores exclusivas de Vistoria (nunca misturadas com status SEI)
@@ -495,7 +520,7 @@ const CityInspectionPlanningModal = ({
                   ? 'text-amber-300'
                   : 'text-rose-300';
                 const vistoriaText = isCompleted
-                  ? `Concluída (${city.recentCoveragePct}%)`
+                  ? (city.isManualCompleted ? `Concluída (Manual)` : `Concluída (${city.recentCoveragePct}%)`)
                   : isInProgress
                   ? `Em Andamento (${city.recentCoveragePct}%)`
                   : !city.hasVisits
@@ -583,6 +608,23 @@ const CityInspectionPlanningModal = ({
                             <span>Enviar SEAAD</span>
                           </button>
                         )}
+                        {typeof onToggleManualComplete === 'function' && (!isCompleted || city.isManualCompleted) && (
+                          <button
+                            type="button"
+                            onClick={() => onToggleManualComplete(city.name)}
+                            className={`px-2 py-1 rounded text-[10px] font-semibold flex items-center gap-1 cursor-pointer border ${
+                              city.isManualCompleted
+                                ? 'bg-slate-800 hover:bg-slate-700 text-amber-300 border-amber-600/40'
+                                : 'bg-emerald-950/60 hover:bg-emerald-900/80 text-emerald-300 border-emerald-700/50'
+                            }`}
+                            title={city.isManualCompleted
+                              ? `Reabrir ${city.name} no Ciclo ${cycleName}`
+                              : `Marcar ${city.name} manualmente como concluída no Ciclo ${cycleName}`}
+                          >
+                            {city.isManualCompleted ? <RotateCcw size={10} /> : <CheckCircle2 size={10} />}
+                            <span className="hidden sm:inline">{city.isManualCompleted ? 'Reabrir' : 'Concluir'}</span>
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={() => handleGoToMap(city.name)}
@@ -617,9 +659,25 @@ const CityInspectionPlanningModal = ({
                     {/* Detalhe Expansível: Processos SEI vinculados à cidade (2026, 2027, ...) */}
                     {isExpanded && (
                       <div className="px-3 pb-2.5 pt-2 border-t border-slate-800/80 bg-slate-950/50 text-[11px] space-y-1.5">
-                        <div className="flex items-center justify-between text-slate-400">
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-slate-400">
                           <span>Cobertura atual: <strong className="text-white">{city.recentInspectedCount} de {city.totalHydrants}</strong> hidrantes ({city.recentCoveragePct}%)</span>
-                          <span className="font-mono text-[10px]">{cityProcs.length} processo(s) SEI registrado(s)</span>
+                          <div className="flex items-center gap-2">
+                            {typeof onToggleManualComplete === 'function' && (!isCompleted || city.isManualCompleted) && (
+                              <button
+                                type="button"
+                                onClick={() => onToggleManualComplete(city.name)}
+                                className={`px-2 py-0.5 rounded text-[10px] font-bold flex items-center gap-1 cursor-pointer border ${
+                                  city.isManualCompleted
+                                    ? 'bg-slate-800 hover:bg-slate-700 text-amber-300 border-amber-600/40'
+                                    : 'bg-emerald-700/80 hover:bg-emerald-600 text-white border-emerald-500/50'
+                                }`}
+                              >
+                                {city.isManualCompleted ? <RotateCcw size={10} /> : <CheckCircle2 size={10} />}
+                                <span>{city.isManualCompleted ? `Reabrir no Ciclo ${cycleName}` : `Marcar Concluída no Ciclo ${cycleName}`}</span>
+                              </button>
+                            )}
+                            <span className="font-mono text-[10px]">{cityProcs.length} processo(s) SEI</span>
+                          </div>
                         </div>
                         {cityProcs.length === 0 ? (
                           <div className="text-slate-500 italic">Nenhum processo SEI registrado ainda para {city.name} pelo Netuno-SEI.</div>
@@ -628,6 +686,13 @@ const CityInspectionPlanningModal = ({
                             {cityProcs.map(p => (
                               <div key={p.id || p.numeroProcesso} className="flex flex-wrap items-center justify-between gap-2 bg-slate-900/90 border border-slate-800 rounded px-2.5 py-1.5">
                                 <div className="flex flex-wrap items-center gap-2 min-w-0">
+                                  <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded border ${
+                                    Number(p.ano || p.cycleYear) === cycleYear
+                                      ? 'bg-emerald-950/60 text-emerald-300 border-emerald-600/50'
+                                      : 'bg-slate-800 text-slate-400 border-slate-700'
+                                  }`}>
+                                    {Number(p.ano || p.cycleYear) === cycleYear ? `Ciclo ${cycleName}` : `Histórico ${p.ano || p.cycleYear || ''}`}
+                                  </span>
                                   <span className="font-bold text-white">{p.nomeCiclo || `${city.name} ${p.ano || ''}`}</span>
                                   <span className="font-mono text-cyan-300">{p.numeroProcesso}</span>
                                   <button
@@ -685,7 +750,7 @@ const CityInspectionPlanningModal = ({
                   </thead>
                   <tbody className="divide-y divide-slate-800/80">
                     {currentList.map(city => {
-                      const latestProc = (seiByCity[city.name] || [])[0] || null;
+                      const latestProc = (seiByCityCurrentCycle[city.name] || [])[0] || null;
                       const isNext = city.planningStatus === 'pending' && nextCity && city.name === nextCity.name;
                       const isCompleted = city.planningStatus === 'completed';
                       const isInProgress = city.planningStatus === 'in_progress';

@@ -91,22 +91,62 @@ export const upsertSeiProcessLocal = (record) => {
   return saveSeiProcesses(current);
 };
 
+export const ensureCurrentYearCycleConfig = (cfg = null) => {
+  const now = new Date();
+  const currentYear = now.getFullYear();
+  const rawYear = Number(cfg?.cycleYear) || (cfg?.cycleStartDate ? new Date(cfg.cycleStartDate).getFullYear() : currentYear);
+  const manualList = Array.isArray(cfg?.manualCompletedCities) ? cfg.manualCompletedCities : [];
+
+  // Virada automática de ano: inicia novo ciclo com o nome do novo ano e limpa marcações manuais,
+  // mantendo a sequência contínua da fila de cidades intacta.
+  if (rawYear < currentYear) {
+    return {
+      cycleYear: currentYear,
+      cycleName: String(currentYear),
+      cycleStartDate: new Date(currentYear, 0, 1, 0, 0, 0, 0).toISOString(),
+      cycleNumber: (Number(cfg?.cycleNumber) || 1) + 1,
+      manualCompletedCities: [],
+      updatedAt: now.toISOString(),
+      autoRolledOver: true
+    };
+  }
+
+  return {
+    cycleYear: rawYear,
+    cycleName: String(cfg?.cycleName || rawYear),
+    cycleStartDate: cfg?.cycleStartDate || new Date(rawYear, 0, 1, 0, 0, 0, 0).toISOString(),
+    cycleNumber: Number(cfg?.cycleNumber) || 1,
+    manualCompletedCities: manualList,
+    updatedAt: cfg?.updatedAt || null,
+    autoRolledOver: false
+  };
+};
+
 export const loadCityCycleConfig = () => {
   try {
     const raw = localStorage.getItem(CITY_CYCLE_CONFIG_KEY);
     const parsed = raw ? JSON.parse(raw) : null;
-    return parsed && typeof parsed === 'object' ? parsed : { cycleStartDate: null, cycleNumber: 1 };
+    const normalized = ensureCurrentYearCycleConfig(parsed && typeof parsed === 'object' ? parsed : null);
+    if (normalized.autoRolledOver) {
+      saveCityCycleConfig(normalized);
+    }
+    return normalized;
   } catch (_) {
-    return { cycleStartDate: null, cycleNumber: 1 };
+    return ensureCurrentYearCycleConfig(null);
   }
 };
 
 export const saveCityCycleConfig = (cfg) => {
   try {
+    const currentYear = new Date().getFullYear();
+    const cycleYear = Number(cfg?.cycleYear) || currentYear;
     const clean = {
-      cycleStartDate: cfg?.cycleStartDate || null,
+      cycleYear,
+      cycleName: String(cfg?.cycleName || cycleYear),
+      cycleStartDate: cfg?.cycleStartDate || new Date(cycleYear, 0, 1, 0, 0, 0, 0).toISOString(),
       cycleNumber: Number(cfg?.cycleNumber) || 1,
-      updatedAt: new Date().toISOString()
+      manualCompletedCities: Array.isArray(cfg?.manualCompletedCities) ? cfg.manualCompletedCities : [],
+      updatedAt: cfg?.updatedAt || new Date().toISOString()
     };
     localStorage.setItem(CITY_CYCLE_CONFIG_KEY, JSON.stringify(clean));
     return clean;
