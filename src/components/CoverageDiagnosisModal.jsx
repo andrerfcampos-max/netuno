@@ -15,11 +15,32 @@ import {
   RotateCcw,
   FileText
 } from 'lucide-react';
-import { MapContainer, TileLayer, Polygon, Polyline, Marker, Popup, Tooltip, useMap } from 'react-leaflet';
+import { MapContainer, TileLayer, Polygon, Polyline, Marker, Popup, Tooltip, useMap, useMapEvents } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { isValidDFCoordinate, calculateDistanceMeters } from '../utils/geoUtils';
 import { executePrintHtml, generateDocHash } from '../utils/officialPrintUtils';
+
+function isPointInRing(lat, lng, ring) {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const xi = ring[i][0], yi = ring[i][1];
+    const xj = ring[j][0], yj = ring[j][1];
+    const intersect = ((yi > lng) !== (yj > lng)) &&
+      (lat < (xj - xi) * (lng - yi) / (yj - yi + 1e-12) + xi);
+    if (intersect) inside = !inside;
+  }
+  return inside;
+}
+
+const MapClickSelector = ({ onMapClick }) => {
+  useMapEvents({
+    click(e) {
+      if (onMapClick) onMapClick(e.latlng);
+    }
+  });
+  return null;
+};
 
 const DF_DEFAULT_BOUNDS = [
   [-16.06, -48.29],
@@ -411,6 +432,7 @@ const CoverageDiagnosisModal = ({ isOpen, onClose, hidrantes = [], currentUser: 
   // Seleção sincronizada Lista <-> Mapa
   const [selectedRAName, setSelectedRAName] = useState(null);
   const [selectedLocalityId, setSelectedLocalityId] = useState(null);
+  const [clickedArea, setClickedArea] = useState(null);
   const [cameraBounds, setCameraBounds] = useState(DF_DEFAULT_BOUNDS);
   const [cameraTrigger, setCameraTrigger] = useState(0);
 
@@ -660,6 +682,8 @@ const CoverageDiagnosisModal = ({ isOpen, onClose, hidrantes = [], currentUser: 
       if (!sampleVertices.length && selectedLocality.center) {
         sampleVertices.push(selectedLocality.center);
       }
+    } else if (clickedArea) {
+      sampleVertices.push([clickedArea.lat, clickedArea.lng]);
     } else if (selectedRA) {
       // Se selecionou uma RA inteira que quase não tem hidrantes (ex.: Água Quente, Arapoanga, 26 de Setembro)
       const raUncovered = visibleUncoveredSectors.filter((s) => s.ra === selectedRA.name);
@@ -700,12 +724,13 @@ const CoverageDiagnosisModal = ({ isOpen, onClose, hidrantes = [], currentUser: 
 
     candidates.sort((a, b) => a.distMeters - b.distMeters);
     return candidates.slice(0, 3);
-  }, [activeHydrants, selectedLocality, selectedRA, sectorsById, visibleUncoveredSectors]);
+  }, [activeHydrants, selectedLocality, selectedRA, clickedArea, sectorsById, visibleUncoveredSectors]);
 
   // Ações de clique e enquadramento inteligente
   const handleResetOverview = useCallback(() => {
     setSelectedLocalityId(null);
     setSelectedRAName(null);
+    setClickedArea(null);
     setRaFilter('');
     setCameraBounds(DF_DEFAULT_BOUNDS);
     setCameraTrigger((k) => k + 1);
@@ -714,6 +739,7 @@ const CoverageDiagnosisModal = ({ isOpen, onClose, hidrantes = [], currentUser: 
   const handleSelectRA = useCallback((ra, switchMobileToMap = true) => {
     if (!ra) return;
     setSelectedLocalityId(null);
+    setClickedArea(null);
     setSelectedRAName(ra.name);
     if (ra.bbox) {
       setCameraBounds([
@@ -728,6 +754,7 @@ const CoverageDiagnosisModal = ({ isOpen, onClose, hidrantes = [], currentUser: 
   const handleSelectLocality = useCallback(
     (loc, switchMobileToMap = true) => {
       if (!loc) return;
+      setClickedArea(null);
       setSelectedLocalityId(loc.id);
       setSelectedRAName(loc.ra);
 
@@ -768,6 +795,66 @@ const CoverageDiagnosisModal = ({ isOpen, onClose, hidrantes = [], currentUser: 
       if (switchMobileToMap) setMobilePane('map');
     },
     [activeHydrants]
+  );
+
+  // Clique direto no mapa (Motor v2 e v1): seleciona localidade conhecida ou mancha v2 + 3 hidrantes mais próximos
+  const handleMapClick = useCallback(
+    (latlng) => {
+      if (!latlng) return;
+      const { lat, lng } = latlng;
+
+      // 1. Verifica se clicou dentro de algum setor censitário conhecido (localidade da lista)
+      if (dataset?.sectors) {
+        for (let i = 0; i < dataset.sectors.length; i++) {
+          const sec = dataset.sectors[i];
+          if (!sec.bbox || lat < sec.bbox[0] || lat > sec.bbox[2] || lng < sec.bbox[1] || lng > sec.bbox[3]) {
+            continue;
+          }
+          if (sec.rings?.[0] && isPointInRing(lat, lng, sec.rings[0])) {
+            const parentLoc = localityBySectorId.get(sec.id);
+            if (parentLoc) {
+              handleSelectLocality(parentLoc, false);
+              return;
+            }
+          }
+        }
+      }
+
+      // 2. No modo v2, procura a célula descoberta mais próxima do clique (até ~220m)
+      if (engineMode === 'v2' && meshV2?.meta && uncoveredMeshResult.cells.length > 0) {
+        const { originLat, originLng, latStep, lngStep } = meshV2.meta;
+        const cells = uncoveredMeshResult.cells;
+        let bestDist = 220;
+        let bestCell = null;
+
+        for (let i = 0; i < cells.length; i += 5) {
+          const clat = originLat + (cells[i] + 0.5) * latStep;
+          const clng = originLng + (cells[i + 1] + 0.5) * lngStep;
+          if (Math.abs(clat - lat) > 0.0025 || Math.abs(clng - lng) > 0.0025) continue;
+          const d = calculateDistanceMeters(lat, lng, clat, clng);
+          if (d < bestDist) {
+            bestDist = d;
+            bestCell = { lat: clat, lng: clng, raIdx: cells[i + 2], kind: cells[i + 3] };
+          }
+        }
+
+        if (bestCell) {
+          const raName = meshV2.raNames?.[bestCell.raIdx] || 'DF';
+          const title =
+            bestCell.kind === 2
+              ? 'Polo Não-Residencial (Malha v2)'
+              : 'Mancha Urbana / Condomínio (Malha v2)';
+          setSelectedLocalityId(null);
+          setSelectedRAName(raName);
+          setClickedArea({ lat: bestCell.lat, lng: bestCell.lng, raName, kind: bestCell.kind, title });
+          return;
+        }
+      }
+
+      // 3. Clique em área vazia limpa a seleção pontual do mapa
+      setClickedArea(null);
+    },
+    [dataset, localityBySectorId, handleSelectLocality, engineMode, meshV2, uncoveredMeshResult]
   );
 
   const handleFrameWithNearestHydrants = useCallback(() => {
@@ -1670,6 +1757,7 @@ const CoverageDiagnosisModal = ({ isOpen, onClose, hidrantes = [], currentUser: 
                 triggerKey={cameraTrigger}
                 mobilePane={mobilePane}
               />
+              <MapClickSelector onMapClick={handleMapClick} />
 
               {/* 1. Raios de Cobertura em HTML5 Canvas (Liga/Desliga instantâneo) */}
               <CanvasCoverageLayer
@@ -1782,6 +1870,18 @@ const CoverageDiagnosisModal = ({ isOpen, onClose, hidrantes = [], currentUser: 
                 />
               )}
 
+              {clickedArea && !selectedLocality && (
+                <Marker
+                  position={[clickedArea.lat, clickedArea.lng]}
+                  icon={createAreaLabelIcon(
+                    clickedArea.title,
+                    `RA: ${clickedArea.raName} • Raio ${radiusMeters}m`,
+                    clickedArea.kind !== 2
+                  )}
+                  interactive={false}
+                />
+              )}
+
               {/* 5. Linhas Tracejadas e Pinos dos 3 Hidrantes Operantes Mais Próximos */}
               {nearestHydrantLinks.map((link, idx) => {
                 const colors = ['#f59e0b', '#38bdf8', '#a78bfa'];
@@ -1870,30 +1970,38 @@ const CoverageDiagnosisModal = ({ isOpen, onClose, hidrantes = [], currentUser: 
               )}
             </div>
 
-            {/* Card Detalhado da Seleção Atual (RA ou Bairro) */}
-            {(selectedLocality || selectedRA) && (
+            {/* Card Detalhado da Seleção Atual (RA, Bairro ou Mancha v2 clicada) */}
+            {(selectedLocality || clickedArea || selectedRA) && (
               <div className="pointer-events-auto bg-slate-950/95 backdrop-blur-md border border-cyan-500/50 rounded-xl p-2.5 shadow-2xl w-full sm:w-auto sm:min-w-[320px] sm:max-w-[430px] space-y-1.5">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <div className="text-[10px] font-bold uppercase text-cyan-300">
                       {selectedLocality
                         ? `Bairro / Setor em ${selectedLocality.ra}`
-                        : 'Região Administrativa Selecionada'}
+                        : clickedArea
+                          ? `Ponto Selecionado no Mapa • ${clickedArea.raName}`
+                          : 'Região Administrativa Selecionada'}
                     </div>
                     <div className="text-xs sm:text-sm font-black text-white truncate">
-                      {selectedLocality ? selectedLocality.name : selectedRA?.name}
+                      {selectedLocality
+                        ? selectedLocality.name
+                        : clickedArea
+                          ? clickedArea.title
+                          : selectedRA?.name}
                     </div>
                   </div>
                   <div className="flex items-center gap-1 shrink-0">
-                    <button
-                      type="button"
-                      onClick={handleFocusOnlyArea}
-                      className="px-2 py-1 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-600 text-[10px] font-bold text-slate-200 cursor-pointer"
-                      title="Dar zoom focado apenas nos limites da área selecionada"
-                    >
-                      Focar Área
-                    </button>
-                    {nearestHydrantLinks.length > 0 && (
+                    {!clickedArea && (
+                      <button
+                        type="button"
+                        onClick={handleFocusOnlyArea}
+                        className="px-2 py-1 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-600 text-[10px] font-bold text-slate-200 cursor-pointer"
+                        title="Dar zoom focado apenas nos limites da área selecionada"
+                      >
+                        Focar Área
+                      </button>
+                    )}
+                    {nearestHydrantLinks.length > 0 && !clickedArea && (
                       <button
                         type="button"
                         onClick={handleFrameWithNearestHydrants}
@@ -1903,6 +2011,18 @@ const CoverageDiagnosisModal = ({ isOpen, onClose, hidrantes = [], currentUser: 
                         Ver c/ Hidrantes
                       </button>
                     )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setClickedArea(null);
+                        setSelectedLocalityId(null);
+                        setSelectedRAName(null);
+                      }}
+                      className="px-2 py-1 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-600 text-[10px] font-bold text-slate-300 cursor-pointer"
+                      title="Limpar seleção atual"
+                    >
+                      Limpar
+                    </button>
                   </div>
                 </div>
 
