@@ -1065,3 +1065,9 @@ Estas implementações foram extraídas do *Relatório Final Consolidado de QA e
 
 ### [21/12/2026] Etapa 117 Concluída
 - **Módulo Mensagem ao Desenvolvedor (Dev Feedback) com Áudio estilo WhatsApp, Fila Offline e Transcrição Automática** implementado (`src/services/devFeedbackService.js`, `src/components/DevFeedbackModal.jsx`, integração em `src/App.jsx` e transcrição Gemini em `methodology/scripts/feedback_sync.cjs`), validado com `npm run build` e teste de conexão `feedback_sync.cjs pull`.
+
+### [28/12/2026] Etapa 118 Concluída (TASK-336)
+- **Motor de Diagnóstico de Cobertura v2 (`scripts/build_coverage_v2.cjs`, `public/data/diagnostico_malha_v2.json`, `src/components/CoverageDiagnosisModal.jsx`):**
+  - Substituída a avaliação binária por setor inteiro pela **Malha Urbana Fina 100 m × 100 m** (`87.171` células no DF), cruzando malha viária urbana e condomínios do OpenStreetMap DF com os setores e 37 RAs da SEDUH/IBGE.
+  - Captura automática de loteamentos/condomínios consolidados que estavam fora da malha urbana censitária (ex.: Privê Lago Norte, Quintas Amanhecer III, Bica do Der, Contagem), miolos descobertos de setores extensos (Taquari, Mansões de Sobradinho, Park Way, SMDB) e camada dedicada de **Polos Não-Residenciais** (`2.832` células em âmbar: UnB, SCES, comércio, hospitais e indústrias).
+  - Novo motor em `CoverageDiagnosisModal.jsx` (`CanvasMeshV2Layer`) com spatial hash em tempo real contra os `activeHydrants` vivos do Netuno para `150 m`, `300 m` e `500 m`, seletores `Malha v2 (100m)` / `Setores v1` e `Polos Não-Res.`, validado com `npm run build` e `oxlint`.

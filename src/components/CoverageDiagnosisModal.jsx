@@ -160,6 +160,131 @@ const CanvasCoverageLayer = ({ activeHydrants, radiusMeters, showRadius, showPoi
 };
 
 /**
+ * Camada HTML5 Canvas de alta performance para renderizar a Malha Fina v2 (100m x 100m)
+ * desenha apenas as células dentro do viewport atual com ctx.fillRect (< 4ms).
+ */
+const CanvasMeshV2Layer = ({ meshMeta, uncoveredCells, selectedRAIndex, visible }) => {
+  const map = useMap();
+  const layerRef = useRef(null);
+  const propsRef = useRef({ meshMeta, uncoveredCells, selectedRAIndex, visible });
+  propsRef.current = { meshMeta, uncoveredCells, selectedRAIndex, visible };
+
+  useEffect(() => {
+    if (!map) return;
+
+    const MeshCanvasLayer = L.Layer.extend({
+      onAdd(m) {
+        this._map = m;
+        const canvas = L.DomUtil.create('canvas', 'leaflet-mesh-v2-layer');
+        canvas.style.position = 'absolute';
+        canvas.style.pointerEvents = 'none';
+        canvas.style.zIndex = '180';
+        this._canvas = canvas;
+        m.getPanes().overlayPane.appendChild(canvas);
+        m.on('moveend zoomend resize viewreset', this._redraw, this);
+        this._redraw();
+      },
+      onRemove(m) {
+        m.off('moveend zoomend resize viewreset', this._redraw, this);
+        if (this._canvas && this._canvas.parentNode) {
+          this._canvas.parentNode.removeChild(this._canvas);
+        }
+        this._canvas = null;
+      },
+      _redraw() {
+        const m = this._map;
+        const canvas = this._canvas;
+        if (!m || !canvas) return;
+
+        const size = m.getSize();
+        const topLeft = m.containerPointToLayerPoint([0, 0]);
+        L.DomUtil.setPosition(canvas, topLeft);
+
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        if (canvas.width !== size.x * dpr || canvas.height !== size.y * dpr) {
+          canvas.width = size.x * dpr;
+          canvas.height = size.y * dpr;
+          canvas.style.width = `${size.x}px`;
+          canvas.style.height = `${size.y}px`;
+        }
+
+        const ctx = canvas.getContext('2d');
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, size.x, size.y);
+
+        const { meshMeta: meta, uncoveredCells: cells, selectedRAIndex: selRa, visible: isVis } = propsRef.current;
+        if (!isVis || !meta || !cells || !cells.length) return;
+
+        const bounds = m.getBounds();
+        const minLat = bounds.getSouth();
+        const maxLat = bounds.getNorth();
+        const minLng = bounds.getWest();
+        const maxLng = bounds.getEast();
+
+        const { originLat, originLng, latStep, lngStep } = meta;
+        const minRow = Math.floor((minLat - originLat) / latStep) - 1;
+        const maxRow = Math.ceil((maxLat - originLat) / latStep) + 1;
+        const minCol = Math.floor((minLng - originLng) / lngStep) - 1;
+        const maxCol = Math.ceil((maxLng - originLng) / lngStep) + 1;
+
+        // Calcula tamanho em pixels de 1 célula usando o centro do mapa
+        const cLat = (minLat + maxLat) / 2;
+        const cLng = (minLng + maxLng) / 2;
+        const p0 = m.latLngToContainerPoint([cLat, cLng]);
+        const p1 = m.latLngToContainerPoint([cLat + latStep, cLng + lngStep]);
+        const cellW = Math.max(2, Math.abs(p1.x - p0.x) + 0.6);
+        const cellH = Math.max(2, Math.abs(p1.y - p0.y) + 0.6);
+
+        for (let i = 0; i < cells.length; i += 5) {
+          const r = cells[i];
+          if (r < minRow || r > maxRow) continue;
+          const c = cells[i + 1];
+          if (c < minCol || c > maxCol) continue;
+
+          const raIdx = cells[i + 2];
+          const kind = cells[i + 3];
+          const flags = cells[i + 4];
+
+          const lat = originLat + (r + 1) * latStep;
+          const lng = originLng + c * lngStep;
+          const pt = m.latLngToContainerPoint([lat, lng]);
+
+          const isDimmed = selRa >= 0 && raIdx !== selRa;
+          const alpha = isDimmed ? 0.11 : selRa >= 0 ? 0.46 : 0.36;
+
+          if (kind === 2) {
+            ctx.fillStyle = `rgba(245, 158, 11, ${alpha})`; // Âmbar: Polo Não-Residencial
+          } else if (kind === 0 && (flags & 1) === 0) {
+            ctx.fillStyle = `rgba(168, 85, 247, ${alpha})`; // Roxo: Sem rede no censo
+          } else {
+            ctx.fillStyle = `rgba(239, 68, 68, ${alpha})`; // Vermelho: Área urbana/condomínio descoberta
+          }
+
+          ctx.fillRect(pt.x, pt.y, cellW, cellH);
+        }
+      }
+    });
+
+    const layer = new MeshCanvasLayer();
+    layer.addTo(map);
+    layerRef.current = layer;
+
+    return () => {
+      layer.remove();
+      layerRef.current = null;
+    };
+  }, [map]);
+
+  useEffect(() => {
+    if (layerRef.current) {
+      layerRef.current._redraw();
+    }
+  }, [meshMeta, uncoveredCells, selectedRAIndex, visible]);
+
+  return null;
+};
+
+/**
  * Controlador de câmera e redimensionamento do mapa exclusivo
  */
 const MapCameraController = ({ targetBounds, triggerKey, mobilePane }) => {
@@ -259,6 +384,7 @@ function createAreaLabelIcon(title, subtitle, hasWater) {
 
 const CoverageDiagnosisModal = ({ isOpen, onClose, hidrantes = [], currentUser: _currentUser }) => {
   const [dataset, setDataset] = useState(null);
+  const [meshV2, setMeshV2] = useState(null);
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState(null);
 
@@ -277,6 +403,8 @@ const CoverageDiagnosisModal = ({ isOpen, onClose, hidrantes = [], currentUser: 
   const [showCoverageRadius, setShowCoverageRadius] = useState(true);
   const [radiusMeters, setRadiusMeters] = useState(300); // 150 | 300 | 500
   const [showUncoveredPolygons, setShowUncoveredPolygons] = useState(true);
+  const [engineMode, setEngineMode] = useState('v2'); // 'v2' (Malha 100m + OSM) | 'v1' (Setores IBGE)
+  const [showNonResPoles, setShowNonResPoles] = useState(true);
   // Sugestão C: 'satellite' | 'clean' (padrão satélite, igual ao mapa principal)
   const [baseMap, setBaseMap] = useState('satellite');
 
@@ -286,15 +414,22 @@ const CoverageDiagnosisModal = ({ isOpen, onClose, hidrantes = [], currentUser: 
   const [cameraBounds, setCameraBounds] = useState(DF_DEFAULT_BOUNDS);
   const [cameraTrigger, setCameraTrigger] = useState(0);
 
-  // Carrega o dataset estático sob demanda apenas quando o modal abre
+  // Carrega os datasets estáticos sob demanda apenas quando o modal abre
   const fetchDataset = useCallback(async () => {
     setLoading(true);
     setLoadError(null);
     try {
-      const res = await fetch('/data/diagnostico_cobertura_df.json');
-      if (!res.ok) throw new Error(`Falha HTTP ${res.status}`);
-      const json = await res.json();
+      const [resBase, resMesh] = await Promise.all([
+        fetch('/data/diagnostico_cobertura_df.json'),
+        fetch('/data/diagnostico_malha_v2.json').catch(() => null)
+      ]);
+      if (!resBase.ok) throw new Error(`Falha HTTP ${resBase.status}`);
+      const json = await resBase.json();
       setDataset(json);
+      if (resMesh && resMesh.ok) {
+        const meshJson = await resMesh.json();
+        setMeshV2(meshJson);
+      }
     } catch (err) {
       console.error('Erro ao carregar diagnostico_cobertura_df.json:', err);
       setLoadError('Não foi possível carregar os polígonos do diagnóstico de cobertura.');
@@ -410,6 +545,87 @@ const CoverageDiagnosisModal = ({ isOpen, onClose, hidrantes = [], currentUser: 
     if (!selectedLocalityId || !dataset?.localities) return null;
     return dataset.localities.find((l) => l.id === selectedLocalityId) || null;
   }, [dataset, selectedLocalityId]);
+
+  // Motor v2: calcula em tempo real (< 25ms) quais células 100m x 100m estão fora do raio selecionado
+  // usando spatial hash dos hidrantes operantes vivos do Netuno.
+  const uncoveredMeshResult = useMemo(() => {
+    if (!meshV2?.cells || !meshV2?.meta || !activeHydrants.length) {
+      return { cells: [], totalCount: 0, nonResCount: 0 };
+    }
+    const { originLat, originLng, latStep, lngStep } = meshV2.meta;
+    const raw = meshV2.cells;
+
+    // Spatial hash de hidrantes em buckets de ~600m (0.0055°)
+    const B = 0.0055;
+    const grid = new Map();
+    for (let i = 0; i < activeHydrants.length; i++) {
+      const h = activeHydrants[i];
+      const br = Math.floor((h.lat - originLat) / B);
+      const bc = Math.floor((h.lng - originLng) / B);
+      const key = (br + 500) * 1000 + (bc + 500);
+      let bucket = grid.get(key);
+      if (!bucket) {
+        bucket = [];
+        grid.set(key, bucket);
+      }
+      bucket.push(h);
+    }
+
+    const rSq = radiusMeters * radiusMeters;
+    const cosLat = Math.cos((-15.79 * Math.PI) / 180);
+    const mPerLat = 110600;
+    const mPerLng = 111320 * cosLat;
+    const searchBuckets = Math.max(1, Math.ceil(radiusMeters / 550));
+
+    const out = [];
+    let nonResCount = 0;
+
+    for (let i = 0; i < raw.length; i += 5) {
+      const kind = raw[i + 3];
+      if (kind === 2 && !showNonResPoles) continue;
+
+      const flags = raw[i + 4];
+      if (waterFilter === 'with_water' && kind === 0 && (flags & 1) === 0) continue;
+      if (waterFilter === 'without_water' && (kind !== 0 || (flags & 1) !== 0)) continue;
+
+      const r = raw[i];
+      const c = raw[i + 1];
+      const clat = originLat + (r + 0.5) * latStep;
+      const clng = originLng + (c + 0.5) * lngStep;
+
+      const br = Math.floor((clat - originLat) / B);
+      const bc = Math.floor((clng - originLng) / B);
+
+      let covered = false;
+      for (let dr = -searchBuckets; dr <= searchBuckets && !covered; dr++) {
+        for (let dc = -searchBuckets; dc <= searchBuckets && !covered; dc++) {
+          const bucket = grid.get((br + dr + 500) * 1000 + (bc + dc + 500));
+          if (!bucket) continue;
+          for (let j = 0; j < bucket.length; j++) {
+            const h = bucket[j];
+            const dy = (h.lat - clat) * mPerLat;
+            const dx = (h.lng - clng) * mPerLng;
+            if (dy * dy + dx * dx <= rSq) {
+              covered = true;
+              break;
+            }
+          }
+        }
+      }
+
+      if (!covered) {
+        out.push(r, c, raw[i + 2], kind, flags);
+        if (kind === 2) nonResCount++;
+      }
+    }
+
+    return { cells: out, totalCount: out.length / 5, nonResCount };
+  }, [meshV2, activeHydrants, radiusMeters, showNonResPoles, waterFilter]);
+
+  const selectedRAIndex = useMemo(() => {
+    if (!selectedRAName || !meshV2?.raNames) return -1;
+    return meshV2.raNames.indexOf(selectedRAName);
+  }, [selectedRAName, meshV2]);
 
   // Polígonos visíveis de setores descobertos conforme o corte ativo (300m vs 500m)
   const visibleUncoveredSectors = useMemo(() => {
@@ -1346,10 +1562,55 @@ const CoverageDiagnosisModal = ({ isOpen, onClose, hidrantes = [], currentUser: 
                     ? 'bg-rose-950/80 text-rose-200 border-rose-500/50'
                     : 'bg-slate-800 text-slate-400 border-slate-700'
                 }`}
-                title="Mostrar ou ocultar os polígonos vermelhos das áreas urbanas descobertas"
+                title="Mostrar ou ocultar as manchas vermelhas das áreas descobertas"
               >
                 <span>Manchas Descobertas</span>
               </button>
+
+              {/* Seletor Motor v2 (Malha 100m + OSM) vs v1 (Setores IBGE) */}
+              {meshV2 && (
+                <div className="flex items-center bg-slate-900 rounded-lg p-0.5 border border-slate-700">
+                  <button
+                    type="button"
+                    onClick={() => setEngineMode('v2')}
+                    className={`px-2 py-1 rounded-md text-[11px] font-bold transition-colors cursor-pointer ${
+                      engineMode === 'v2'
+                        ? 'bg-rose-500/25 text-rose-200 border border-rose-500/50'
+                        : 'text-slate-400 hover:text-white'
+                    }`}
+                    title="Motor v2: Grade 100m + arruamento OSM + polos não-residenciais (recalcula em tempo real)"
+                  >
+                    Malha v2 (100m)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEngineMode('v1')}
+                    className={`px-2 py-1 rounded-md text-[11px] font-bold transition-colors cursor-pointer ${
+                      engineMode === 'v1'
+                        ? 'bg-cyan-500/25 text-cyan-200 border border-cyan-500/50'
+                        : 'text-slate-400 hover:text-white'
+                    }`}
+                    title="Motor v1: Apenas setores censitários urbanos IBGE inteiros"
+                  >
+                    Setores v1
+                  </button>
+                </div>
+              )}
+
+              {meshV2 && engineMode === 'v2' && (
+                <button
+                  type="button"
+                  onClick={() => setShowNonResPoles((v) => !v)}
+                  className={`flex items-center gap-1 px-2 py-1.5 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
+                    showNonResPoles
+                      ? 'bg-amber-950/80 text-amber-200 border-amber-500/50'
+                      : 'bg-slate-800 text-slate-400 border-slate-700'
+                  }`}
+                  title="Incluir polos não-residenciais (UnB, clubes, comércio, hospitais, indústrias)"
+                >
+                  <span>Polos Não-Res.</span>
+                </button>
+              )}
             </div>
 
             {/* Grupo 2: Satélite vs Mapa Limpo (Sugestão C) */}
@@ -1418,6 +1679,16 @@ const CoverageDiagnosisModal = ({ isOpen, onClose, hidrantes = [], currentUser: 
                 showPoints={true}
               />
 
+              {/* 1B. Malha Fina v2 (100m x 100m) em HTML5 Canvas */}
+              {meshV2 && (
+                <CanvasMeshV2Layer
+                  meshMeta={meshV2.meta}
+                  uncoveredCells={uncoveredMeshResult.cells}
+                  selectedRAIndex={selectedRAIndex}
+                  visible={showUncoveredPolygons && engineMode === 'v2'}
+                />
+              )}
+
               {/* 2. Perímetro Oficial da RA Selecionada (Onde começa e termina a cidade/RA) */}
               {selectedRA && selectedRA.rings?.length > 0 && (
                 <Polygon
@@ -1433,8 +1704,9 @@ const CoverageDiagnosisModal = ({ isOpen, onClose, hidrantes = [], currentUser: 
                 />
               )}
 
-              {/* 3. Polígonos das Áreas Urbanas Descobertas (Onde começa e termina cada mancha) */}
+              {/* 3. Polígonos das Áreas Urbanas Descobertas (Motor v1 ou contorno da localidade selecionada no v2) */}
               {showUncoveredPolygons &&
+                (engineMode === 'v1' || !meshV2) &&
                 visibleUncoveredSectors.map((sec) => {
                   const isInSelectedLocality =
                     selectedLocality && selectedLocality.sectorIds.includes(sec.id);
@@ -1571,8 +1843,18 @@ const CoverageDiagnosisModal = ({ isOpen, onClose, hidrantes = [], currentUser: 
               </span>
               <span className="flex items-center gap-1.5">
                 <span className="w-3 h-3 rounded-sm bg-rose-500/55 border border-rose-400 inline-block" />
-                <span>Descoberto (c/ indício rede)</span>
+                <span>
+                  {engineMode === 'v2' && meshV2
+                    ? 'Área urbana/condomínio descoberta'
+                    : 'Descoberto (c/ indício rede)'}
+                </span>
               </span>
+              {engineMode === 'v2' && meshV2 && showNonResPoles && (
+                <span className="flex items-center gap-1.5">
+                  <span className="w-3 h-3 rounded-sm bg-amber-500/55 border border-amber-400 inline-block" />
+                  <span>Polo Não-Res. (UnB/Clubes/Com.)</span>
+                </span>
+              )}
               <span className="flex items-center gap-1.5">
                 <span className="w-3 h-3 rounded-sm bg-purple-500/55 border border-purple-400 inline-block" />
                 <span>Descoberto (s/ rede censo)</span>
@@ -1581,6 +1863,11 @@ const CoverageDiagnosisModal = ({ isOpen, onClose, hidrantes = [], currentUser: 
                 <span className="w-3.5 h-0 border-t-2 border-dashed border-cyan-400 inline-block" />
                 <span>Limite RA</span>
               </span>
+              {engineMode === 'v2' && meshV2 && (
+                <span className="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700 text-rose-300 font-bold">
+                  {(uncoveredMeshResult.totalCount * 0.01).toFixed(1)} km² descobertos ({radiusMeters}m)
+                </span>
+              )}
             </div>
 
             {/* Card Detalhado da Seleção Atual (RA ou Bairro) */}
