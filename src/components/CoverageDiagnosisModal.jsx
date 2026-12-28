@@ -250,7 +250,7 @@ const CanvasMeshV2Layer = ({ meshMeta, uncoveredCells, selectedRAIndex, visible 
           const pt = m.latLngToContainerPoint([lat, lng]);
 
           const isDimmed = selRa >= 0 && raIdx !== selRa;
-          const alpha = isDimmed ? 0.11 : selRa >= 0 ? 0.46 : 0.36;
+          const alpha = isDimmed ? 0.26 : selRa >= 0 ? 0.50 : 0.44;
 
           if (kind === 2) {
             ctx.fillStyle = `rgba(245, 158, 11, ${alpha})`; // Âmbar: Polo Não-Residencial

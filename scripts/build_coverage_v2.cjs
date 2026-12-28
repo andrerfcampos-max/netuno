@@ -17,6 +17,7 @@ const path = require('path');
 
 const CACHE_DIR = path.join(__dirname, '..', '.sniper_estado');
 const OSM_CACHE_FILE = path.join(CACHE_DIR, 'osm_df_urban_v2_cache.json');
+const OSM_BUILDINGS_CACHE = path.join(CACHE_DIR, 'osm_df_buildings_v2_cache.json');
 const BASE_DIAG_FILE = path.join(__dirname, '..', 'public', 'data', 'diagnostico_cobertura_df.json');
 const HYDRANTS_FILE = path.join(__dirname, '..', 'public', 'hidrantes_df_oficial.json');
 const OUT_FILE = path.join(__dirname, '..', 'public', 'data', 'diagnostico_malha_v2.json');
@@ -95,27 +96,55 @@ async function fetchOverpass(query, label) {
 }
 
 async function loadOsmData() {
+  let base;
+  const bbox = `${ORIGIN_LAT},${ORIGIN_LNG},${MAX_LAT},${MAX_LNG}`;
   if (fs.existsSync(OSM_CACHE_FILE)) {
     console.log(`[Cache] Usando cache OSM em ${OSM_CACHE_FILE}`);
-    return JSON.parse(fs.readFileSync(OSM_CACHE_FILE, 'utf8'));
+    base = JSON.parse(fs.readFileSync(OSM_CACHE_FILE, 'utf8'));
+  } else {
+    const streets = await fetchOverpass(
+      `[out:json][timeout:90];(way["highway"~"^(residential|living_street|unclassified)$"](${bbox}););out geom;`,
+      'Vias urbanas e condomínios (incl. unclassified)'
+    );
+    const areas = await fetchOverpass(
+      `[out:json][timeout:90];(way["landuse"~"^(residential|commercial|industrial|retail|institutional|recreation_ground)$"](${bbox});way["amenity"~"^(university|hospital|college|school)$"](${bbox});way["leisure"~"^(sports_centre|stadium)$"](${bbox}););out geom;`,
+      'Polígonos urbanos e polos não-residenciais'
+    );
+    fs.mkdirSync(CACHE_DIR, { recursive: true });
+    base = { fetchedAt: new Date().toISOString(), streets, areas };
+    fs.writeFileSync(OSM_CACHE_FILE, JSON.stringify(base));
+    console.log(`[Cache] Salvo em ${OSM_CACHE_FILE}`);
   }
 
-  const bbox = `${ORIGIN_LAT},${ORIGIN_LNG},${MAX_LAT},${MAX_LNG}`;
-  const streets = await fetchOverpass(
-    `[out:json][timeout:90];(way["highway"~"^(residential|living_street|unclassified)$"](${bbox}););out geom;`,
-    'Vias urbanas e condomínios (incl. unclassified)'
-  );
+  let extra;
+  if (fs.existsSync(OSM_BUILDINGS_CACHE)) {
+    console.log(`[Cache] Usando cache de edificações em ${OSM_BUILDINGS_CACHE}`);
+    extra = JSON.parse(fs.readFileSync(OSM_BUILDINGS_CACHE, 'utf8'));
+  } else {
+    // Busca edificações em 2 faixas (Sul e Norte do DF) para evitar timeout na Overpass
+    const midLat = -15.79;
+    const bSul = await fetchOverpass(
+      `[out:json][timeout:120];way["building"](${ORIGIN_LAT},${ORIGIN_LNG},${midLat},${MAX_LNG});out center qt;`,
+      'Edificações OSM (Faixa Sul DF)'
+    );
+    const bNorte = await fetchOverpass(
+      `[out:json][timeout:120];way["building"](${midLat},${ORIGIN_LNG},${MAX_LAT},${MAX_LNG});out center qt;`,
+      'Edificações OSM (Faixa Norte DF)'
+    );
+    const poles = await fetchOverpass(
+      `[out:json][timeout:60];(way["amenity"~"^(arts_centre|conference_centre|community_centre|public_building|courthouse|fire_station|police|townhall)$"](${bbox});way["tourism"="museum"](${bbox}););out geom;`,
+      'Polos públicos, culturais e convenções (CCBB, CICB, órgãos)'
+    );
+    extra = { buildings: [...bSul, ...bNorte], poles };
+    fs.writeFileSync(OSM_BUILDINGS_CACHE, JSON.stringify(extra));
+    console.log(`[Cache] Edificações/polos salvos em ${OSM_BUILDINGS_CACHE}`);
+  }
 
-  const areas = await fetchOverpass(
-    `[out:json][timeout:90];(way["landuse"~"^(residential|commercial|industrial|retail|institutional|recreation_ground)$"](${bbox});way["amenity"~"^(university|hospital|college|school)$"](${bbox});way["leisure"~"^(sports_centre|stadium)$"](${bbox}););out geom;`,
-    'Polígonos urbanos e polos não-residenciais'
-  );
-
-  fs.mkdirSync(CACHE_DIR, { recursive: true });
-  const payload = { fetchedAt: new Date().toISOString(), streets, areas };
-  fs.writeFileSync(OSM_CACHE_FILE, JSON.stringify(payload));
-  console.log(`[Cache] Salvo em ${OSM_CACHE_FILE}`);
-  return payload;
+  return {
+    streets: base.streets || [],
+    areas: [...(base.areas || []), ...(extra.poles || [])],
+    buildings: extra.buildings || []
+  };
 }
 
 async function main() {
@@ -202,12 +231,28 @@ async function main() {
     }
   }
 
+  // 2B. Rasterizar edificações (way["building"])
+  console.log(`[Malha] Processando ${(osm.buildings || []).length} edificações...`);
+  for (const b of osm.buildings || []) {
+    const center = b.center;
+    if (!center) continue;
+    const lat = center.lat, lng = center.lon;
+    if (lat < ORIGIN_LAT || lat > MAX_LAT || lng < ORIGIN_LNG || lng > MAX_LNG) continue;
+    const [r, c] = toCell(lat, lng);
+    const cell = ensureCell(r, c);
+    cell.buildingHits = (cell.buildingHits || 0) + 1;
+    const bType = b.tags?.building || '';
+    if (/^(commercial|industrial|retail|public|civic|university|hospital|school|church|office|warehouse|hotel)$/i.test(bType)) {
+      cell.hasNonResBuilding = true;
+    }
+  }
+
   // 3. Filtrar ruído rural isolado:
-  //    - Polígono urbano/polo ou rua forte (residential/living_street/com nome) com >= 3 vizinhos em 5x5 (~200m)
+  //    - Polígono urbano/polo, >= 2 edificações, edificação institucional/comercial, ou rua forte com vizinhos
   //    - Via unclassified sem nome: exige >= 6 células vizinhas em 5x5 (só passa arruamento de condomínio, nunca estrada rural)
   const validCells = new Map();
   for (const [k, cell] of cells) {
-    if (cell.hasResLanduse || cell.hasNonResLanduse) {
+    if (cell.hasResLanduse || cell.hasNonResLanduse || (cell.buildingHits || 0) >= 2 || cell.hasNonResBuilding) {
       validCells.set(k, cell);
       continue;
     }
@@ -228,6 +273,49 @@ async function main() {
     }
   }
   console.log(`[Malha] Células filtradas: ${validCells.size} (de ${cells.size} brutas)`);
+
+  // 3B. Fechamento morfológico de buracos internos (célula vazia cercada por >= 6 células ocupadas em 3x3)
+  const holeCandidates = new Set();
+  for (const cell of validCells.values()) {
+    for (let dr = -1; dr <= 1; dr++) {
+      for (let dc = -1; dc <= 1; dc++) {
+        if (dr === 0 && dc === 0) continue;
+        const hk = cellKey(cell.row + dr, cell.col + dc);
+        if (!validCells.has(hk)) holeCandidates.add(hk);
+      }
+    }
+  }
+  let filledHoles = 0;
+  for (const hk of holeCandidates) {
+    const [hr, hc] = hk.split(',').map(Number);
+    let occ = 0, resVotes = 0, nonResVotes = 0;
+    for (let dr = -1; dr <= 1; dr++) {
+      for (let dc = -1; dc <= 1; dc++) {
+        if (dr === 0 && dc === 0) continue;
+        const nb = validCells.get(cellKey(hr + dr, hc + dc));
+        if (nb) {
+          occ++;
+          if (nb.hasNonResLanduse && !nb.hasResLanduse && !nb.hasStrongStreet) nonResVotes++;
+          else resVotes++;
+        }
+      }
+    }
+    if (occ >= 6) {
+      validCells.set(hk, {
+        row: hr,
+        col: hc,
+        streetHits: 0,
+        hasResLanduse: resVotes >= nonResVotes,
+        hasNonResLanduse: nonResVotes > resVotes,
+        hasStrongStreet: resVotes >= nonResVotes,
+        sectorIdx: -1,
+        raIdx: -1,
+        hasWater: false
+      });
+      filledHoles++;
+    }
+  }
+  console.log(`[Malha] Fechamento morfológico: +${filledHoles} buracos internos preenchidos`);
 
   // 4. Associar células às RAs e aos Setores IBGE conhecidos
   for (const cell of validCells.values()) {
