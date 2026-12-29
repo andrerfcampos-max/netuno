@@ -591,6 +591,10 @@ syncPreferences({ filters: newFilters });
     return Boolean(activeFilters?.ra && activeFilters.ra.trim() !== '');
   }, [activeFilters?.ra]);
 
+  const canPlotAllCities = useMemo(() => {
+    return activeFilters?.status === 'Não Cadastrado';
+  }, [activeFilters?.status]);
+
   const mapHidrantes = useMemo(() => {
     // REGRA DE EXCLUSIVIDADE MÚTUA ESTREITA:
     // Se a Rota de Missão estiver ativa no mapa, o mapa plota ESTRITAMENTE os hidrantes da missão ativa (concluídos e faltantes).
@@ -611,7 +615,7 @@ syncPreferences({ filters: newFilters });
     }
 
     // MODO EXPLORAÇÃO / FILTROS GERAIS:
-    let list = isCitySelected ? [...filteredList] : [];
+    let list = (isCitySelected || canPlotAllCities) ? [...filteredList] : [];
 
     if (mapCenterPosition) {
       const alreadyInList = list.some(h => 
@@ -624,7 +628,7 @@ syncPreferences({ filters: newFilters });
       }
     }
     return list;
-  }, [isCitySelected, mapCenterPosition, filteredList, isRouteActiveOnMap, allMissionRouteHydrants]);
+  }, [isCitySelected, canPlotAllCities, mapCenterPosition, filteredList, isRouteActiveOnMap, allMissionRouteHydrants]);
 
   // Suporte a abertura direta de modais e deep links de hidrante (?hid=...) via URL parameter
   useEffect(() => {
@@ -3891,7 +3895,7 @@ syncPreferences({ filters: filters });
                 window.scrollTo({ top: 0, behavior: 'smooth' });
               }}
               activeView={activeView}
-              isCitySelected={isCitySelected}
+              isCitySelected={isCitySelected || canPlotAllCities}
               selectedCity={activeFilters.ra || ''}
               hasFilter={Boolean(isCitySelected || hasSecondaryFilter)}
               isRouteActiveOnMap={isRouteActiveOnMap}
