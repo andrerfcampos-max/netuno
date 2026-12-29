@@ -5,6 +5,7 @@ import { fixEncoding } from '../utils/textUtils';
 import { isHydrantSelected } from '../utils/geoUtils';
 import { openStreetView } from '../utils/streetViewUtils';
 import { parseDateToTimestamp, getHydrantVistoriaDate, formatDateOnly } from '../utils/dateUtils';
+import { isUnregisteredHydrant } from '../utils/hydrantStatusUtils';
 
 const DataTable = ({ data, onCenterMap, onInspect, onEdit, onEditInspection, selectedMissionIds = [], onToggleMission, onSelectAllMission, currentUser, onOpenInspectionHistory, selectedCity = '' }) => {
   const [sortConfig, setSortConfig] = useState({ key: 'datHoraUltimaVistoria', direction: 'descending' });
@@ -104,7 +105,7 @@ const DataTable = ({ data, onCenterMap, onInspect, onEdit, onEditInspection, sel
         if (header === 'Código') {
           val = row['nomHidrante'] || row['codHidrante'];
         } else if (header === 'Status') {
-          val = row.flgAtivo ? 'OPERANTE' : 'INOPERANTE';
+          val = isUnregisteredHydrant(row) ? 'NÃO CADASTRADO' : (row.flgAtivo ? 'OPERANTE' : 'INOPERANTE');
         } else if (header === 'Coordenadas Geográficas') {
           val = `${Number(row.numLatitude).toFixed(6)}, ${Number(row.numLongitude).toFixed(6)}`;
         } else if (header === 'Link Maps') {
@@ -250,11 +251,13 @@ const DataTable = ({ data, onCenterMap, onInspect, onEdit, onEditInspection, sel
                     </div>
 
                     <span className={`px-1.5 py-0.5 rounded-full text-[9px] font-black tracking-wider uppercase shadow-sm border shrink-0 ${
-                      h.flgAtivo 
-                        ? 'bg-emerald-950/70 text-emerald-400 border-emerald-500/50' 
-                        : 'bg-red-950/70 text-red-400 border-red-500/50'
+                      isUnregisteredHydrant(h)
+                        ? 'bg-amber-950/80 text-amber-300 border-amber-500/50'
+                        : h.flgAtivo 
+                          ? 'bg-emerald-950/70 text-emerald-400 border-emerald-500/50' 
+                          : 'bg-red-950/70 text-red-400 border-red-500/50'
                     }`}>
-                      ● {h.flgAtivo ? 'OPERANTE' : 'INOPERANTE'}
+                      ● {isUnregisteredHydrant(h) ? 'NÃO CADASTRADO' : (h.flgAtivo ? 'OPERANTE' : 'INOPERANTE')}
                     </span>
                   </div>
 
@@ -480,8 +483,12 @@ const DataTable = ({ data, onCenterMap, onInspect, onEdit, onEditInspection, sel
                     <td className="p-2 font-medium text-slate-200">{fixEncoding(h.nomHidrante || h.codHidrante)}</td>
                     <td className="p-2">{fixEncoding(h.dscLocalidade)}</td>
                     <td className="p-2">
-                      <span className={`px-2 py-1 rounded text-xs font-bold shadow-sm ${h.flgAtivo ? 'bg-green-900/50 text-green-400 border border-green-800' : 'bg-red-900/50 text-red-400 border border-red-800'}`}>
-                        {h.flgAtivo ? 'OPERANTE' : 'INOPERANTE'}
+                      <span className={`px-2 py-1 rounded text-xs font-bold shadow-sm ${
+                        isUnregisteredHydrant(h)
+                          ? 'bg-amber-900/50 text-amber-300 border border-amber-700'
+                          : h.flgAtivo ? 'bg-green-900/50 text-green-400 border border-green-800' : 'bg-red-900/50 text-red-400 border border-red-800'
+                      }`}>
+                        {isUnregisteredHydrant(h) ? 'NÃO CADASTRADO' : (h.flgAtivo ? 'OPERANTE' : 'INOPERANTE')}
                       </span>
                     </td>
                     <td className="p-2 font-mono text-xs">

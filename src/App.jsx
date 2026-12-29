@@ -27,6 +27,8 @@ const CityInspectionPlanningModal = lazyWithRetry(() => import('./components/Cit
 const BatchInspectionModal = lazyWithRetry(() => import('./components/BatchInspectionModal'));
 const CoverageDiagnosisModal = lazyWithRetry(() => import('./components/CoverageDiagnosisModal'));
 const DevFeedbackModal = lazyWithRetry(() => import('./components/DevFeedbackModal'));
+const ConfirmAtlasHydrantModal = lazyWithRetry(() => import('./components/ConfirmAtlasHydrantModal'));
+import { isUnregisteredHydrant } from './utils/hydrantStatusUtils';
 import { applyBatchInspection, buildHydrantIndex, normalizeHydrantCode, parseBatchDate, batchAuditId } from './utils/batchInspectionCore';
 import { logAuditEvent, getUnreadAuditCount, mergeAuditLogs } from './utils/auditLogger';
 import { loadPreloadedDatabase } from './utils/xlsxParser';
@@ -130,8 +132,12 @@ const getFilteredData = (filters = {}, dataList = []) => {
     });
   }
   if (filters.status && filters.status !== 'Todos') {
-    const isOperante = filters.status === 'Operante';
-    result = result.filter(h => h.flgAtivo === isOperante);
+    if (filters.status === 'Não Cadastrado') {
+      result = result.filter(h => isUnregisteredHydrant(h));
+    } else {
+      const isOperante = filters.status === 'Operante';
+      result = result.filter(h => !isUnregisteredHydrant(h) && h.flgAtivo === isOperante);
+    }
   }
   if (filters.problema && String(filters.problema).trim() !== '') {
     const targetProb = String(filters.problema).toUpperCase().trim();
@@ -223,6 +229,7 @@ syncPreferences({ activeView: view });
   const [isPhotoFullscreen, setIsPhotoFullscreen] = useState(false);
   const [inspectingHidrante, setInspectingHidrante] = useState(null);
   const [editingHydrante, setEditingHydrante] = useState(null);
+  const [confirmAtlasHydrant, setConfirmAtlasHydrant] = useState(null);
   const [historyHidrante, setHistoryHidrante] = useState(null);
   const [lastInspectedCoords, setLastInspectedCoords] = useState(null);
   const [mapCenterPosition, setMapCenterPosition] = useState(null);
@@ -1077,6 +1084,10 @@ syncPreferences({ filters: newFilters });
   };
 
   const handleInspect = (h) => {
+    if (isUnregisteredHydrant(h)) {
+      setConfirmAtlasHydrant(h);
+      return;
+    }
     const isGestor = currentUser?.role === 'gestor' || currentUser?.role === 'admin';
     if (isGestor) {
       setInspectingHidrante({ ...h, _isEditing: false });
@@ -1881,8 +1892,12 @@ syncPreferences({ filters: newFilters });
       });
     }
     if (activeFilters.status && activeFilters.status !== 'Todos') {
-      const isOperante = activeFilters.status === 'Operante';
-      baseList = baseList.filter(h => h.flgAtivo === isOperante);
+      if (activeFilters.status === 'Não Cadastrado') {
+        baseList = baseList.filter(h => isUnregisteredHydrant(h));
+      } else {
+        const isOperante = activeFilters.status === 'Operante';
+        baseList = baseList.filter(h => !isUnregisteredHydrant(h) && h.flgAtivo === isOperante);
+      }
     }
     const problemas = new Set();
     baseList.forEach(h => {
@@ -2293,6 +2308,87 @@ syncPreferences({ filters: filters });
 
     setInspectingHidrante(null);
     toast.success('Vistoria revertida com sucesso! O hidrante voltou a ser pendente na rota.');
+  };
+
+  const completeAtlasVisitInMissionAndAdvance = (visitedHydrant, updatedEntity) => {
+    try {
+      if (!activeMissionId) return;
+      const currentM = missions.find(m => m.id === activeMissionId);
+      if (!currentM) return;
+
+      const curComp = (currentM.completedIds || []).map(x => String(x));
+      const newIds = [
+        visitedHydrant._internalId,
+        visitedHydrant.codHidrante,
+        visitedHydrant.nomHidrante,
+        updatedEntity?.codHidrante,
+        updatedEntity?.nomHidrante,
+      ].filter(Boolean).map(String);
+
+      const mergedComp = Array.from(new Set([...curComp, ...newIds]));
+      const updatedMission = {
+        ...currentM,
+        completedIds: mergedComp,
+        updatedAt: new Date().toISOString()
+      };
+
+      setMissions(prev => {
+        const updated = prev.map(m => m.id === updatedMission.id ? updatedMission : m);
+        saveMissions(updated);
+        return updated;
+      });
+      syncMissionToCloud(updatedMission);
+
+      const compSet = new Set(mergedComp);
+      const nextId = (currentM.selectedIds || []).find(id => !compSet.has(String(id)));
+      if (nextId) {
+        const nextH = hidrantes.find(h =>
+          String(h._internalId) === String(nextId) ||
+          String(h.codHidrante) === String(nextId) ||
+          String(h.nomHidrante) === String(nextId)
+        );
+        if (nextH && nextH.numLatitude && nextH.numLongitude) {
+          setMapCenterPosition([nextH.numLatitude, nextH.numLongitude]);
+          setSelectedHydrant(nextH);
+        }
+      } else {
+        toast.info('Todos os hidrantes desta missão foram visitados!');
+      }
+    } catch (err) {
+      console.warn('Erro ao avançar missão após constatação Atlas:', err);
+    }
+  };
+
+  const handleConfirmAtlasRegister = (promotedHydrant) => {
+    const nowStr = new Date().toLocaleString('pt-BR');
+    const entity = {
+      ...promotedHydrant,
+      datHoraVistoria: nowStr,
+      datHoraUltimaVistoria: nowStr,
+      vistoriadorNome: currentUser?.name || currentUser?.matricula || 'CBMDF',
+      ultimaAtualizacao: new Date().toISOString(),
+    };
+    handleSaveEdit(entity);
+    completeAtlasVisitInMissionAndAdvance(promotedHydrant, entity);
+    setConfirmAtlasHydrant(null);
+    toast.success(`Hidrante ${entity.nomHidrante} cadastrado no Netuno! Avançando para o próximo.`);
+  };
+
+  const handleMarkAtlasNotFound = (targetHydrant) => {
+    const nowStr = new Date().toLocaleString('pt-BR');
+    const entity = {
+      ...targetHydrant,
+      flgAtivo: false,
+      status: 'Não Encontrado',
+      classificacao: 'nao_encontrado',
+      origem: 'ATLAS_CAESB_NAO_ENCONTRADO',
+      dscObservacao: `Não localizado em campo em ${nowStr} (${targetHydrant.codHidrante})`,
+      ultimaAtualizacao: new Date().toISOString(),
+    };
+    handleSaveEdit(entity);
+    completeAtlasVisitInMissionAndAdvance(targetHydrant, entity);
+    setConfirmAtlasHydrant(null);
+    toast.info(`Marcado como não encontrado (${targetHydrant.codHidrante}). Avançando para o próximo.`);
   };
 
   const handleSaveEdit = (updatedHidrante) => {
@@ -2890,6 +2986,19 @@ syncPreferences({ filters: filters });
         </Suspense>
       )}
       
+      {confirmAtlasHydrant && (
+        <Suspense fallback={null}>
+          <ConfirmAtlasHydrantModal
+            isOpen={Boolean(confirmAtlasHydrant)}
+            hydrant={confirmAtlasHydrant}
+            allHydrants={hidrantes}
+            onClose={() => setConfirmAtlasHydrant(null)}
+            onConfirmRegister={handleConfirmAtlasRegister}
+            onMarkNotFound={handleMarkAtlasNotFound}
+          />
+        </Suspense>
+      )}
+
       {editingHydrante && (
         <Suspense fallback={null}>
           <EditHydrantModal 

@@ -24,11 +24,12 @@ L.Icon.Default.mergeOptions({
 
 // Resolução inteligente e unificada da data/status de vistoria
 import { getHydrantVistoriaDate, formatDateOnly } from '../utils/dateUtils';
+import { isUnregisteredHydrant } from '../utils/hydrantStatusUtils';
 export { getHydrantVistoriaDate };
 
 // Estilização dos Marcadores (Design Consistente com Desktop e Mobile - Alto Contraste Satélite)
-const createDivIcon = (isOperante, isSelected, isInspected, isMissionItem = false, missionOrder = null, isMissionCompleted = false, showPinCode = false, pinCode = '') => {
-  const statusColor = isOperante ? '#10b981' : '#ef4444'; // Verde Esmeralda ou Vermelho Sólido
+const createDivIcon = (isOperante, isSelected, isInspected, isMissionItem = false, missionOrder = null, isMissionCompleted = false, showPinCode = false, pinCode = '', isUnregistered = false) => {
+  const statusColor = isUnregistered ? '#f59e0b' : (isOperante ? '#10b981' : '#ef4444'); // Âmbar (Não Cadastrado), Verde Esmeralda ou Vermelho Sólido
   
   if (isInspected) {
     // SUPER-DESTAQUE quando o hidrante está com o painel aberto:
@@ -1310,7 +1311,7 @@ const MapComponent = ({
         <Marker 
           key={id} 
           position={[h.numLatitude, h.numLongitude]}
-          icon={createDivIcon(h.flgAtivo, isSelected, isCurrentActive, isMissionItem, missionOrder, isMissionCompleted, showPinCodes, pinCode)}
+          icon={createDivIcon(h.flgAtivo, isSelected, isCurrentActive, isMissionItem, missionOrder, isMissionCompleted, showPinCodes, pinCode, isUnregisteredHydrant(h))}
           zIndexOffset={isCurrentActive ? 3500 : (isMissionItem ? missionZIndex : (isSelected ? 800 : 100))}
           ref={(marker) => {
             if (marker) {
@@ -1596,6 +1597,10 @@ const MapComponent = ({
           <span className="w-2.5 h-2.5 sm:w-3 sm:h-3 rounded-full bg-[#ef4444] border border-white shadow-sm inline-block shrink-0"></span>
           <span className="text-red-400">Inoperante</span>
         </div>
+        <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+          <span className="w-2.5 h-2.5 sm:w-3 sm:h-3 rounded-full bg-[#f59e0b] border border-white shadow-sm inline-block shrink-0"></span>
+          <span className="text-amber-400">Não Cad.</span>
+        </div>
         {hasActiveRoute && (
           <>
             <div className="flex items-center gap-1 sm:gap-1.5 border-l border-slate-700 pl-1.5 sm:pl-2 shrink-0">
@@ -1686,11 +1691,13 @@ const MapComponent = ({
               {/* Badge de Status (Canto Superior Esquerdo) */}
               <div className="absolute top-1.5 left-1.5 z-20 pointer-events-none">
                 <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[9px] font-black tracking-wider border shadow-md backdrop-blur-md ${
-                  selectedHydrant.flgAtivo 
-                    ? 'bg-emerald-950/90 text-emerald-300 border-emerald-500/60' 
-                    : 'bg-red-950/90 text-red-300 border-red-500/60'
+                  isUnregisteredHydrant(selectedHydrant)
+                    ? 'bg-amber-950/90 text-amber-300 border-amber-500/60'
+                    : selectedHydrant.flgAtivo 
+                      ? 'bg-emerald-950/90 text-emerald-300 border-emerald-500/60' 
+                      : 'bg-red-950/90 text-red-300 border-red-500/60'
                 }`}>
-                  {selectedHydrant.flgAtivo ? '● OPERANTE' : '● INOPERANTE'}
+                  {isUnregisteredHydrant(selectedHydrant) ? '● NÃO CADASTRADO' : (selectedHydrant.flgAtivo ? '● OPERANTE' : '● INOPERANTE')}
                 </span>
               </div>
 
@@ -2020,11 +2027,13 @@ const MapComponent = ({
                   )
                 )}
                 <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-black tracking-wide border shadow-sm ${
-                  selectedHydrant.flgAtivo 
-                    ? 'bg-emerald-950/90 text-emerald-300 border-emerald-500/60' 
-                    : 'bg-red-950/90 text-red-300 border-red-500/60'
+                  isUnregisteredHydrant(selectedHydrant)
+                    ? 'bg-amber-950/90 text-amber-300 border-amber-500/60'
+                    : selectedHydrant.flgAtivo 
+                      ? 'bg-emerald-950/90 text-emerald-300 border-emerald-500/60' 
+                      : 'bg-red-950/90 text-red-300 border-red-500/60'
                 }`}>
-                  {selectedHydrant.flgAtivo ? '● OPERANTE' : '● INOPERANTE'}
+                  {isUnregisteredHydrant(selectedHydrant) ? '● NÃO CADASTRADO' : (selectedHydrant.flgAtivo ? '● OPERANTE' : '● INOPERANTE')}
                 </span>
                 <button 
                   onClick={handleCloseHydrant}
@@ -2277,11 +2286,13 @@ const MapComponent = ({
                   </span>
                   {selectedHydrant && (
                     <span className={`text-[10px] font-black px-2 py-0.5 rounded-full border uppercase tracking-wider shrink-0 ${
-                      (selectedHydrant.flgAtivo && selectedHydrant.status === 'Operante')
-                        ? 'bg-emerald-950/80 text-emerald-400 border-emerald-500/50'
-                        : 'bg-rose-950/80 text-rose-400 border-rose-500/50'
+                      isUnregisteredHydrant(selectedHydrant)
+                        ? 'bg-amber-950/80 text-amber-300 border-amber-500/50'
+                        : (selectedHydrant.flgAtivo && selectedHydrant.status === 'Operante')
+                          ? 'bg-emerald-950/80 text-emerald-400 border-emerald-500/50'
+                          : 'bg-rose-950/80 text-rose-400 border-rose-500/50'
                     }`}>
-                      {(selectedHydrant.flgAtivo && selectedHydrant.status === 'Operante') ? 'Operante' : 'Inoperante'}
+                      {isUnregisteredHydrant(selectedHydrant) ? 'Não Cadastrado' : ((selectedHydrant.flgAtivo && selectedHydrant.status === 'Operante') ? 'Operante' : 'Inoperante')}
                     </span>
                   )}
                 </div>

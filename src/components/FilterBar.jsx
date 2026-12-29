@@ -274,7 +274,7 @@ const FilterBar = ({ activeFilters, onFilterChange, regions, anos = [], problema
                   <label className="text-[11px] font-bold text-slate-300 uppercase tracking-wider mb-1 block">
                     Status Operacional
                   </label>
-                  <div className="grid grid-cols-3 gap-1">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-1">
                     <button 
                       type="button"
                       onClick={() => handleChange('status', 'Todos')}
@@ -308,6 +308,7 @@ const FilterBar = ({ activeFilters, onFilterChange, regions, anos = [], problema
                     >
                       ● Inop.
                     </button>
+                    <button type="button" onClick={() => handleChange("status", "Não Cadastrado")} className={`h-8 rounded-lg text-[10px] font-bold border transition-all truncate px-0.5 ${filters.status === "Não Cadastrado" ? "bg-amber-600 border-amber-500 text-white ring-1 ring-amber-400/30" : "bg-slate-800 border-slate-700 text-amber-400/80 hover:text-amber-300"}`} title="Hidrantes do Atlas CAESB não cadastrados">● Não Cad.</button>
                   </div>
                 </div>
 
@@ -516,8 +517,9 @@ const FilterBar = ({ activeFilters, onFilterChange, regions, anos = [], problema
                 onClick={() => handleChange('status', 'Inoperante')}
                 className={`flex-1 py-1.5 px-0.5 transition-colors truncate ${filters.status === 'Inoperante' ? 'bg-red-600 text-white font-bold' : 'text-slate-400 hover:text-slate-200'}`}
               >
-                Inoperantes
+                Inop.
               </button>
+              <button type="button" onClick={() => handleChange("status", "Não Cadastrado")} className={`flex-1 py-1.5 px-0.5 transition-colors truncate ${filters.status === "Não Cadastrado" ? "bg-amber-600 text-white font-bold" : "text-amber-400/80 hover:text-amber-300"}`} title="Hidrantes do Atlas CAESB ainda não cadastrados">Não Cad.</button>
             </div>
           </div>
 
