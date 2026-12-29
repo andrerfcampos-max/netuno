@@ -273,13 +273,7 @@ const CanvasMeshV2Layer = ({ meshMeta, uncoveredCells, selectedRAIndex, visible 
           const isDimmed = selRa >= 0 && raIdx !== selRa;
           const alpha = isDimmed ? 0.26 : selRa >= 0 ? 0.50 : 0.44;
 
-          if (kind === 2) {
-            ctx.fillStyle = `rgba(245, 158, 11, ${alpha})`; // Âmbar: Polo Não-Residencial
-          } else if (kind === 0 && (flags & 1) === 0) {
-            ctx.fillStyle = `rgba(168, 85, 247, ${alpha})`; // Roxo: Sem rede no censo
-          } else {
-            ctx.fillStyle = `rgba(239, 68, 68, ${alpha})`; // Vermelho: Área urbana/condomínio descoberta
-          }
+          ctx.fillStyle = `rgba(239, 68, 68, ${alpha})`; // Vermelho: Área descoberta
 
           ctx.fillRect(pt.x, pt.y, cellW, cellH);
         }
@@ -424,8 +418,8 @@ const CoverageDiagnosisModal = ({ isOpen, onClose, hidrantes = [], currentUser: 
   const [showCoverageRadius, setShowCoverageRadius] = useState(true);
   const [radiusMeters, setRadiusMeters] = useState(300); // 150 | 300 | 500
   const [showUncoveredPolygons, setShowUncoveredPolygons] = useState(true);
-  const [engineMode, setEngineMode] = useState('v2'); // 'v2' (Malha 100m + OSM) | 'v1' (Setores IBGE)
-  const [showNonResPoles, setShowNonResPoles] = useState(true);
+  const engineMode = 'v2';
+  const showNonResPoles = true;
   // Sugestão C: 'satellite' | 'clean' (padrão satélite, igual ao mapa principal)
   const [baseMap, setBaseMap] = useState('satellite');
 
@@ -846,8 +840,8 @@ const CoverageDiagnosisModal = ({ isOpen, onClose, hidrantes = [], currentUser: 
           const raName = meshV2.raNames?.[bestCell.raIdx] || 'DF';
           const title =
             bestCell.kind === 2
-              ? 'Polo Não-Residencial (Malha v2)'
-              : 'Mancha Urbana / Condomínio (Malha v2)';
+              ? 'Área Descoberta (Comércio / Equipamento Público)'
+              : 'Área Urbana Descoberta';
           setActiveTab('localities');
           setSelectedLocalityId(null);
           setSelectedRAName(raName);
@@ -1626,13 +1620,13 @@ const CoverageDiagnosisModal = ({ isOpen, onClose, hidrantes = [], currentUser: 
                 <div className="p-3 rounded-xl bg-slate-800/60 border border-slate-700 space-y-1.5 text-[11px]">
                   <div className="font-extrabold text-white uppercase">Como Ler o Mapa Exclusivo</div>
                   <p>
-                    <strong className="text-emerald-400">1. Círculos Verdes:</strong> Raio de atuação de cada hidrante operante (150 m, 300 m ou 500 m). Use o botão <em>Plotar Raio</em> no topo do mapa para ligar ou desligar.
+                    <strong className="text-emerald-400">1. Áreas Verdes:</strong> Área de cobertura de cada hidrante operante (150 m, 300 m ou 500 m). Use o botão no topo do mapa para ligar ou desligar.
                   </p>
                   <p>
-                    <strong className="text-cyan-300">2. Contorno Azul Tracejado:</strong> Delimita exatamente onde começa e onde termina a Região Administrativa selecionada.
+                    <strong className="text-rose-400">2. Áreas Vermelhas:</strong> Áreas urbanas descobertas, fora do raio de cobertura selecionado.
                   </p>
                   <p>
-                    <strong className="text-rose-400">3. Polígonos Vermelhos / Roxos:</strong> Delimitam as quadras/setores urbanos descobertos (vermelho = com indício de rede geral; roxo = sem rede geral identificada no censo).
+                    <strong className="text-cyan-300">3. Contorno Azul Tracejado:</strong> Delimita exatamente onde começa e onde termina a Região Administrativa selecionada.
                   </p>
                   <p>
                     <strong className="text-amber-300">4. Linhas Tracejadas Amarelas:</strong> Conectam a borda da área descoberta selecionada aos <strong>3 hidrantes operantes mais próximos</strong>, informando a distância real em metros.
@@ -1693,7 +1687,7 @@ const CoverageDiagnosisModal = ({ isOpen, onClose, hidrantes = [], currentUser: 
                 ))}
               </div>
 
-              {/* Mostrar/Ocultar manchas descobertas */}
+              {/* Mostrar/Ocultar áreas descobertas */}
               <button
                 type="button"
                 onClick={() => setShowUncoveredPolygons((v) => !v)}
@@ -1702,55 +1696,10 @@ const CoverageDiagnosisModal = ({ isOpen, onClose, hidrantes = [], currentUser: 
                     ? 'bg-rose-950/80 text-rose-200 border-rose-500/50'
                     : 'bg-slate-800 text-slate-400 border-slate-700'
                 }`}
-                title="Mostrar ou ocultar as manchas vermelhas das áreas descobertas"
+                title="Mostrar ou ocultar as áreas descobertas em vermelho"
               >
-                <span>Manchas Descobertas</span>
+                <span>Áreas Descobertas</span>
               </button>
-
-              {/* Seletor Motor v2 (Malha 100m + OSM) vs v1 (Setores IBGE) */}
-              {meshV2 && (
-                <div className="flex items-center bg-slate-900 rounded-lg p-0.5 border border-slate-700">
-                  <button
-                    type="button"
-                    onClick={() => setEngineMode('v2')}
-                    className={`px-2 py-1 rounded-md text-[11px] font-bold transition-colors cursor-pointer ${
-                      engineMode === 'v2'
-                        ? 'bg-rose-500/25 text-rose-200 border border-rose-500/50'
-                        : 'text-slate-400 hover:text-white'
-                    }`}
-                    title="Motor v2: Grade 100m + arruamento OSM + polos não-residenciais (recalcula em tempo real)"
-                  >
-                    Malha v2 (100m)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setEngineMode('v1')}
-                    className={`px-2 py-1 rounded-md text-[11px] font-bold transition-colors cursor-pointer ${
-                      engineMode === 'v1'
-                        ? 'bg-cyan-500/25 text-cyan-200 border border-cyan-500/50'
-                        : 'text-slate-400 hover:text-white'
-                    }`}
-                    title="Motor v1: Apenas setores censitários urbanos IBGE inteiros"
-                  >
-                    Setores v1
-                  </button>
-                </div>
-              )}
-
-              {meshV2 && engineMode === 'v2' && (
-                <button
-                  type="button"
-                  onClick={() => setShowNonResPoles((v) => !v)}
-                  className={`flex items-center gap-1 px-2 py-1.5 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
-                    showNonResPoles
-                      ? 'bg-amber-950/80 text-amber-200 border-amber-500/50'
-                      : 'bg-slate-800 text-slate-400 border-slate-700'
-                  }`}
-                  title="Incluir polos não-residenciais (UnB, clubes, comércio, hospitais, indústrias)"
-                >
-                  <span>Polos Não-Res.</span>
-                </button>
-              )}
             </div>
 
             {/* Grupo 2: Satélite vs Mapa Limpo (Sugestão C) */}
@@ -1994,31 +1943,17 @@ const CoverageDiagnosisModal = ({ isOpen, onClose, hidrantes = [], currentUser: 
             <div className="pointer-events-auto bg-slate-950/90 backdrop-blur-md border border-slate-700/80 rounded-xl px-3 py-2 shadow-xl text-[10px] text-slate-200 flex flex-wrap items-center gap-x-3 gap-y-1">
               <span className="flex items-center gap-1.5">
                 <span className="w-3 h-3 rounded-full bg-emerald-500/35 border border-emerald-400 inline-block" />
-                <span>Coberto (Raio {radiusMeters}m)</span>
+                <span>Área de Cobertura (Raio {radiusMeters}m)</span>
               </span>
               <span className="flex items-center gap-1.5">
                 <span className="w-3 h-3 rounded-sm bg-rose-500/55 border border-rose-400 inline-block" />
-                <span>
-                  {engineMode === 'v2' && meshV2
-                    ? 'Área urbana/condomínio descoberta'
-                    : 'Descoberto (c/ indício rede)'}
-                </span>
-              </span>
-              {engineMode === 'v2' && meshV2 && showNonResPoles && (
-                <span className="flex items-center gap-1.5">
-                  <span className="w-3 h-3 rounded-sm bg-amber-500/55 border border-amber-400 inline-block" />
-                  <span>Polo Não-Res. (UnB/Clubes/Com.)</span>
-                </span>
-              )}
-              <span className="flex items-center gap-1.5">
-                <span className="w-3 h-3 rounded-sm bg-purple-500/55 border border-purple-400 inline-block" />
-                <span>Descoberto (s/ rede censo)</span>
+                <span>Área Descoberta</span>
               </span>
               <span className="flex items-center gap-1.5">
                 <span className="w-3.5 h-0 border-t-2 border-dashed border-cyan-400 inline-block" />
-                <span>Limite RA</span>
+                <span>Limite da RA</span>
               </span>
-              {engineMode === 'v2' && meshV2 && (
+              {meshV2 && (
                 <span className="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700 text-rose-300 font-bold">
                   {(uncoveredMeshResult.totalCount * 0.01).toFixed(1)} km² descobertos ({radiusMeters}m)
                 </span>
