@@ -645,7 +645,7 @@ async function acquireLock() {
 function pendingStateFiles() {
   if (!fs.existsSync(STATE_DIR)) return [];
   return fs.readdirSync(STATE_DIR).filter(f => f.endsWith('.json')).map(f => path.join(STATE_DIR, f))
-    .filter(f => { try { return JSON.parse(fs.readFileSync(f, 'utf8')).fase !== 'concluido'; } catch (e) { return false; } })
+    .filter(f => { try { const d = JSON.parse(fs.readFileSync(f, 'utf8')); return Boolean(d && d.fase && d.opts && d.fase !== 'concluido'); } catch (e) { return false; } })
     .sort((a, b) => fs.statSync(a).mtimeMs - fs.statSync(b).mtimeMs);
 }
 

@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useMemo } from 'react';
-import { X, CheckCircle2, MapPin, Navigation, AlertTriangle, ArrowRight, EyeOff, Droplets } from 'lucide-react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { X, CheckCircle2, Navigation, ArrowRight, EyeOff, Droplets, Camera, Image as ImageIcon, Trash2 } from 'lucide-react';
 import { suggestNextOfficialCode } from '../utils/hydrantStatusUtils';
 import { getHydrantPhoto } from '../utils/hydrantPhotoUtils';
 
@@ -22,6 +22,9 @@ const ConfirmAtlasHydrantModal = ({
   const [diametro, setDiametro] = useState('');
   const [isOperante, setIsOperante] = useState(true);
   const [obs, setObs] = useState('');
+  const [fotoPerfil, setFotoPerfil] = useState('');
+  const cameraInputRef = useRef(null);
+  const galleryInputRef = useRef(null);
 
   useEffect(() => {
     if (isOpen && hydrant) {
@@ -31,12 +34,41 @@ const ConfirmAtlasHydrantModal = ({
       setDiametro(hydrant.diametro || '');
       setIsOperante(true);
       setObs('');
+      setFotoPerfil(hydrant.fotoPerfil || getHydrantPhoto(hydrant) || '');
     }
   }, [isOpen, hydrant, suggestedCode]);
 
   if (!isOpen || !hydrant) return null;
 
-  const photoUrl = getHydrantPhoto(hydrant);
+  const handleImageUpload = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement('canvas');
+        const MAX_SIZE = 800;
+        let width = img.width;
+        let height = img.height;
+        if (width > height && width > MAX_SIZE) {
+          height *= MAX_SIZE / width;
+          width = MAX_SIZE;
+        } else if (height >= width && height > MAX_SIZE) {
+          width *= MAX_SIZE / height;
+          height = MAX_SIZE;
+        }
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, width, height);
+        setFotoPerfil(canvas.toDataURL('image/jpeg', 0.65));
+      };
+      img.src = event.target.result;
+    };
+    reader.readAsDataURL(file);
+    e.target.value = '';
+  };
 
   const handleSubmit = (e) => {
     e.preventDefault();
@@ -51,6 +83,7 @@ const ConfirmAtlasHydrantModal = ({
       pontoReferencia: pontoReferencia.trim(),
       dscPontoReferencia: pontoReferencia.trim(),
       diametro: diametro.trim(),
+      fotoPerfil: fotoPerfil || hydrant.fotoPerfil || '',
       flgAtivo: isOperante,
       status: isOperante ? 'Operante' : 'Inoperante',
       classificacao: 'cadastrado',
@@ -93,15 +126,25 @@ const ConfirmAtlasHydrantModal = ({
         </div>
 
         <form onSubmit={handleSubmit} className="p-4 space-y-3.5">
-          {/* Foto de Perfil (se disponível) + Coordenadas */}
+          {/* Foto de Perfil (Sniper ou Câmera em Campo) + Coordenadas */}
           <div className="flex gap-3 bg-slate-800/60 border border-slate-700/80 rounded-xl p-2.5 items-center">
-            {photoUrl && (
-              <img
-                src={photoUrl}
-                alt={hydrant.codHidrante}
-                onError={(e) => { e.currentTarget.style.display = 'none'; }}
-                className="w-16 h-20 object-cover rounded-lg border border-slate-600 shrink-0"
-              />
+            {fotoPerfil && (
+              <div className="relative shrink-0">
+                <img
+                  src={fotoPerfil}
+                  alt={hydrant.codHidrante}
+                  onError={(e) => { e.currentTarget.style.display = 'none'; }}
+                  className="w-16 h-20 object-cover rounded-lg border border-slate-600"
+                />
+                <button
+                  type="button"
+                  onClick={() => setFotoPerfil('')}
+                  className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-red-600 hover:bg-red-500 text-white flex items-center justify-center shadow"
+                  title="Remover foto"
+                >
+                  <Trash2 className="w-3 h-3" />
+                </button>
+              </div>
             )}
             <div className="min-w-0 flex-1 text-xs space-y-1">
               <div className="font-bold text-slate-200">{hydrant.dscLocalidade}</div>
@@ -114,13 +157,44 @@ const ConfirmAtlasHydrantModal = ({
                   CAESB: {hydrant.caesbNotes}
                 </div>
               )}
-              <button
-                type="button"
-                onClick={() => window.open(`https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${hydrant.numLatitude},${hydrant.numLongitude}`, '_blank')}
-                className="inline-flex items-center gap-1 text-[11px] text-cyan-400 hover:text-cyan-300 font-semibold mt-0.5"
-              >
-                <Navigation className="w-3 h-3" /> Ver no Street View
-              </button>
+              <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                <button
+                  type="button"
+                  onClick={() => window.open(`https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${hydrant.numLatitude},${hydrant.numLongitude}`, '_blank')}
+                  className="inline-flex items-center gap-1 text-[11px] text-cyan-400 hover:text-cyan-300 font-semibold"
+                >
+                  <Navigation className="w-3 h-3" /> Street View
+                </button>
+                <button
+                  type="button"
+                  onClick={() => cameraInputRef.current?.click()}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-700/70 hover:bg-emerald-600 text-white text-[11px] font-bold transition-colors cursor-pointer"
+                >
+                  <Camera className="w-3 h-3" /> {fotoPerfil ? 'Trocar Foto' : 'Tirar Foto'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => galleryInputRef.current?.click()}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-700 hover:bg-slate-600 text-slate-200 text-[11px] font-bold transition-colors cursor-pointer"
+                >
+                  <ImageIcon className="w-3 h-3 text-cyan-400" /> Galeria
+                </button>
+              </div>
+              <input
+                type="file"
+                accept="image/*"
+                capture="environment"
+                ref={cameraInputRef}
+                onChange={handleImageUpload}
+                className="hidden"
+              />
+              <input
+                type="file"
+                accept="image/*"
+                ref={galleryInputRef}
+                onChange={handleImageUpload}
+                className="hidden"
+              />
             </div>
           </div>
 
