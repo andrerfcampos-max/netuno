@@ -378,24 +378,24 @@ function createNearestHydrantIcon(rank, code, distMeters) {
 }
 
 function createAreaLabelIcon(title, subtitle, hasWater) {
-  const borderColor = hasWater ? '#fb7185' : '#c084fc';
+  const accent = hasWater ? '#22d3ee' : '#c084fc';
   return L.divIcon({
     className: 'coverage-area-label-icon',
     html: `
       <div style="
         transform:translate(-50%,-50%);
-        background:rgba(15,23,42,0.92);
-        border:1.5px solid ${borderColor};
-        border-radius:8px;
-        padding:4px 8px;
-        color:#fff;
+        background:rgba(2,6,23,0.97);
+        border:2px solid ${accent};
+        border-radius:10px;
+        padding:6px 11px;
+        color:#ffffff;
         text-align:center;
         white-space:nowrap;
-        box-shadow:0 4px 14px rgba(0,0,0,0.7);
+        box-shadow:0 8px 24px rgba(0,0,0,0.92), 0 0 0 2px rgba(2,6,23,0.85);
         pointer-events:none;
       ">
-        <div style="font-size:11px;font-weight:800;color:#fecdd3;line-height:1.2;">${title}</div>
-        <div style="font-size:9.5px;font-weight:600;color:#cbd5e1;margin-top:1px;">${subtitle}</div>
+        <div style="font-size:12px;font-weight:900;color:#ffffff;line-height:1.25;letter-spacing:0.01em;">${title}</div>
+        <div style="font-size:10px;font-weight:700;color:#67e8f9;margin-top:2px;">${subtitle}</div>
       </div>
     `,
     iconSize: [0, 0],
@@ -435,6 +435,7 @@ const CoverageDiagnosisModal = ({ isOpen, onClose, hidrantes = [], currentUser: 
   const [clickedArea, setClickedArea] = useState(null);
   const [cameraBounds, setCameraBounds] = useState(DF_DEFAULT_BOUNDS);
   const [cameraTrigger, setCameraTrigger] = useState(0);
+  const listContainerRef = useRef(null);
 
   // Carrega os datasets estáticos sob demanda apenas quando o modal abre
   const fetchDataset = useCallback(async () => {
@@ -813,6 +814,9 @@ const CoverageDiagnosisModal = ({ isOpen, onClose, hidrantes = [], currentUser: 
           if (sec.rings?.[0] && isPointInRing(lat, lng, sec.rings[0])) {
             const parentLoc = localityBySectorId.get(sec.id);
             if (parentLoc) {
+              setActiveTab('localities');
+              setSearchTerm('');
+              setRaFilter('');
               handleSelectLocality(parentLoc, false);
               return;
             }
@@ -844,6 +848,7 @@ const CoverageDiagnosisModal = ({ isOpen, onClose, hidrantes = [], currentUser: 
             bestCell.kind === 2
               ? 'Polo Não-Residencial (Malha v2)'
               : 'Mancha Urbana / Condomínio (Malha v2)';
+          setActiveTab('localities');
           setSelectedLocalityId(null);
           setSelectedRAName(raName);
           setClickedArea({ lat: bestCell.lat, lng: bestCell.lng, raName, kind: bestCell.kind, title });
@@ -884,6 +889,23 @@ const CoverageDiagnosisModal = ({ isOpen, onClose, hidrantes = [], currentUser: 
     ]);
     setCameraTrigger((k) => k + 1);
   }, [selectedLocality, selectedRA]);
+
+  // Sincroniza rolagem da lista lateral ao selecionar um bairro pelo mapa
+  useEffect(() => {
+    if (!selectedLocalityId || activeTab !== 'localities' || !listContainerRef.current) return;
+    const t = setTimeout(() => {
+      const el = listContainerRef.current?.querySelector(`[data-locality-id="${selectedLocalityId}"]`);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    }, 60);
+    return () => clearTimeout(t);
+  }, [selectedLocalityId, activeTab, filteredLocalities.length]);
+
+  useEffect(() => {
+    if (!clickedArea || !listContainerRef.current) return;
+    listContainerRef.current.scrollTo({ top: 0, behavior: 'smooth' });
+  }, [clickedArea]);
 
   // Navegação rápida Anterior / Próxima área descoberta
   const handleStepLocality = useCallback(
@@ -1316,7 +1338,7 @@ const CoverageDiagnosisModal = ({ isOpen, onClose, hidrantes = [], currentUser: 
           </div>
 
           {/* Conteúdo Rolável da Aba Selecionada */}
-          <div className="flex-1 overflow-y-auto overscroll-contain p-2.5 space-y-2">
+          <div ref={listContainerRef} className="flex-1 overflow-y-auto overscroll-contain p-2.5 space-y-2">
             {loading && (
               <div className="py-12 text-center text-slate-400 text-xs">
                 Carregando malha urbana e setores da IDE/DF...
@@ -1352,6 +1374,36 @@ const CoverageDiagnosisModal = ({ isOpen, onClose, hidrantes = [], currentUser: 
                   </div>
                 )}
 
+                {clickedArea && !selectedLocality && (
+                  <div className="rounded-xl p-2.5 border-2 border-cyan-400 bg-cyan-950/75 shadow-lg space-y-1.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="text-[10px] font-bold uppercase text-cyan-300">
+                          Selecionado no Mapa • {clickedArea.raName}
+                        </div>
+                        <div className="text-xs sm:text-sm font-black text-white leading-snug">
+                          {clickedArea.title}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setClickedArea(null);
+                          setSelectedRAName(null);
+                        }}
+                        className="px-1.5 py-0.5 rounded bg-slate-900/90 border border-slate-600 text-[10px] font-bold text-slate-300 cursor-pointer"
+                      >
+                        Limpar
+                      </button>
+                    </div>
+                    {nearestHydrantLinks.length > 0 && (
+                      <div className="text-[10px] text-amber-300 font-semibold">
+                        Hidrante +próx: {nearestHydrantLinks[0].hydrant.code} ({formatDistShort(nearestHydrantLinks[0].distMeters)})
+                      </div>
+                    )}
+                  </div>
+                )}
+
                 {filteredLocalities.map((loc, idx) => {
                   const isSelected = selectedLocalityId === loc.id;
                   const pop = isMacro500 ? loc.pop500 : loc.pop300;
@@ -1359,6 +1411,7 @@ const CoverageDiagnosisModal = ({ isOpen, onClose, hidrantes = [], currentUser: 
                   return (
                     <div
                       key={loc.id}
+                      data-locality-id={loc.id}
                       onClick={() => handleSelectLocality(loc, true)}
                       className={`w-full text-left rounded-xl p-2.5 border transition-all cursor-pointer ${
                         isSelected
@@ -1866,6 +1919,7 @@ const CoverageDiagnosisModal = ({ isOpen, onClose, hidrantes = [], currentUser: 
                     }`,
                     selectedLocality.hasWaterNetwork
                   )}
+                  zIndexOffset={1200}
                   interactive={false}
                 />
               )}
@@ -1878,6 +1932,7 @@ const CoverageDiagnosisModal = ({ isOpen, onClose, hidrantes = [], currentUser: 
                     `RA: ${clickedArea.raName} • Raio ${radiusMeters}m`,
                     clickedArea.kind !== 2
                   )}
+                  zIndexOffset={1200}
                   interactive={false}
                 />
               )}
