@@ -6,9 +6,9 @@
   "filtro_ra": "todas",
   "filtro_atlas": false,
   "total_processados": 60,
-  "total_aprovados": 41,
-  "total_rejeitados": 19,
-  "taxa_aproveitamento": "68.3%",
+  "total_aprovados": 39,
+  "total_rejeitados": 21,
+  "taxa_aproveitamento": "65.0%",
   "consumo": {
     "imagensStreetView": 450,
     "chamadasIA": 74,
@@ -77,18 +77,6 @@
       "dist_carro_gps_m": 6,
       "data_panorama": "2025-06",
       "data_auditoria": "2026-12-30T20:30:36.452Z"
-    },
-    {
-      "nom": "TAG00009",
-      "codHidrante": "TAG00009",
-      "folderName": "taguatinga",
-      "confianca": 98,
-      "descricao": "Hidrante de coluna amarelo visível na calçada junto à mureta do canteiro",
-      "referencia": "Em frente ao canteiro com palmeiras e mureta marrom, próximo à curva do meio-fio",
-      "etapa_encontrado": "posicao_inicial / +25",
-      "dist_carro_gps_m": 5,
-      "data_panorama": "2024-08",
-      "data_auditoria": "2026-12-30T20:30:38.028Z"
     },
     {
       "nom": "BSB00004",
@@ -401,18 +389,6 @@
       "dist_carro_gps_m": 6,
       "data_panorama": "2026-07",
       "data_auditoria": "2026-12-30T20:31:18.712Z"
-    },
-    {
-      "nom": "CRU00028",
-      "codHidrante": "CRU00028",
-      "folderName": "cruzeiro",
-      "confianca": 95,
-      "descricao": "Hidrante de coluna padrão na cor amarela",
-      "referencia": "No canteiro em frente ao muro com pintura escolar colorida, ao lado de uma caixa/base de concreto e de um monte de brita",
-      "etapa_encontrado": "posicao_inicial / frente",
-      "dist_carro_gps_m": 7,
-      "data_panorama": "2026-07",
-      "data_auditoria": "2026-12-30T20:31:20.085Z"
     },
     {
       "nom": "CRU00030",
@@ -739,6 +715,30 @@
       "dist_carro_gps_m": 14,
       "data_panorama": "2026-07",
       "data_auditoria": "2026-12-30T20:30:26.910Z"
+    },
+    {
+      "nom": "TAG00009",
+      "codHidrante": "TAG00009",
+      "folderName": "taguatinga",
+      "endereco": "C5/C4 LOTE 7 TAGUATINGA-DF",
+      "gps": "-15.831139, -48.054944",
+      "causa_principal": "REPROVADO_CONFERENCIA_VISUAL",
+      "motivo": "Conferência visual: nenhum hidrante visível na foto",
+      "dist_carro_gps_m": 5,
+      "data_panorama": "2024-08",
+      "data_auditoria": "2026-12-30T20:32:57.830Z"
+    },
+    {
+      "nom": "CRU00028",
+      "codHidrante": "CRU00028",
+      "folderName": "cruzeiro",
+      "endereco": "SHCE Q. 407 ESCOLA CLASSE Nº 04",
+      "gps": "-15.795644, -47.941669",
+      "causa_principal": "REPROVADO_CONFERENCIA_VISUAL",
+      "motivo": "Conferência visual: nenhum hidrante visível na foto",
+      "dist_carro_gps_m": 7,
+      "data_panorama": "2026-07",
+      "data_auditoria": "2026-12-30T20:32:57.830Z"
     }
   ]
 }
