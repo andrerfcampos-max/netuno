@@ -1,4 +1,4 @@
-# Netuno (Super Argos 2.1)
+# Netuno
 
 > 🚀 **Ambiente de Testes Mobile (Produção):** [https://netuno-gpciu.vercel.app/](https://netuno-gpciu.vercel.app/)  
 > 📦 **Repositório GitHub:** [https://github.com/andrerfcampos-max/netuno](https://github.com/andrerfcampos-max/netuno)

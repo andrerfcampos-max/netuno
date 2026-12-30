@@ -1,5 +1,5 @@
 /**
- * Pipeline Oficial de Atualização e Higienização da Base de Dados - NETUNO / SUPER ARGOS
+ * Pipeline Oficial de Atualização e Higienização da Base de Dados - NETUNO
  * 
  * Uso:
  *   node scripts/update_database.cjs [caminho_do_novo_arquivo.xlsx|csv]

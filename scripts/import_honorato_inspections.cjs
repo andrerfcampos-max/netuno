@@ -11,21 +11,21 @@ const jsonPath = path.resolve(baseDir, 'public/hidrantes_df_oficial.json');
 const csvPath = path.resolve(baseDir, 'public/hidrantes_df_oficial.csv');
 const publicXlsxPath = path.resolve(baseDir, 'public/base-de-dados.xlsx');
 const rootXlsxPath = path.resolve(baseDir, 'base-de-dados.xlsx');
-const argosMapPath = path.resolve(baseDir, 'src/utils/argosIdMap.json');
+const legacyMapPath = path.resolve(baseDir, 'src/utils/legacyIdMap.json');
 
-// Mapeamento Argos legado (codHidrante -> nomHidrante)
-let argosCodToNom = {};
-let nomToArgosCod = {};
-if (fs.existsSync(argosMapPath)) {
+// Mapeamento legado (codHidrante -> nomHidrante)
+let legacyCodToNom = {};
+let nomToLegacyCod = {};
+if (fs.existsSync(legacyMapPath)) {
   try {
-    argosCodToNom = JSON.parse(fs.readFileSync(argosMapPath, 'utf8'));
-    for (const [cod, nom] of Object.entries(argosCodToNom)) {
+    legacyCodToNom = JSON.parse(fs.readFileSync(legacyMapPath, 'utf8'));
+    for (const [cod, nom] of Object.entries(legacyCodToNom)) {
       if (nom && cod) {
-        nomToArgosCod[nom.toUpperCase()] = cod;
+        nomToLegacyCod[nom.toUpperCase()] = cod;
       }
     }
   } catch (e) {
-    console.warn('⚠️ Não foi possível carregar argosIdMap.json:', e.message);
+    console.warn('⚠️ Não foi possível carregar legacyIdMap.json:', e.message);
   }
 }
 
@@ -104,12 +104,12 @@ function getAllPossibleIdsForHydrant(h) {
           ids.add(norm);
           ids.add(norm.toUpperCase());
         }
-        if (argosCodToNom[s]) {
-          ids.add(argosCodToNom[s]);
-          ids.add(argosCodToNom[s].toUpperCase());
+        if (legacyCodToNom[s]) {
+          ids.add(legacyCodToNom[s]);
+          ids.add(legacyCodToNom[s].toUpperCase());
         }
-        if (nomToArgosCod[s.toUpperCase()]) {
-          ids.add(nomToArgosCod[s.toUpperCase()]);
+        if (nomToLegacyCod[s.toUpperCase()]) {
+          ids.add(nomToLegacyCod[s.toUpperCase()]);
         }
       }
     }
@@ -149,8 +149,8 @@ async function run() {
     if (h._internalId) {
       hydrantByInternal.set(String(h._internalId).trim(), idx);
     }
-    if (h.nomHidrante && nomToArgosCod[h.nomHidrante.toUpperCase()]) {
-      hydrantByCod.set(String(nomToArgosCod[h.nomHidrante.toUpperCase()]).trim(), idx);
+    if (h.nomHidrante && nomToLegacyCod[h.nomHidrante.toUpperCase()]) {
+      hydrantByCod.set(String(nomToLegacyCod[h.nomHidrante.toUpperCase()]).trim(), idx);
     }
   });
 
@@ -168,7 +168,7 @@ async function run() {
       idx = hydrantByNorm.get(normalizeCode(item.officialCode));
     }
     if (idx === undefined) {
-      const legacyCod = nomToArgosCod[norm];
+      const legacyCod = nomToLegacyCod[norm];
       if (legacyCod) idx = hydrantByCod.get(String(legacyCod));
     }
     if (idx === undefined && /^\d+$/.test(rawCode.trim())) {

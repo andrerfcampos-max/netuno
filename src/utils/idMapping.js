@@ -1,15 +1,15 @@
-import argosCodToNom from './argosIdMap.json';
+import legacyCodToNom from './legacyIdMap.json';
 import { parseDate } from './dateUtils';
 
 /**
- * Traduz um identificador antigo legado numérico do Argos para o código sanitizado oficial do CBMDF.
+ * Traduz um identificador antigo legado numérico para o código sanitizado oficial do CBMDF.
  * Ex: '3722' -> 'LAS00001'
  * NUNCA converte de volta um código sanitizado para código legado.
  */
 export const translateId = (id) => {
   if (!id) return null;
   const str = String(id).trim();
-  if (argosCodToNom[str]) return argosCodToNom[str];
+  if (legacyCodToNom[str]) return legacyCodToNom[str];
   return null;
 };
 
@@ -77,7 +77,7 @@ export const getHydrantAllIds = (h) => {
           }
         }
 
-        // Se for puramente numérico (código legado Argos informado em consulta/filtro antigo),
+        // Se for puramente numérico (código legado informado em consulta/filtro antigo),
         // converte exclusivamente para o código oficial sanitizado do CBMDF (ex: '233' -> 'CEI00001')
         const counterpart = translateId(s);
         if (counterpart) {

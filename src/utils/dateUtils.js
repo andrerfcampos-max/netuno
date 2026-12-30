@@ -17,7 +17,7 @@ export const parseDate = (input) => {
   if (input === null || input === undefined) return null;
   if (typeof input === 'string') {
     const s = input.trim();
-    if (!s || s === '-' || s.toLowerCase() === 'sem vistoria' || s.toLowerCase() === 'não informado' || s.toLowerCase() === 'dados argos') {
+    if (!s || s === '-' || s.toLowerCase() === 'sem vistoria' || s.toLowerCase() === 'não informado' || s.toLowerCase() === 'dados legados' || s.toLowerCase() === 'dados argos') {
       return null;
     }
   }
@@ -252,13 +252,13 @@ export const getHydrantVistoriaDate = (h) => {
     }
   }
 
-  // 3. Dados consolidados do legado Argos
+  // 3. Dados consolidados do legado
   if (h.problemasHidrante && h.problemasHidrante.trim() !== '') {
     if (h.datAtualizacao) {
       const formatted = formatDateOnly(h.datAtualizacao, '');
       if (formatted) return formatted;
     }
-    return 'Dados Argos';
+    return 'Dados legados';
   }
 
   if (h.nomVistoriador || h.numMatriculaVistoriador) {
@@ -266,7 +266,7 @@ export const getHydrantVistoriaDate = (h) => {
       const formatted = formatDateOnly(h.datAtualizacao, '');
       if (formatted) return formatted;
     }
-    return 'Vistoriado (Argos)';
+    return 'Vistoriado (legado)';
   }
 
   // 4. Data de atualização/cadastro recente

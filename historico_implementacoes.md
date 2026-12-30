@@ -1,6 +1,6 @@
 # 📚 Histórico de Implementações Extras (Fora do Memorial)
 
-Este documento registra todas as implementações, refatorações, correções de bugs e otimizações de performance que foram adicionadas ao projeto **Super Argos 2.1 (Netuno)**, mas que **não constavam originalmente no escopo** do `memorial_DESCRITIVO.MD.txt`.
+Este documento registra todas as implementações, refatorações, correções de bugs e otimizações de performance que foram adicionadas ao projeto **Netuno**, mas que **não constavam originalmente no escopo** do `memorial_DESCRITIVO.MD.txt`.
 
 A finalidade deste registro é manter um rastro claro e auditável da evolução paralela do software, facilitando futuras consultas por outros agentes, desenvolvedores ou pela equipe da DICTEC.
 
@@ -81,7 +81,7 @@ Estas implementações foram extraídas do *Relatório Final Consolidado de QA e
 *(Novas atualizações ou correções fora do padrão principal devem ser adicionadas neste arquivo sequencialmente.)*
 
 ### [12/08/2026] Etapas 10 a 16 Concluídas Automaticamente
-- **Atualização Super Argos 2.1** foi executada e validada com sucesso pelo agente orquestrador.
+- **Atualização Netuno** foi executada e validada com sucesso pelo agente orquestrador.
 
 ### [12/08/2026] Etapa 22 Concluída (Execução Manual via Agente)
 - **Ajustes Finos de UI/UX e Atualização do Modal de Vistoria** aplicados no repositório. Inclui revisão do formulário de vistorias (regras de equivalência do registro inoperante e novos defeitos), correção de cliques no mapa, agrupamento de ações em menu dropdown superior e atualização da lista oficial das 34 pastas dos quartéis.
@@ -150,7 +150,7 @@ Estas implementações foram extraídas do *Relatório Final Consolidado de QA e
 - **3. Badge de Status Destacado no Cabeçalho (`MapComponent.jsx`):**
   - O Badge de status (**● OPERANTE** / **● INOPERANTE**) foi reposicionado na mesma linha do código do hidrante alinhado à extrema direita no cabeçalho do popup/dialog (`flex justify-between items-center`), economizando espaço vertical na tela.
 - **4. Habilitação de Seleção e Cópia de Texto em Todo o Sistema (`index.css`, `MapComponent.jsx`):**
-  - Adicionadas regras globais com `user-select: text !important;` e `-webkit-user-select: text !important;` para popups Leaflet (`.leaflet-popup`, `.argos-popup`), blocos de listas, tabelas e dialogs, permitindo seleção nativa com o mouse para copiar e colar textos.
+  - Adicionadas regras globais com `user-select: text !important;` e `-webkit-user-select: text !important;` para popups Leaflet (`.leaflet-popup`, `.netuno-popup`), blocos de listas, tabelas e dialogs, permitindo seleção nativa com o mouse para copiar e colar textos.
 - **5. Estudo Técnico - Cores e Pinos no Mapa (`TechnicalStudyModal.jsx`):**
   - Hidrante Alvo: Marcador laranja com circunferência tracejada laranja (`dashArray: '6, 8'`).
   - Hidrantes Adjacentes: Marcador preto com circunferência tracejada preta (`dashArray: '6, 6'`).
@@ -825,7 +825,7 @@ Estas implementações foram extraídas do *Relatório Final Consolidado de QA e
 - **Histórico de Atividades & Contadores - Ajustes Imediatos** foi executada e validada com sucesso: 1) Filtro por período de tempo (Todo Período, Hoje, 7 dias, 30 dias) acompanhado de contador dinâmico de resultados na tela de histórico; 2) Contador diário dedicado com badge de vistorias realizadas na data de hoje no topo; 3) Botão de acesso rápido nos registros de vistoria para abrir e editar a vistoria diretamente.
 
 ### [16/09/2026] Etapa 92 Concluída - Mapeamento & Dados
-- **Mapeamento & Dados - Ajustes Imediatos**: 1) Marcadores do mapa com check vermelho para inoperantes concluídos (diferenciando de operantes em verde); 2) Integração Argos com getHydrantVistoriaDate evitando exibição indevida de 'Sem vistoria' nos detalhes.
+- **Mapeamento & Dados - Ajustes Imediatos**: 1) Marcadores do mapa com check vermelho para inoperantes concluídos (diferenciando de operantes em verde); 2) Integração Netuno com getHydrantVistoriaDate evitando exibição indevida de 'Sem vistoria' nos detalhes.
 
 ### [16/09/2026] Etapa 93 Concluída - Performance & Carregamento (Banner Pós-Login)
 - **Performance & Carregamento - Ajustes Imediatos** foi executada e validada com sucesso:
@@ -839,7 +839,7 @@ Estas implementações foram extraídas do *Relatório Final Consolidado de QA e
 - **Implementações Realizadas:**
   1. **Motor de Ingestão em Lote Atualizado (`scripts/import_honorato_inspections.cjs`):**
      - Leitura resiliente com suporte a caminhos dinâmicos de arquivos JSON de vistoria.
-     - Resolução canônica de códigos (5 dígitos, ex: `SAM00082`, `TAG00196`) e mapeamento reverso com `argosIdMap.json` para códigos numéricos legados.
+     - Resolução canônica de códigos (5 dígitos, ex: `SAM00082`, `TAG00196`) e mapeamento reverso com `legacyIdMap.json` para códigos numéricos legados.
      - Atualização simultânea quádrupla das bases físicas (`public/hidrantes_df_oficial.json`, `public/hidrantes_df_oficial.csv`, `public/base-de-dados.xlsx` e `base-de-dados.xlsx` na raiz).
   2. **Atualização em Tempo Real do Andamento das Missões (`netuno_missions` no Supabase):**
      - O script consulta todas as missões existentes e mapeia os hidrantes do lote.

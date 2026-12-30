@@ -1,4 +1,4 @@
-# CLAUDE.md — Netuno (Super Argos 2.1)
+# CLAUDE.md — Netuno
 
 Este arquivo existe porque o Claude Code carrega `CLAUDE.md` automaticamente. Ele espelha as diretrizes exclusivas do projeto definidas em `GEMINI.md` — **mantenha `GEMINI.md` e `CLAUDE.md` sempre em sincronia**. Responda ao usuário sempre em português.
 
@@ -6,7 +6,7 @@ Este arquivo existe porque o Claude Code carrega `CLAUDE.md` automaticamente. El
 
 ## 1. Identificação do Projeto
 
-- **Nome / Slug:** Netuno (Super Argos 2.1) / `netuno`
+- **Nome / Slug:** Netuno / `netuno`
 - **Fonte da Verdade Técnica:** `memorial_DESCRITIVO.MD.txt` (especificação original imutável, incluindo a tabela de 33 problemas)
 - **Guia de QA (Mobile e PWA em Campo):** `QA_TESTING_GUIDE.md`
 - **Repositório GitHub:** `https://github.com/andrerfcampos-max/netuno`
@@ -27,8 +27,8 @@ Antes de executar qualquer tarefa, leia e siga **integralmente** os guias genér
 
 ## 3. Procedimentos Exclusivos do Projeto Netuno
 
-### 3.1 Abastecimento da Base de Dados (Exportações Argos)
-- As exportações do sistema legado Argos (`result (X).xlsx` ou `.csv`) podem conter campos parciais (`problemasHidrante` omitida, `codLocalidade` numérico).
+### 3.1 Abastecimento da Base de Dados (Exportações do sistema legado)
+- As exportações do sistema legado (`result (X).xlsx` ou `.csv`) podem conter campos parciais (`problemasHidrante` omitida, `codLocalidade` numérico).
 - **NUNCA substitua a base de forma crua.** Use sempre: `npm run update-db` (ou `node scripts/update_database.cjs [caminho_do_arquivo]`).
 - O script garante mapeamento de RAs por prefixo (`BSB`, `GUA`, `TAG`, `SAM`, `STM`, `REC`, etc.) e `codLocalidade`, preservação do catálogo histórico de defeitos, sanitização de coordenadas/`flgAtivo` e gravação dupla em `public/base-de-dados.xlsx` e `base-de-dados.xlsx`.
 - Após atualizar, valide `npm run build`, faça commit isolado e `git push origin main`.

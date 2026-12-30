@@ -1,18 +1,18 @@
 
-SUPER ARGOS COMMAND CENTER (ARGOS 2.1)
+NETUNO COMMAND CENTER
 Memorial Descritivo Completo e Especificação Técnica
-Este documento consolida integralmente a arquitetura de software, as regras de negócio táticas, as diretrizes visuais e as especificações de interface para o desenvolvimento do Super Argos 2.1 (Mobile-First PWA). Ele serve como especificação técnica imutável e atualizada para ser alimentada na ferramenta de desenvolvimento Google AntiGravity, garantindo que o sistema seja construído do zero com fidelidade absoluta às necessidades operacionais do Corpo de Bombeiros Militar.
-DIRETRIZ DE DESENVOLVIMENTO (DO ZERO): O ARGOS 2.1 será reconstruído inteiramente do zero no Google AntiGravity sem reaproveitamento de código legado. Todas as especificações técnicas, tratamentos de dados, regras visuais e registros de erros/acertos contidos neste memorial devem ser estritamente seguidos.
+Este documento consolida integralmente a arquitetura de software, as regras de negócio táticas, as diretrizes visuais e as especificações de interface para o desenvolvimento do Netuno (Mobile-First PWA). Ele serve como especificação técnica imutável e atualizada para ser alimentada na ferramenta de desenvolvimento Google AntiGravity, garantindo que o sistema seja construído do zero com fidelidade absoluta às necessidades operacionais do Corpo de Bombeiros Militar.
+DIRETRIZ DE DESENVOLVIMENTO (DO ZERO): O Netuno será reconstruído inteiramente do zero no Google AntiGravity sem reaproveitamento de código legado. Todas as especificações técnicas, tratamentos de dados, regras visuais e registros de erros/acertos contidos neste memorial devem ser estritamente seguidos.
 1. VISÃO GERAL E CONTEXTO OPERACIONAL
-O Super Argos 2.1 é um Centro de Comando tático em formato de aplicação web responsiva voltada prioritariamente para dispositivos móveis (Mobile-First PWA). Sua finalidade primária é dar suporte às equipes operacionais no gerenciamento, planejamento de rotas, monitoramento, vistoria e manutenção de hidrantes públicos.
+O Netuno é um Centro de Comando tático em formato de aplicação web responsiva voltada prioritariamente para dispositivos móveis (Mobile-First PWA). Sua finalidade primária é dar suporte às equipes operacionais no gerenciamento, planejamento de rotas, monitoramento, vistoria e manutenção de hidrantes públicos.
 2. DIRETRIZES DE DESIGN E ERGONOMIA TÁTICA (UX DE CAMPO)
-O ARGOS 2.1 é um aplicativo de uso tático operacional sob condições extremas de campo (exposição à luz solar direta, calor, uso em movimento e restrição de tempo). O design deve seguir rigorosamente os princípios de usabilidade simplificada:
+O Netuno é um aplicativo de uso tático operacional sob condições extremas de campo (exposição à luz solar direta, calor, uso em movimento e restrição de tempo). O design deve seguir rigorosamente os princípios de usabilidade simplificada:
 Simplicidade e Poucos Cliques: Redução drástica do número de etapas para executar qualquer ação. O cadastro de uma vistoria deve exigir no máximo 2 a 3 toques na tela (Toque 1: Selecionar o hidrante no mapa; Toque 2: Abrir o modal de vistoria; Toque 3: Confirmar e salvar).
 Ergonomia para Operadores Seniores e Sob Sol: Elementos visuais amplificados, fontes com alto contraste, em negrito e botões de grande dimensão (mínimo de 48px de área útil de toque / touch target) para facilitar o manuseio com o polegar, em movimento ou por usuários com pouca intimidade com tecnologia.
 Minimização de Entrada de Texto: Proibição de digitação manual de textos longos. Utilização exclusiva de seletores visuais rápidos, botões de alternância (toggles), etiquetas (chips/tags) e caixas de seleção parametrizadas.
 Navegação Intuitiva e Feedback Imediato: Rótulos claros em português simples, ícones universais e confirmações visuais destacadas (ex: ícone de check verde gigante ao salvar uma vistoria).
 3. BANCO DE DADOS, PERSISTÊNCIA E MODELAGEM DE DADOS
-O banco de dados do ARGOS 2.1 adota uma relação de 1 para N (Um Hidrante possui um histórico de Várias Vistorias ao longo do tempo).
+O banco de dados do Netuno adota uma relação de 1 para N (Um Hidrante possui um histórico de Várias Vistorias ao longo do tempo).
 A. Identificação Imutável do Hidrante
 codHidrante / nomHidrante (Entidade Unificada): O codHidrante (ID numérico de banco, ex: 827) e o nomHidrante (Código Alfa-Numérico público, ex: GAM00002 ou GUA00116) possuem relação de 1 para 1 e identificam o mesmo equipamento físico. São chaves fixas e imutáveis. Não mudam em vistorias e nem no modal de edição.
 B. Dados Estruturais e Atualização de Estado
@@ -71,7 +71,7 @@ Botão Cadastrar Vistoria (onInspect): Dispara o modal restrito de vistoria téc
 Botão Editar Hidrante: Permite atualização dos dados cadastrais e estruturais do equipamento.
 Botão Selecionar / Remover da Rota: Inclui ou remove o hidrante da missão ativa do dia.
 8. TABELA DE DADOS INTEGRADA E EXPORTAÇÃO CSV
-Em substituição às telas isoladas do ARGOS 1.0, o ARGOS 2.1 integra o banco de dados diretamente na SPA (Aba Explorar / Tabela de Dados):
+Em substituição às telas isoladas do sistema anterior, o Netuno integra o banco de dados diretamente na SPA (Aba Explorar / Tabela de Dados):
 Estrutura de Colunas Reordenáveis: A tabela permite ordenar os dados ao clicar no cabeçalho das colunas (Sorting), apresentando a seguinte hierarquia padrão:
 nomHidrante (Nome/Código — Coluna fixa à esquerda)
 flgAtivo (Status com Badge Verde/Vermelho)
@@ -157,7 +157,7 @@ Hidrante empenado
 Vazamento no flange (operante)
 
 11. REGISTRO DE ERROS E ACERTOS TÉCNICOS (TROUBLESHOOTING)
-Este histórico registra as falhas enfrentadas no desenvolvimento legado do ARGOS e suas respectivas soluções definitivas. A ferramenta Google AntiGravity deve considerar estes pontos como instruções estritas de arquitetura para prevenir regressões:
+Este histórico registra as falhas enfrentadas no desenvolvimento do sistema anterior e suas respectivas soluções definitivas. A ferramenta Google AntiGravity deve considerar estes pontos como instruções estritas de arquitetura para prevenir regressões:
 A. Engenharia do Mapa (Leaflet)
 ERRO (Mapas Padrão): O uso do OpenStreetMap (OSM) padrão resultou em baixo contraste e inviabilizou a identificação tática em campo sob luz solar.
 SOLUÇÃO (Satélite Híbrido): Substituição forçada do TileLayer para o servidor do Google Maps Híbrido ([http://mt0.google.com/vt/lyrs=y&hl=pt-BR&x=](http://mt0.google.com/vt/lyrs=y&hl=pt-BR&x=){x}&y={y}&z={z}).
@@ -182,7 +182,7 @@ selectedIds / routeIds (vetor de rota persistente, imune aos filtros de texto).
 
 ## 10. METODOLOGIA DE DESENVOLVIMENTO NO GOOGLE ANTIGRAVITY (GESTÃO DE TOKENS E CHECKPOINTS)
 
-Para garantir a estabilidade do código, prevenir a saturação da janela de contexto (tokens) do modelo de IA e evitar alucinações, o desenvolvimento do ARGOS 2.1 no Google AntiGravity deve seguir estritamente o modelo modular incremental por etapas:
+Para garantir a estabilidade do código, prevenir a saturação da janela de contexto (tokens) do modelo de IA e evitar alucinações, o desenvolvimento do Netuno no Google AntiGravity deve seguir estritamente o modelo modular incremental por etapas:
 
 ### Diretrizes de Execução:
 1. **Desenvolvimento Modular (Etapa por Etapa):** Cada funcionalidade deve ser desenvolvida em uma sessão/janela isolada. É proibido tentar gerar o sistema inteiro em uma única instrução.
@@ -190,11 +190,11 @@ Para garantir a estabilidade do código, prevenir a saturação da janela de con
 3. **Limpeza de Contexto:** Ao iniciar uma nova etapa, a conversa anterior deve ser finalizada para liberar a janela de tokens, alimentando o ambiente apenas com o código atual e o prompt da etapa específica.
 4. **Alinhamento Prévio (Proibição de Execução Imediata):** Ao implementar novidades, a IA deve PRIMEIRO apresentar sugestões e direcionamentos. Após isso, os detalhes devem ser ajustados em conjunto com o usuário. A execução (modificação de código) só pode acontecer após a ordem explícita do usuário. Não execute o código de cara.
 
-🚀 Plano de Execução do ARGOS 2.1 (Prompts para o AntiGravity)
+🚀 Plano de Execução do Netuno (Prompts para o AntiGravity)
 Abaixo está o Roteiro de Prompts Etapa por Etapa pronto para você copiar e enviar sequencialmente para o Google AntiGravity.
 Instrução de Uso: Execute uma etapa por vez. Teste na tela. Se funcionar perfeitamente, faça o Commit/Save no AntiGravity e passe para a próxima etapa.
 📌 ETAPA 1: Setup da Aplicação PWA e Parser de Dados (CSV)
-Prompt para o AntiGravity: *"Atue como desenvolvedor especialista em React, Tailwind CSS e Vite. Crie a estrutura inicial PWA Mobile-First do aplicativo ARGOS 2.1 para o Corpo de Bombeiros.
+Prompt para o AntiGravity: *"Atue como desenvolvedor especialista em React, Tailwind CSS e Vite. Crie a estrutura inicial PWA Mobile-First do aplicativo Netuno para o Corpo de Bombeiros.
 Configure a estrutura base de estado para carregar e tratar o arquivo CSV de hidrantes.
 Implemente a sanitização estrita no parser de dados: converta coordenadas com vírgula para ponto flutuante (parseFloat) e filtre linhas inválidas (NaN).
 Monte o layout base em blocos retráteis (Show/Hide) para Mobile."* 👉 Ação após conclusão: Teste se o CSV carrega sem erros de console. [FAÇA O COMMIT / SALVE O ESTADO 1]
@@ -226,7 +226,7 @@ Adicione na linha da tabela atalhos para centralizar o pino no mapa e abrir o Wa
 Crie o botão 'Exportar CSV' no cabeçalho da tabela, permitindo o download em tempo real do subconjunto filtrado."* 👉 Ação após conclusão: Baixe o CSV gerado e verifique se as colunas e os dados filtrados estão corretos. [FAÇA O COMMIT / SALVE O ESTADO FINAL]
 📌 ETAPA 7: Gerenciador de Seleção da Missão (selectedMissionIds) e Módulo Rota (TSP)
 Prompt para o AntiGravity:
-"Atue como desenvolvedor especialista em React, TypeScript e Algoritmos de Otimização. Implemente a Arquitetura de Seleção de Missão e o Módulo Rota de Missão para o ARGOS 2.1:
+"Atue como desenvolvedor especialista em React, TypeScript e Algoritmos de Otimização. Implemente a Arquitetura de Seleção de Missão e o Módulo Rota de Missão para o Netuno:
 Gerenciamento de Estado da Seleção:
 Crie o estado global selectedMissionIds (array de IDs) totalmente desacoplado da filteredList.
 Adicione a coluna com Checkbox na Tabela de Dados (incluindo checkbox 'Selecionar Todos os Filtrados' no cabeçalho).
@@ -242,7 +242,7 @@ Garanta botões amplos (mínimo 48px) para uso em dispositivos móveis."
 
 📌 ETAPA 8: Módulo Relatório (Estatísticas, Filtro de Missão e Exportação PDF)
 Prompt para o AntiGravity:
-"Atue como desenvolvedor especialista em React e Visualização de Dados. Implemente o Módulo de Relatório Tático para o ARGOS 2.1:
+"Atue como desenvolvedor especialista em React e Visualização de Dados. Implemente o Módulo de Relatório Tático para o Netuno:
 Estrutura Retrátil / Maximizável:
 Crie o bloco do Módulo Relatório com suporte a Maximizar (Tela Cheia), Minimizar e Ocultar.
 Permita que o relatório seja gerado a partir do subconjunto ativo na selectedMissionIds (ou da seleção geral caso nenhuma missão esteja ativa).
@@ -257,7 +257,7 @@ Alto contraste para leitura sob sol forte e áreas de toque de 48px."
 
 ## 11. REQUISITOS DE GOVERNANÇA, HOMOLOGAÇÃO E IMPLANTAÇÃO INFRA/DICTEC
 
-O ARGOS 2.1 é concebido como um Protótipo Funcional de Alta Fidelidade (PWA), desenvolvido sob encomenda funcional para posterior transferência de tecnologia, homologação e hospedagem nos servidores oficiais do CBMDF sob gestão da Diretoria de Tecnologia (DICTEC). Para garantir uma transição transparente e sem atritos, o sistema deve obedecer aos seguintes critérios técnicos:
+O Netuno é concebido como um Protótipo Funcional de Alta Fidelidade (PWA), desenvolvido sob encomenda funcional para posterior transferência de tecnologia, homologação e hospedagem nos servidores oficiais do CBMDF sob gestão da Diretoria de Tecnologia (DICTEC). Para garantir uma transição transparente e sem atritos, o sistema deve obedecer aos seguintes critérios técnicos:
 
 ### 1. Desacoplamento e Independência de Fornecedor (Vendor Lock-in Zero)
 * **Código-Fonte Aberto e Padronizado:** Desenvolvido em linguagem e frameworks modernos, padrão de mercado (React / TypeScript / Vite / Tailwind CSS), sem dependências de frameworks proprietários de terceiros.

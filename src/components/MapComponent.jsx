@@ -823,14 +823,14 @@ const TacticalMapControls = ({
         </button>
       )}
 
-      {/* Botão Tático: Alternar Exibição dos Códigos dos Pinos (Padrão Argos) */}
+      {/* Botão Tático: Alternar Exibição dos Códigos dos Pinos (Padrão Netuno) */}
       <button
         type="button"
         onClick={(e) => {
           e.stopPropagation();
           if (onTogglePinCodes) onTogglePinCodes();
         }}
-        title={showPinCodes ? "Ocultar códigos dos hidrantes no mapa" : "Exibir códigos dos hidrantes no mapa (Padrão Argos)"}
+        title={showPinCodes ? "Ocultar códigos dos hidrantes no mapa" : "Exibir códigos dos hidrantes no mapa (Padrão Netuno)"}
         className={`p-2.5 sm:p-3 rounded-full shadow-2xl flex items-center justify-center transition-all active:scale-95 cursor-pointer backdrop-blur-md border ${
           showPinCodes 
             ? 'bg-cyan-600 text-white border-cyan-300 shadow-[0_0_15px_rgba(6,182,212,0.6)] ring-2 ring-cyan-400/50' 
@@ -1613,7 +1613,7 @@ const MapComponent = ({
             </div>
           </>
         )}
-        {/* Toggle rápido de Códigos na Legenda (Padrão Argos - visível a partir de sm para economizar espaço no mobile) */}
+        {/* Toggle rápido de Códigos na Legenda (Padrão Netuno - visível a partir de sm para economizar espaço no mobile) */}
         <button
           type="button"
           onClick={handleTogglePinCodes}
@@ -1622,7 +1622,7 @@ const MapComponent = ({
               ? 'bg-cyan-950/90 border-cyan-400 text-cyan-300 shadow-[0_0_8px_rgba(6,182,212,0.4)]'
               : 'bg-slate-800/90 border-slate-600 text-slate-400 hover:text-slate-200'
           }`}
-          title="Alternar visualização dos códigos dos hidrantes nos pinos (Padrão Argos)"
+          title="Alternar visualização dos códigos dos hidrantes nos pinos (Padrão Netuno)"
         >
           <Hash size={11} className={showPinCodes ? 'text-cyan-400 font-bold' : 'text-slate-400'} />
           <span>{showPinCodes ? 'Códigos ON' : 'Códigos'}</span>
@@ -1956,7 +1956,7 @@ const MapComponent = ({
             </div>
           </div>
 
-          {/* 2. VERSÃO DESKTOP (hidden md:flex): Painel Tático Lateral Flutuante Inspirado no Argos */}
+          {/* 2. VERSÃO DESKTOP (hidden md:flex): Painel Tático Lateral Flutuante Inspirado no Netuno */}
           <div 
             onClick={(e) => e.stopPropagation()} 
             className="hidden md:flex absolute top-16 right-4 z-[1050] w-[380px] max-h-[calc(100%-80px)] overflow-y-auto bg-slate-900/95 backdrop-blur-xl border border-slate-700/80 rounded-2xl p-4 shadow-[0_10px_40px_rgba(0,0,0,0.8)] text-slate-100 flex-col gap-3 transition-all duration-200 select-text pointer-events-auto animate-scaleUp"
@@ -2045,7 +2045,7 @@ const MapComponent = ({
               </div>
             </div>
 
-            {/* Informações Estruturadas (Estilo Ficha Cadastral Argos) */}
+            {/* Informações Estruturadas (Estilo Ficha Cadastral Netuno) */}
             <div className="flex flex-col gap-2 bg-slate-800/60 rounded-xl p-3 border border-slate-700/60 text-xs">
               {/* Identificação Oficial / Código do Hidrante */}
               <div className="flex items-center justify-between p-2 rounded-lg bg-slate-900/80 border border-slate-700/80 shadow-inner">
