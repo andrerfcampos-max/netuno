@@ -35,6 +35,7 @@ import { loadMissions, saveMissions, createNewMission, loadFolders, saveFolders,
 import { savePhotosToIndexedDB } from './utils/photoStorage';
 import { processOfflineQueue, reconcileLocalChangesToCloud, fetchMissionsFromCloud, syncMissionToCloud, deleteMissionFromCloud, fetchFoldersFromCloud, syncFolderToCloud, syncInspectionToCloud, deleteInspectionFromCloud, syncHydrantMutationToCloud, fetchHydrantMutationsFromCloud, fetchAuditLogsFromCloud, fetchInspectionsFromCloud, getLastMutationTimestamp, subscribeToCloudRealtime, fetchUserPreferencesFromCloud, syncUserPreferencesToCloud, fetchRbacUsersFromCloud, syncSeiProcessToCloud, fetchSeiProcessesFromCloud, syncCityCycleConfigToCloud, fetchCityCycleConfigFromCloud } from './services/syncService';
 import { loadSeiProcesses, saveSeiProcesses, mergeSeiProcesses, upsertSeiProcessLocal, loadCityCycleConfig, saveCityCycleConfig, ensureCurrentYearCycleConfig, SEI_STATUS, normalizeSeiProcessKey } from './utils/seiProcessesStorage';
+import { mergeCloudProjectionMutations } from './utils/hydrantProjectionsStorage';
 import { isCloudConfigured } from './services/supabase';
 import { normalizeRAName, RA_LIST } from './utils/raList';
 import { isValidDFCoordinate, calculateDistanceMeters } from './utils/geoUtils';
@@ -1288,6 +1289,17 @@ syncPreferences({ filters: newFilters });
         }
       }
 
+      // Sincronização em tempo real de Projeções de Novos Hidrantes NBR 12218
+      if (
+        (cloudMutations.hydrantProjections && Object.keys(cloudMutations.hydrantProjections).length > 0) ||
+        (cloudMutations.deletedHydrantProjections && cloudMutations.deletedHydrantProjections.length > 0)
+      ) {
+        mergeCloudProjectionMutations(
+          cloudMutations.hydrantProjections,
+          cloudMutations.deletedHydrantProjections
+        );
+      }
+
       // Sincronização em tempo real do Histórico de Ações / Auditoria
       if (cloudMutations.auditLogs && cloudMutations.auditLogs.length > 0) {
         mergeAuditLogs(cloudMutations.auditLogs);
@@ -2507,13 +2519,14 @@ syncPreferences({ filters: filters });
       delete newEntity._originalCode;
       delete newEntity._originalNom;
       delete newEntity.isExplicitCreate;
+      delete newEntity._skipActiveMissionAttach;
 
       finalSavedEntity = newEntity;
       newHidrantes = [...hidrantes, newEntity];
       changes.added.push(newEntity);
 
       // Se houver missão ativa ao cadastrar novo hidrante, inclui na rota de missão e recalcula
-      if (activeMissionId) {
+      if (activeMissionId && !updatedHidrante._skipActiveMissionAttach) {
         const currentM = missions.find(m => m.id === activeMissionId);
         if (currentM) {
           const curSel = (currentM.selectedIds || []).map(x => String(x));
@@ -4315,6 +4328,9 @@ syncPreferences({ filters: filters });
             onClose={handleCloseCoverageDiagnosis}
             hidrantes={hidrantes}
             currentUser={currentUser}
+            onConvertProjectionToRealHydrant={(realHydrantEntity) =>
+              handleSaveEdit({ ...realHydrantEntity, isExplicitCreate: true, _skipActiveMissionAttach: true })
+            }
           />
         </Suspense>
       )}

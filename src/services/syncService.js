@@ -917,6 +917,8 @@ export const fetchHydrantMutationsFromCloud = async (options = {}) => {
       deletedBuildingStudies: [],
       technicalStudies: {},
       deletedTechnicalStudies: [],
+      hydrantProjections: {},
+      deletedHydrantProjections: [],
       auditLogs: [],
       rbacUsers: null,
       missionMetas: {},
@@ -965,6 +967,14 @@ export const fetchHydrantMutationsFromCloud = async (options = {}) => {
         const id = row.payload?.id || row.id.replace('del_tech_', '');
         if (id && !result.deletedTechnicalStudies.includes(id)) {
           result.deletedTechnicalStudies.push(id);
+        }
+      } else if (row.type === 'hydrant_projection' && row.payload) {
+        const id = row.payload.id || row.id.replace('proj_mut_', '');
+        if (id) result.hydrantProjections[id] = row.payload;
+      } else if (row.type === 'deleted_hydrant_projection') {
+        const id = row.payload?.id || row.id.replace('del_proj_', '');
+        if (id) {
+          result.deletedHydrantProjections.push({ ...(row.payload || {}), id });
         }
       } else if (row.type === 'audit_event' && row.payload) {
         result.auditLogs.push(row.payload);
@@ -1119,6 +1129,48 @@ export const deleteTechnicalStudyFromCloud = async (studyId) => {
     });
   } catch (e) {
     console.warn('Falha ao registrar exclusão de estudo técnico na nuvem:', e);
+  }
+};
+
+/**
+ * Sincronização em tempo real de Projeções de Novos Hidrantes NBR 12218
+ * (isoladas no Mapa de Áreas Descobertas até conversão explícita em hidrante real)
+ */
+export const syncHydrantProjectionToCloud = async (projection) => {
+  const client = getSupabaseClient();
+  if (!client || !projection?.id) return false;
+  try {
+    const { error } = await client.from('netuno_hydrant_mutations').upsert({
+      id: `proj_mut_${projection.id}`,
+      type: 'hydrant_projection',
+      payload: projection,
+      updated_at: new Date().toISOString()
+    });
+    if (error) throw error;
+    return true;
+  } catch (e) {
+    console.warn('Falha ao sincronizar projeção de hidrante na nuvem:', e);
+    return false;
+  }
+};
+
+export const deleteHydrantProjectionFromCloud = async (projectionId, meta = {}) => {
+  const client = getSupabaseClient();
+  if (!client || !projectionId) return false;
+  try {
+    // Grava a exclusão antes de apagar a edição, para nunca perder as duas
+    const { error } = await client.from('netuno_hydrant_mutations').upsert({
+      id: `del_proj_${projectionId}`,
+      type: 'deleted_hydrant_projection',
+      payload: { ...meta, id: projectionId },
+      updated_at: new Date().toISOString()
+    });
+    if (error) throw error;
+    await client.from('netuno_hydrant_mutations').delete().eq('id', `proj_mut_${projectionId}`);
+    return true;
+  } catch (e) {
+    console.warn('Falha ao registrar exclusão/conversão de projeção na nuvem:', e);
+    return false;
   }
 };
 

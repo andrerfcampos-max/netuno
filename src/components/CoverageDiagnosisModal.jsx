@@ -21,6 +21,20 @@ import 'leaflet/dist/leaflet.css';
 import { isValidDFCoordinate, calculateDistanceMeters } from '../utils/geoUtils';
 import { isUnregisteredHydrant } from '../utils/hydrantStatusUtils';
 import { executePrintHtml, generateDocHash } from '../utils/officialPrintUtils';
+import { toast } from 'react-toastify';
+import { isHidranteRemovido } from '../utils/problemUtils';
+import { analyzeCoverage, RULE_RADIUS } from '../utils/projectionCoverage';
+import { printProjectionReport } from '../utils/projectionReport';
+import {
+  buildRealHydrantFromProjection,
+  deleteHydrantProjection,
+  loadProjectionOverrides,
+  markProjectionConverted,
+  mergeProjectionsWithOverrides,
+  upsertHydrantProjection
+} from '../utils/hydrantProjectionsStorage';
+import ProjectionFormModal from './ProjectionFormModal';
+import { ProjectionLayer, ProjectionsTab } from './HydrantProjections';
 
 function escapePopupHtml(str) {
   return String(str ?? '')
@@ -109,9 +123,11 @@ function formatDistShort(meters) {
  */
 const CanvasCoverageLayer = ({
   activeHydrants,
+  coverageHydrants,
   inoperativeHydrants = [],
   unregisteredHydrants = [],
   radiusMeters,
+  ruleRadiusOf,
   showRadius,
   showPoints = true,
   showNonActiveHydrants = true
@@ -134,33 +150,14 @@ const CanvasCoverageLayer = ({
     }
     const renderer = rendererRef.current;
 
-    if (circlesGroupRef.current) {
-      circlesGroupRef.current.remove();
-    }
     if (dotsGroupRef.current) {
       dotsGroupRef.current.remove();
     }
 
-    const cGroup = L.layerGroup();
     const dGroup = L.layerGroup();
-    const circles = [];
-    const initialRadius = latestOptsRef.current.radiusMeters;
 
     for (let i = 0; i < activeHydrants.length; i++) {
       const h = activeHydrants[i];
-      const circle = L.circle([h.lat, h.lng], {
-        renderer,
-        radius: initialRadius,
-        color: '#34d399',
-        weight: 2,
-        opacity: 0.9,
-        fillColor: '#10b981',
-        fillOpacity: 0.07,
-        interactive: false
-      });
-      circles.push(circle);
-      cGroup.addLayer(circle);
-
       const dot = L.circleMarker([h.lat, h.lng], {
         renderer,
         radius: 4,
@@ -177,21 +174,40 @@ const CanvasCoverageLayer = ({
       dGroup.addLayer(dot);
     }
 
-    circleInstancesRef.current = circles;
-    circlesGroupRef.current = cGroup;
     dotsGroupRef.current = dGroup;
 
-    if (latestOptsRef.current.showRadius) cGroup.addTo(map);
     if (latestOptsRef.current.showPoints) dGroup.addTo(map);
 
     return () => {
-      cGroup.remove();
       dGroup.remove();
     };
   }, [map, activeHydrants]);
 
+  // Raios verdes de todos os hidrantes que contam na cobertura (operantes ou todos, conforme a chave)
+  useEffect(() => {
+    if (!map) return;
+    const cGroup = L.layerGroup();
+    const circles = coverageHydrants.map((h) => L.circle([h.lat, h.lng], {
+      renderer: rendererRef.current,
+      radius: latestOptsRef.current.radiusMeters,
+      color: '#34d399',
+      weight: 2,
+      opacity: 0.9,
+      fillColor: '#10b981',
+      fillOpacity: 0.07,
+      interactive: false
+    }));
+    circles.forEach((c) => cGroup.addLayer(c));
+    circleInstancesRef.current = circles;
+    circlesGroupRef.current = cGroup;
+    if (latestOptsRef.current.showRadius) cGroup.addTo(map);
+    return () => {
+      cGroup.remove();
+    };
+  }, [map, coverageHydrants]);
+
   // Camada de referência visual para hidrantes Inoperantes e Não Cadastrados (Atlas CAESB)
-  // Importante: não geram raio verde nem abatem áreas descobertas na NBR 12.218.
+  // Só contam na cobertura quando a chave "Todos" está ligada.
   useEffect(() => {
     if (!map) return;
 
@@ -223,7 +239,7 @@ const CanvasCoverageLayer = ({
           'Inoperante',
           '#fee2e2',
           '#991b1b',
-          'Sem cobertura ativa na NBR 12.218 até manutenção/reativação.'
+          'Precisa de manutenção para voltar a operar. Conta na cobertura apenas com a chave "Todos".'
         )
       );
       dot.on('click', (e) => L.DomEvent.stopPropagation(e));
@@ -247,7 +263,7 @@ const CanvasCoverageLayer = ({
           'Atlas (Não Cad.)',
           '#fef3c7',
           '#92400e',
-          'Mapeado no Atlas CAESB — aguardando constatação em campo (sem cobertura ativa).'
+          'Mapeado no Atlas CAESB, aguardando constatação em campo. Conta na cobertura apenas com a chave "Todos".'
         )
       );
       dot.on('click', (e) => L.DomEvent.stopPropagation(e));
@@ -307,9 +323,9 @@ const CanvasCoverageLayer = ({
   useEffect(() => {
     const list = circleInstancesRef.current;
     for (let i = 0; i < list.length; i++) {
-      list[i].setRadius(radiusMeters);
+      list[i].setRadius(ruleRadiusOf ? ruleRadiusOf(coverageHydrants[i]) : radiusMeters);
     }
-  }, [radiusMeters]);
+  }, [radiusMeters, ruleRadiusOf, coverageHydrants]);
 
   return null;
 };
@@ -407,7 +423,8 @@ const CanvasMeshV2Layer = ({ meshMeta, uncoveredCells, selectedRAIndex, visible 
           const isDimmed = selRa >= 0 && raIdx !== selRa;
           const alpha = isDimmed ? 0.26 : selRa >= 0 ? 0.50 : 0.44;
 
-          ctx.fillStyle = `rgba(239, 68, 68, ${alpha})`; // Vermelho: Área descoberta
+          // Vermelho: área descoberta; roxo (bit 2, só no modo NBR): sem rede CAESB compatível
+          ctx.fillStyle = flags & 2 ? `rgba(168, 85, 247, ${alpha})` : `rgba(239, 68, 68, ${alpha})`;
 
           ctx.fillRect(pt.x, pt.y, cellW, cellH);
         }
@@ -531,9 +548,19 @@ function createAreaLabelIcon(title, subtitle, hasWater) {
   });
 }
 
-const CoverageDiagnosisModal = ({ isOpen, onClose, hidrantes = [], currentUser: _currentUser }) => {
+const CoverageDiagnosisModal = ({ isOpen, onClose, hidrantes = [], currentUser, onConvertProjectionToRealHydrant }) => {
   const [dataset, setDataset] = useState(null);
   const [meshV2, setMeshV2] = useState(null);
+  // Projeções NBR 12218: base calculada + edições dos gestores
+  const [projectionData, setProjectionData] = useState(null);
+  const [projectionOverrides, setProjectionOverrides] = useState(loadProjectionOverrides);
+  const [nbrMode, setNbrMode] = useState(true);
+  const [coverageScope, setCoverageScope] = useState('all'); // 'all' | 'active'
+  const [showProjections, setShowProjections] = useState(true);
+  const [simulateProjections, setSimulateProjections] = useState(false);
+  const [projectionForm, setProjectionForm] = useState(null); // { mode, projection }
+  const [pickTarget, setPickTarget] = useState(null); // { mode, projection } aguardando clique no mapa
+  const [focusProjection, setFocusProjection] = useState(null); // { id }: objeto novo a cada clique reabre o popup
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState(null);
 
@@ -571,9 +598,10 @@ const CoverageDiagnosisModal = ({ isOpen, onClose, hidrantes = [], currentUser: 
     setLoading(true);
     setLoadError(null);
     try {
-      const [resBase, resMesh] = await Promise.all([
+      const [resBase, resMesh, resProj] = await Promise.all([
         fetch('/data/diagnostico_cobertura_df.json'),
-        fetch('/data/diagnostico_malha_v2.json').catch(() => null)
+        fetch('/data/diagnostico_malha_v2.json').catch(() => null),
+        fetch('/data/projecoes_hidrantes_df.json').catch(() => null)
       ]);
       if (!resBase.ok) throw new Error(`Falha HTTP ${resBase.status}`);
       const json = await resBase.json();
@@ -581,6 +609,14 @@ const CoverageDiagnosisModal = ({ isOpen, onClose, hidrantes = [], currentUser: 
       if (resMesh && resMesh.ok) {
         const meshJson = await resMesh.json();
         setMeshV2(meshJson);
+        const projJson = resProj && resProj.ok ? await resProj.json() : null;
+        // Arquivos de versões diferentes (cache offline) não podem ser combinados
+        if (projJson?.cellPop?.length === meshJson.cells.length / 5) {
+          setProjectionData(projJson);
+        } else {
+          setNbrMode(false);
+          toast.warn('Projeções de novos hidrantes indisponíveis. Feche e abra esta tela com internet.');
+        }
       }
     } catch (err) {
       console.error('Erro ao carregar diagnostico_cobertura_df.json:', err);
@@ -600,15 +636,26 @@ const CoverageDiagnosisModal = ({ isOpen, onClose, hidrantes = [], currentUser: 
   useEffect(() => {
     if (!isOpen) return;
     const onKey = (e) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key !== 'Escape') return;
+      if (projectionForm) setProjectionForm(null);
+      else if (pickTarget) setPickTarget(null);
+      else onClose();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [isOpen, onClose]);
+  }, [isOpen, onClose, projectionForm, pickTarget]);
+
+  // Edições locais e as que chegam da nuvem disparam o mesmo evento
+  useEffect(() => {
+    const refresh = () => setProjectionOverrides(loadProjectionOverrides());
+    window.addEventListener('netuno:projections-updated', refresh);
+    return () => window.removeEventListener('netuno:projections-updated', refresh);
+  }, []);
 
   // Separa hidrantes válidos por situação: Operantes (cobrem área), Inoperantes e Atlas Não Cadastrados (apenas referência visual)
-  const { activeHydrants, inoperativeHydrants, unregisteredHydrants } = useMemo(() => {
+  const { activeHydrants, inoperativeHydrants, unregisteredHydrants, allCoverageHydrants } = useMemo(() => {
     const active = [];
+    const all = [];
     const inop = [];
     const unreg = [];
     for (const h of hidrantes || []) {
@@ -623,6 +670,8 @@ const CoverageDiagnosisModal = ({ isOpen, onClose, hidrantes = [], currentUser: 
         lat: parseFloat(h.numLatitude),
         lng: parseFloat(h.numLongitude)
       };
+      // Removido ou não encontrado não existe no local: aparece no mapa, mas nunca conta como cobertura
+      if (!isHidranteRemovido(h) && h.classificacao !== 'nao_encontrado' && h.origem !== 'ATLAS_CAESB_NAO_ENCONTRADO') all.push(item);
       if (isUnregisteredHydrant(h)) {
         unreg.push(item);
       } else if (isHydrantActive(h)) {
@@ -631,8 +680,114 @@ const CoverageDiagnosisModal = ({ isOpen, onClose, hidrantes = [], currentUser: 
         inop.push(item);
       }
     }
-    return { activeHydrants: active, inoperativeHydrants: inop, unregisteredHydrants: unreg };
+    return { activeHydrants: active, inoperativeHydrants: inop, unregisteredHydrants: unreg, allCoverageHydrants: all };
   }, [hidrantes]);
+
+  const coverageHydrants = coverageScope === 'all' ? allCoverageHydrants : activeHydrants;
+
+  const projections = useMemo(
+    () => (projectionData ? mergeProjectionsWithOverrides(projectionData.projections, projectionOverrides) : []),
+    [projectionData, projectionOverrides]
+  );
+
+  // Relatório e projeções: sempre com todos os hidrantes do sistema, como definido para o estudo
+  const projectionAnalysis = useMemo(
+    () => (projectionData && meshV2 ? analyzeCoverage({ mesh: meshV2, rules: projectionData, hydrants: allCoverageHydrants, projections }) : null),
+    [projectionData, meshV2, allCoverageHydrants, projections]
+  );
+  const mapAnalysis = useMemo(() => {
+    if (!nbrMode || !projectionAnalysis || coverageScope === 'all') return projectionAnalysis;
+    return analyzeCoverage({ mesh: meshV2, rules: projectionData, hydrants: activeHydrants, projections });
+  }, [nbrMode, projectionAnalysis, coverageScope, meshV2, projectionData, activeHydrants, projections]);
+
+  // RA e raio normativo da quadrícula em um ponto (ou da vizinha mais próxima até ~200 m)
+  const cellInfoAt = useMemo(() => {
+    if (!projectionData || !meshV2) return () => null;
+    const { originLat, originLng, latStep, lngStep } = meshV2.meta;
+    const index = new Map();
+    for (let i = 0; i < meshV2.cells.length; i += 5) index.set(meshV2.cells[i] * 2000 + meshV2.cells[i + 1], i / 5);
+    return (lat, lng) => {
+      const r = Math.floor((lat - originLat) / latStep);
+      const c = Math.floor((lng - originLng) / lngStep);
+      for (let ring = 0; ring <= 2; ring++) {
+        for (let dr = -ring; dr <= ring; dr++) {
+          for (let dc = -ring; dc <= ring; dc++) {
+            const i = index.get((r + dr) * 2000 + c + dc);
+            if (i !== undefined) {
+              return { ra: meshV2.raNames[meshV2.cells[i * 5 + 2]], radius: RULE_RADIUS[projectionData.cellRuleCodes[i]] };
+            }
+          }
+        }
+      }
+      return null;
+    };
+  }, [projectionData, meshV2]);
+
+  const ruleRadiusOf = useCallback((h) => cellInfoAt(h.lat, h.lng)?.radius || 600, [cellInfoAt]);
+
+  const warnIfLocalOnly = useCallback((synced) => {
+    if (!synced) toast.warn('Salvo só neste aparelho: não foi possível enviar à nuvem. Repita a edição quando houver internet.');
+  }, []);
+
+  const handleProjectionAction = useCallback((action, projection) => {
+    setFocusProjection(null);
+    if (action === 'move') {
+      setPickTarget({ mode: 'edit', projection });
+    } else if (action === 'delete') {
+      if (window.confirm(`Excluir a projeção ${projection.code}? Ela sai do mapa e do relatório.`)) {
+        deleteHydrantProjection(projection.id, currentUser).then(warnIfLocalOnly);
+      }
+    } else {
+      setProjectionForm({ mode: action, projection });
+    }
+  }, [currentUser, warnIfLocalOnly]);
+
+  const handleCreateProjection = () => {
+    setPickTarget({ mode: 'create', projection: {} });
+    setMobilePane('map');
+  };
+
+  const handlePickOnMap = useCallback((lat, lng) => {
+    const { mode, projection } = pickTarget;
+    const info = cellInfoAt(lat, lng);
+    if (!info) {
+      toast.error('Ponto fora da área urbana do diagnóstico. Escolha outro local.');
+      return;
+    }
+    const warning = mode === 'create'
+      ? 'Criada no mapa: confirmar diâmetro e material da rede com a CAESB.'
+      : 'Reposicionada no mapa: confirmar endereço, diâmetro e material da rede com a CAESB.';
+    const notes = String(projection.notes || '');
+    setPickTarget(null);
+    setProjectionForm({
+      mode,
+      projection: {
+        ...projection,
+        lat,
+        lng,
+        ra: info.ra,
+        netunoRa: undefined,
+        prefix: undefined,
+        normativeRadius: info.radius,
+        ruleCategory: undefined,
+        nearVrp: false,
+        notes: notes.includes(warning) ? notes : `${notes} ${warning}`.trim()
+      }
+    });
+  }, [pickTarget, cellInfoAt]);
+
+  const handleSaveProjection = (projection) => {
+    setProjectionForm(null);
+    upsertHydrantProjection(projection, currentUser).then(warnIfLocalOnly);
+    toast.success(`Projeção ${projection.code} salva. O relatório já foi atualizado.`);
+  };
+
+  const handleConfirmConvert = (projection) => {
+    const real = buildRealHydrantFromProjection(projection, hidrantes, currentUser);
+    onConvertProjectionToRealHydrant(real);
+    markProjectionConverted(projection.id, real.codHidrante, currentUser).then(warnIfLocalOnly);
+    setProjectionForm(null);
+  };
 
   // Índices rápidos do dataset
   const sectorsById = useMemo(() => {
@@ -715,8 +870,22 @@ const CoverageDiagnosisModal = ({ isOpen, onClose, hidrantes = [], currentUser: 
   // Motor v2: calcula em tempo real (< 25ms) quais células 100m x 100m estão fora do raio selecionado
   // usando spatial hash dos hidrantes operantes vivos do Netuno.
   const uncoveredMeshResult = useMemo(() => {
-    if (!meshV2?.cells || !meshV2?.meta || !activeHydrants.length) {
+    if (!meshV2?.cells || !meshV2?.meta || !coverageHydrants.length) {
       return { cells: [], totalCount: 0, nonResCount: 0 };
+    }
+    if (nbrMode && mapAnalysis) {
+      const src = meshV2.cells;
+      const cells = [];
+      let nonRes = 0;
+      for (let i = 0; i < src.length; i += 5) {
+        const st = mapAnalysis.state[i / 5];
+        if (st === 0 || (st === 1 && simulateProjections)) continue;
+        const net = projectionData.cellNet[i / 5] === '2';
+        if ((waterFilter === 'with_water' && !net) || (waterFilter === 'without_water' && net)) continue;
+        cells.push(src[i], src[i + 1], src[i + 2], src[i + 3], src[i + 4] | (net ? 0 : 2));
+        if (src[i + 3] === 2) nonRes++;
+      }
+      return { cells, totalCount: cells.length / 5, nonResCount: nonRes };
     }
     const { originLat, originLng, latStep, lngStep } = meshV2.meta;
     const raw = meshV2.cells;
@@ -724,8 +893,8 @@ const CoverageDiagnosisModal = ({ isOpen, onClose, hidrantes = [], currentUser: 
     // Spatial hash de hidrantes em buckets de ~600m (0.0055°)
     const B = 0.0055;
     const grid = new Map();
-    for (let i = 0; i < activeHydrants.length; i++) {
-      const h = activeHydrants[i];
+    for (let i = 0; i < coverageHydrants.length; i++) {
+      const h = coverageHydrants[i];
       const br = Math.floor((h.lat - originLat) / B);
       const bc = Math.floor((h.lng - originLng) / B);
       const key = (br + 500) * 1000 + (bc + 500);
@@ -786,7 +955,7 @@ const CoverageDiagnosisModal = ({ isOpen, onClose, hidrantes = [], currentUser: 
     }
 
     return { cells: out, totalCount: out.length / 5, nonResCount };
-  }, [meshV2, activeHydrants, radiusMeters, showNonResPoles, waterFilter]);
+  }, [meshV2, coverageHydrants, radiusMeters, showNonResPoles, waterFilter, nbrMode, mapAnalysis, simulateProjections, projectionData]);
 
   const selectedRAIndex = useMemo(() => {
     if (!selectedRAName || !meshV2?.raNames) return -1;
@@ -946,6 +1115,10 @@ const CoverageDiagnosisModal = ({ isOpen, onClose, hidrantes = [], currentUser: 
     (latlng) => {
       if (!latlng) return;
       const { lat, lng } = latlng;
+      if (pickTarget) {
+        handlePickOnMap(lat, lng);
+        return;
+      }
 
       // 1. Verifica se clicou dentro de algum setor censitário conhecido (localidade da lista)
       if (dataset?.sectors) {
@@ -1002,7 +1175,7 @@ const CoverageDiagnosisModal = ({ isOpen, onClose, hidrantes = [], currentUser: 
       // 3. Clique em área vazia limpa a seleção pontual do mapa
       setClickedArea(null);
     },
-    [dataset, localityBySectorId, handleSelectLocality, engineMode, meshV2, uncoveredMeshResult]
+    [dataset, localityBySectorId, handleSelectLocality, engineMode, meshV2, uncoveredMeshResult, pickTarget, handlePickOnMap]
   );
 
   const handleFrameWithNearestHydrants = useCallback(() => {
@@ -1216,6 +1389,23 @@ const CoverageDiagnosisModal = ({ isOpen, onClose, hidrantes = [], currentUser: 
     executePrintHtml(html, 'Diagnostico_Areas_Descobertas_DF');
   }, [dataset, activeHydrants.length, isMacro500, filteredLocalities]);
 
+  const handleFocusProjection = (p) => {
+    setShowProjections(true);
+    setFocusProjection({ id: p.id });
+    setCameraBounds([[p.lat - 0.004, p.lng - 0.004], [p.lat + 0.004, p.lng + 0.004]]);
+    setCameraTrigger((k) => k + 1);
+    setMobilePane('map');
+  };
+
+  const handlePrintProjections = () => printProjectionReport({
+    analysis: projectionAnalysis,
+    projections,
+    mesh: meshV2,
+    rules: projectionData,
+    sectors: dataset?.sectors,
+    ra: raFilter
+  });
+
   if (!isOpen) return null;
 
   const meta = dataset?.meta;
@@ -1241,10 +1431,10 @@ const CoverageDiagnosisModal = ({ isOpen, onClose, hidrantes = [], currentUser: 
           <div className="min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
               <span className="text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 border border-cyan-400/40">
-                Mapa Exclusivo de Diagnóstico • Somente Leitura
+                Diagnóstico e Projeções
               </span>
               <span className="hidden md:inline text-[10px] font-semibold text-amber-300/90 bg-amber-500/10 border border-amber-500/30 px-2 py-0.5 rounded-full">
-                Esboço Inicial Pré-CAESB (NBR 12.218)
+                Estudo preliminar NBR 12.218
               </span>
             </div>
             <h1 className="text-sm sm:text-base font-black text-white truncate mt-0.5">
@@ -1360,7 +1550,16 @@ const CoverageDiagnosisModal = ({ isOpen, onClose, hidrantes = [], currentUser: 
 
           {/* Abas de Navegação do Relatório */}
           <div className="px-2.5 pt-2 pb-1.5 border-b border-slate-800 flex flex-col gap-2 shrink-0">
-            <div className="grid grid-cols-3 gap-1 bg-slate-950 p-1 rounded-xl border border-slate-800">
+            <div className="grid grid-cols-4 gap-1 bg-slate-950 p-1 rounded-xl border border-slate-800">
+              <button
+                type="button"
+                onClick={() => setActiveTab('projections')}
+                className={`py-1.5 px-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                  activeTab === 'projections' ? 'bg-fuchsia-600 text-white shadow' : 'text-fuchsia-300 hover:text-fuchsia-200'
+                }`}
+              >
+                Projeções
+              </button>
               <button
                 type="button"
                 onClick={() => setActiveTab('localities')}
@@ -1396,7 +1595,7 @@ const CoverageDiagnosisModal = ({ isOpen, onClose, hidrantes = [], currentUser: 
               </button>
             </div>
 
-            {activeTab !== 'methodology' && (
+            {(activeTab === 'localities' || activeTab === 'ras') && (
               <>
                 {/* Busca textual */}
                 <div className="relative">
@@ -1500,6 +1699,26 @@ const CoverageDiagnosisModal = ({ isOpen, onClose, hidrantes = [], currentUser: 
                 </button>
               </div>
             )}
+
+            {/* ABA 0: PROJEÇÕES DE NOVOS HIDRANTES */}
+            {!loading && activeTab === 'projections' && (projectionAnalysis ? (
+              <ProjectionsTab
+                analysis={projectionAnalysis}
+                projections={projections}
+                ra={raFilter}
+                raNames={[...meshV2.raNames].sort((a, b) => a.localeCompare(b, 'pt-BR'))}
+                onRaChange={(name) => {
+                  setRaFilter(name);
+                  if (name) handleSelectRA(raByName.get(name), false);
+                  else handleResetOverview();
+                }}
+                onFocus={handleFocusProjection}
+                onCreate={handleCreateProjection}
+                onPrint={handlePrintProjections}
+              />
+            ) : (
+              <div className="py-10 text-center text-xs text-slate-400">Projeções indisponíveis. Feche e abra esta tela com internet.</div>
+            ))}
 
             {/* ABA 1: BAIRROS E SETORES CONSOLIDADOS CLICÁVEIS */}
             {!loading && dataset && activeTab === 'localities' && (
@@ -1769,10 +1988,10 @@ const CoverageDiagnosisModal = ({ isOpen, onClose, hidrantes = [], currentUser: 
                 <div className="p-3 rounded-xl bg-slate-800/60 border border-slate-700 space-y-1.5 text-[11px]">
                   <div className="font-extrabold text-white uppercase">Como Ler o Mapa Exclusivo</div>
                   <p>
-                    <strong className="text-emerald-400">1. Áreas Verdes:</strong> Área de cobertura de cada hidrante operante (150 m, 300 m ou 500 m). Use o botão no topo do mapa para ligar ou desligar.
+                    <strong className="text-emerald-400">1. Áreas Verdes:</strong> Área de cobertura de cada hidrante. No modo NBR o raio é de 300, 600 ou 800 m conforme o local. A chave &quot;Todos&quot; inclui inoperantes e Atlas; &quot;Operantes&quot; mostra só o que funciona hoje.
                   </p>
                   <p>
-                    <strong className="text-rose-400">2. Áreas Vermelhas:</strong> Áreas urbanas descobertas, fora do raio de cobertura selecionado.
+                    <strong className="text-rose-400">2. Áreas Vermelhas:</strong> Áreas urbanas descobertas. No modo NBR, as <strong className="text-purple-300">roxas</strong> não têm rede CAESB com DN acima de 75 mm no raio.
                   </p>
                   <p>
                     <strong className="text-cyan-300">3. Contorno Azul Tracejado:</strong> Delimita exatamente onde começa e onde termina a Região Administrativa selecionada.
@@ -1781,7 +2000,10 @@ const CoverageDiagnosisModal = ({ isOpen, onClose, hidrantes = [], currentUser: 
                     <strong className="text-amber-300">4. Linhas Tracejadas Amarelas:</strong> Conectam a borda da área descoberta selecionada aos <strong>3 hidrantes operantes mais próximos</strong>, informando a distância real em metros.
                   </p>
                   <p>
-                    <strong className="text-rose-300">5. Pinos Vermelhos / Âmbar:</strong> Indicam hidrantes <strong>Inoperantes</strong> (vermelho) e pontos do <strong>Atlas CAESB não cadastrados</strong> (âmbar). Eles ficam visíveis como referência (toque para ver detalhes), mas <strong>não</strong> geram cobertura até manutenção ou constatação.
+                    <strong className="text-rose-300">5. Pinos Vermelhos / Âmbar:</strong> Indicam hidrantes <strong>Inoperantes</strong> (vermelho) e pontos do <strong>Atlas CAESB não cadastrados</strong> (âmbar). Toque para ver detalhes.
+                  </p>
+                  <p>
+                    <strong className="text-fuchsia-300">6. Pontos Magenta:</strong> Projeções de novos hidrantes. Preenchido: rede de 150 mm ou mais. Vazado: exige reforço de rede. Não aparecem no mapa principal nem em missões até serem convertidas em hidrante real.
                   </p>
                 </div>
               </div>
@@ -1815,6 +2037,21 @@ const CoverageDiagnosisModal = ({ isOpen, onClose, hidrantes = [], currentUser: 
 
               {/* Seletor de Raio NBR 12.218 */}
               <div className="flex items-center bg-slate-900 rounded-lg p-0.5 border border-slate-700">
+                {projectionData && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setNbrMode(true);
+                      setRadiusMeters(300);
+                    }}
+                    className={`px-2 py-1 rounded-md text-[11px] font-bold transition-colors cursor-pointer ${
+                      nbrMode ? 'bg-emerald-500/25 text-emerald-300 border border-emerald-500/50' : 'text-slate-400 hover:text-white'
+                    }`}
+                    title="Raio de 300, 600 ou 800 m conforme a NBR 12218 em cada local"
+                  >
+                    NBR 300/600/800
+                  </button>
+                )}
                 {[
                   { r: 150, label: '150m' },
                   { r: 300, label: '300m' },
@@ -1824,11 +2061,12 @@ const CoverageDiagnosisModal = ({ isOpen, onClose, hidrantes = [], currentUser: 
                     key={opt.r}
                     type="button"
                     onClick={() => {
+                      setNbrMode(false);
                       setRadiusMeters(opt.r);
                       if (!showCoverageRadius) setShowCoverageRadius(true);
                     }}
                     className={`px-2 py-1 rounded-md text-[11px] font-bold transition-colors cursor-pointer ${
-                      radiusMeters === opt.r
+                      !nbrMode && radiusMeters === opt.r
                         ? 'bg-emerald-500/25 text-emerald-300 border border-emerald-500/50'
                         : 'text-slate-400 hover:text-white'
                     }`}
@@ -1838,6 +2076,46 @@ const CoverageDiagnosisModal = ({ isOpen, onClose, hidrantes = [], currentUser: 
                   </button>
                 ))}
               </div>
+
+              <button
+                type="button"
+                onClick={() => setCoverageScope((s) => (s === 'all' ? 'active' : 'all'))}
+                className="px-2.5 py-1.5 rounded-lg text-[11px] font-bold border bg-slate-800 text-emerald-200 border-slate-600 cursor-pointer"
+                title="Quais hidrantes contam como cobertura: todos (operantes, inoperantes e Atlas) ou só os operantes"
+              >
+                Cobertura: {coverageScope === 'all' ? 'Todos' : 'Operantes'}
+              </button>
+
+              {projectionData && (
+                <>
+                  <button
+                    type="button"
+                    aria-pressed={showProjections}
+                    onClick={() => setShowProjections((v) => !v)}
+                    className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold border cursor-pointer ${
+                      showProjections ? 'bg-fuchsia-950/80 text-fuchsia-200 border-fuchsia-500/50' : 'bg-slate-800 text-slate-400 border-slate-700'
+                    }`}
+                  >
+                    Projeções
+                  </button>
+                  {nbrMode && (
+                    <button
+                      type="button"
+                      aria-pressed={simulateProjections}
+                      onClick={() => {
+                        setSimulateProjections((v) => !v);
+                        setShowProjections(true);
+                      }}
+                      className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold border cursor-pointer ${
+                        simulateProjections ? 'bg-fuchsia-600 text-white border-fuchsia-400' : 'bg-slate-800 text-slate-300 border-slate-600'
+                      }`}
+                      title="Mostra a cobertura antes ou depois da instalação das projeções"
+                    >
+                      {simulateProjections ? 'Depois das projeções' : 'Antes das projeções'}
+                    </button>
+                  )}
+                </>
+              )}
 
               {/* Mostrar/Ocultar áreas descobertas */}
               <button
@@ -1895,6 +2173,13 @@ const CoverageDiagnosisModal = ({ isOpen, onClose, hidrantes = [], currentUser: 
             </div>
           </div>
 
+          {pickTarget && (
+            <div className="absolute top-40 left-1/2 -translate-x-1/2 z-[510] flex items-center gap-2 bg-fuchsia-700 text-white text-xs font-bold rounded-xl px-3 py-2 shadow-xl">
+              <span>Toque no mapa para {pickTarget.mode === 'create' ? 'posicionar a nova projeção' : `reposicionar ${pickTarget.projection.code}`}</span>
+              <button type="button" onClick={() => setPickTarget(null)} className="px-2 py-0.5 rounded bg-black/30 cursor-pointer">Cancelar</button>
+            </div>
+          )}
+
           {/* MAPA LEAFLET EXCLUSIVO (ISOLADO DO MAPA OPERACIONAL PRINCIPAL) */}
           <div className="flex-1 w-full h-full relative">
             <MapContainer
@@ -1930,6 +2215,8 @@ const CoverageDiagnosisModal = ({ isOpen, onClose, hidrantes = [], currentUser: 
               {/* 1. Raios de Cobertura em HTML5 Canvas (Liga/Desliga instantâneo) */}
               <CanvasCoverageLayer
                 activeHydrants={activeHydrants}
+                coverageHydrants={coverageHydrants}
+                ruleRadiusOf={nbrMode && projectionData ? ruleRadiusOf : null}
                 inoperativeHydrants={inoperativeHydrants}
                 unregisteredHydrants={unregisteredHydrants}
                 radiusMeters={radiusMeters}
@@ -1945,6 +2232,16 @@ const CoverageDiagnosisModal = ({ isOpen, onClose, hidrantes = [], currentUser: 
                   uncoveredCells={uncoveredMeshResult.cells}
                   selectedRAIndex={selectedRAIndex}
                   visible={showUncoveredPolygons && engineMode === 'v2'}
+                />
+              )}
+
+              {showProjections && projectionAnalysis && (
+                <ProjectionLayer
+                  projections={projections}
+                  gainById={projectionAnalysis.gainById}
+                  showRadius={simulateProjections && nbrMode && showCoverageRadius}
+                  focus={focusProjection}
+                  onAction={handleProjectionAction}
                 />
               )}
 
@@ -2047,7 +2344,7 @@ const CoverageDiagnosisModal = ({ isOpen, onClose, hidrantes = [], currentUser: 
                   position={[clickedArea.lat, clickedArea.lng]}
                   icon={createAreaLabelIcon(
                     clickedArea.title,
-                    `RA: ${clickedArea.raName} • Raio ${radiusMeters}m`,
+                    `RA: ${clickedArea.raName} • Raio ${nbrMode ? cellInfoAt(clickedArea.lat, clickedArea.lng)?.radius || 600 : radiusMeters}m`,
                     clickedArea.kind !== 2
                   )}
                   zIndexOffset={1200}
@@ -2112,17 +2409,30 @@ const CoverageDiagnosisModal = ({ isOpen, onClose, hidrantes = [], currentUser: 
             <div className="pointer-events-auto bg-slate-950/90 backdrop-blur-md border border-slate-700/80 rounded-xl px-3 py-2 shadow-xl text-[10px] text-slate-200 flex flex-wrap items-center gap-x-3 gap-y-1">
               <span className="flex items-center gap-1.5">
                 <span className="w-3 h-3 rounded-full bg-emerald-500/35 border border-emerald-400 inline-block" />
-                <span>Área de Cobertura (Raio {radiusMeters}m)</span>
+                <span>Área de Cobertura (Raio {nbrMode ? 'NBR 300/600/800 ' : radiusMeters}m)</span>
               </span>
               <span className="flex items-center gap-1.5">
                 <span className="w-3 h-3 rounded-sm bg-rose-500/55 border border-rose-400 inline-block" />
                 <span>Área Descoberta</span>
               </span>
+              {nbrMode && (
+                <span className="flex items-center gap-1.5">
+                  <span className="w-3 h-3 rounded-sm bg-purple-500/55 border border-purple-400 inline-block" />
+                  <span>Descoberta sem rede compatível</span>
+                </span>
+              )}
+              {showProjections && projectionData && (
+                <span className="flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-full bg-fuchsia-600 border border-white inline-block" />
+                  <span className="w-2.5 h-2.5 rounded-full bg-white border-2 border-fuchsia-600 inline-block" />
+                  <span>Projeção: DN ≥ 150 / reforço</span>
+                </span>
+              )}
               {showNonActiveHydrants && (
                 <>
                   <span className="flex items-center gap-1.5">
                     <span className="w-2.5 h-2.5 rounded-full bg-red-500 border border-white inline-block" />
-                    <span>Inoperante (s/ cob.)</span>
+                    <span>Inoperante</span>
                   </span>
                   <span className="flex items-center gap-1.5">
                     <span className="w-2.5 h-2.5 rounded-full bg-amber-500 border border-white inline-block" />
@@ -2136,7 +2446,7 @@ const CoverageDiagnosisModal = ({ isOpen, onClose, hidrantes = [], currentUser: 
               </span>
               {meshV2 && (
                 <span className="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700 text-rose-300 font-bold">
-                  {(uncoveredMeshResult.totalCount * 0.01).toFixed(1)} km² descobertos ({radiusMeters}m)
+                  {(uncoveredMeshResult.totalCount * 0.01).toFixed(1)} km² descobertos ({nbrMode ? 'NBR' : `${radiusMeters}m`})
                 </span>
               )}
             </div>
@@ -2286,6 +2596,21 @@ const CoverageDiagnosisModal = ({ isOpen, onClose, hidrantes = [], currentUser: 
           </div>
         </section>
       </div>
+      <ProjectionFormModal
+        isOpen={!!projectionForm}
+        mode={projectionForm?.mode}
+        projection={projectionForm?.projection}
+        activeProjections={projections}
+        allHydrants={hidrantes}
+        onClose={() => setProjectionForm(null)}
+        onSaveProjection={handleSaveProjection}
+        onConfirmConvert={handleConfirmConvert}
+        onRequestPickOnMap={(form) => {
+          setPickTarget({ mode: projectionForm.mode, projection: { ...projectionForm.projection, ...form } });
+          setProjectionForm(null);
+          setMobilePane('map');
+        }}
+      />
     </div>
   );
 };

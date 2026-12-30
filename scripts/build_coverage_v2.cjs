@@ -332,12 +332,12 @@ async function main() {
       }
     }
     if (cell.raIdx === -1) {
+      // Vence a menor RA que contém o ponto: o Varjão é um enclave dentro do anel externo do Lago Norte
       for (let i = 0; i < ras.length; i++) {
         const ra = ras[i];
         if (!ra.bbox || !pointInBBox(lat, lng, ra.bbox)) continue;
         if (ra.rings?.[0] && pointInRing(lat, lng, ra.rings[0])) {
-          cell.raIdx = i;
-          break;
+          if (cell.raIdx === -1 || ra.areaKm2 < ras[cell.raIdx].areaKm2) cell.raIdx = i;
         }
       }
     }
