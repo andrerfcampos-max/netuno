@@ -22,7 +22,6 @@ import {
 import { isHydrantInSet, getHydrantAllIds, translateId, areIdsEquivalent, isHydrantCompletedInMission, getMissionProgressMetrics, buildExpandedIdSet } from '../utils/idMapping';
 import { getHydrantPhoto, getHydrantHdPhoto, preloadHydrantsList } from '../utils/hydrantPhotoUtils';
 import { parseDateToTimestamp, formatDateOnly, getHydrantVistoriaDate } from '../utils/dateUtils';
-import { isUnregisteredHydrant } from '../utils/hydrantStatusUtils';
 
 // Fórmula de Haversine em km para compatibilidade interna
 const calculateDistance = (lat1, lon1, lat2, lon2) => {
@@ -801,15 +800,11 @@ const MissionRoutePanel = ({
 
             <button 
               onClick={() => onInspect && onInspect(h)} 
-              title={isUnregisteredHydrant(h) ? "Constatar Existência e Cadastrar no Netuno" : "Cadastrar Vistoria Técnica"} 
-              className={`flex-1 min-w-0 py-2 px-2 text-white font-black text-xs rounded-xl shadow-md flex items-center justify-center gap-1 transition-all active:scale-[0.98] cursor-pointer ring-1 truncate ${
-                isUnregisteredHydrant(h)
-                  ? 'bg-amber-600 hover:bg-amber-500 shadow-amber-950/60 ring-amber-400/40'
-                  : 'bg-emerald-600 hover:bg-emerald-500 shadow-emerald-950/60 ring-emerald-400/40'
-              }`}
+              title="Cadastrar Vistoria Técnica" 
+              className="flex-1 min-w-0 py-2 px-2 text-white font-black text-xs rounded-xl shadow-md flex items-center justify-center gap-1 transition-all active:scale-[0.98] cursor-pointer ring-1 truncate bg-emerald-600 hover:bg-emerald-500 shadow-emerald-950/60 ring-emerald-400/40"
             >
               <ClipboardCheck size={16} strokeWidth={2.5} className="shrink-0" />
-              <span className="truncate">{isUnregisteredHydrant(h) ? '+ CONSTATAR' : '+ VISTORIA'}</span>
+              <span className="truncate">+ VISTORIA</span>
             </button>
           </div>
         </div>

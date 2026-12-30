@@ -1,4 +1,4 @@
-import { RA_LIST, PREFIX_TO_RA_MAP } from './raList';
+import { RA_LIST, PREFIX_TO_RA_MAP, normalizeRAName } from './raList';
 
 /**
  * Retorna true se o hidrante ainda é da classificação "Não Cadastrado" (oriundo do Atlas CAESB).
@@ -13,35 +13,59 @@ export function isUnregisteredHydrant(h) {
 }
 
 /**
+ * Retorna true se o hidrante é oriundo do Atlas CAESB e ainda não passou pela transição
+ * para código oficial definitivo do Netuno (inclui "Não Cadastrado" e "Não Encontrado" com prefixo ATL).
+ */
+export function isAtlasHydrant(h) {
+  if (!h || typeof h !== 'object') return false;
+  if (isUnregisteredHydrant(h)) return true;
+  if (h.classificacao === 'cadastrado') return false;
+  const code = String(h.nomHidrante || h.codHidrante || '').trim().toUpperCase();
+  return /^ATL\s*\d+$/.test(code);
+}
+
+/**
  * Resolve o prefixo canônico de 3 letras da RA (ex.: 'Samambaia' -> 'SAM', 'Brasília' -> 'BSB').
  */
 export function getPrefixForRA(raName) {
   if (!raName) return 'DFH';
-  const norm = String(raName)
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toUpperCase()
-    .trim();
-
-  // Procura primeiro em PREFIX_TO_RA_MAP (mais completo para prefixos históricos)
-  for (const [prefix, mappedRa] of Object.entries(PREFIX_TO_RA_MAP)) {
-    const mappedNorm = String(mappedRa)
+  const canonical = normalizeRAName(raName) || raName;
+  const normalizeText = (s) =>
+    String(s)
       .normalize('NFD')
       .replace(/[\u0300-\u036f]/g, '')
       .toUpperCase()
       .trim();
-    if (norm === mappedNorm || norm.includes(mappedNorm) || mappedNorm.includes(norm)) {
+
+  const norm = normalizeText(canonical);
+  const rawNorm = normalizeText(raName);
+
+  // 1. Busca exata primeiro (evita colisão entre 'Riacho Fundo' e 'Riacho Fundo II', 'Sobradinho' e 'Sobradinho II')
+  for (const [prefix, mappedRa] of Object.entries(PREFIX_TO_RA_MAP)) {
+    const mappedNorm = normalizeText(mappedRa);
+    if (norm === mappedNorm || rawNorm === mappedNorm) {
       return prefix;
     }
   }
 
   for (const item of RA_LIST) {
-    const itemNorm = item.name
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .toUpperCase()
-      .trim();
-    if (norm === itemNorm || norm.includes(itemNorm)) {
+    const itemNorm = normalizeText(item.name);
+    if (norm === itemNorm || rawNorm === itemNorm) {
+      return item.prefix;
+    }
+  }
+
+  // 2. Fallback por inclusão parcial
+  for (const [prefix, mappedRa] of Object.entries(PREFIX_TO_RA_MAP)) {
+    const mappedNorm = normalizeText(mappedRa);
+    if (norm.includes(mappedNorm) || mappedNorm.includes(norm)) {
+      return prefix;
+    }
+  }
+
+  for (const item of RA_LIST) {
+    const itemNorm = normalizeText(item.name);
+    if (norm.includes(itemNorm)) {
       return item.prefix;
     }
   }

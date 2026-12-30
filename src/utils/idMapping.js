@@ -97,6 +97,11 @@ export const getHydrantAllIds = (h) => {
   addVal(h.codHidrante);
   addVal(h._internalId);
   addVal(h.id);
+  addVal(h._atlasOriginalCode);
+  if (h._atlasOriginalSnapshot) {
+    addVal(h._atlasOriginalSnapshot.nomHidrante);
+    addVal(h._atlasOriginalSnapshot.codHidrante);
+  }
 
   const arr = Array.from(ids);
   try {

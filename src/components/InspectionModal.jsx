@@ -6,6 +6,7 @@ import SearchableSelect from './SearchableSelect';
 import { formatDateTimeDisplay } from '../utils/dateUtils';
 import { getPhotosFromIndexedDB } from '../utils/photoStorage';
 import { isHidranteRemovido } from '../utils/problemUtils';
+import { isAtlasHydrant, sanitizeAtlasPontoReferencia } from '../utils/hydrantStatusUtils';
 
 // Lista configurável e modular de problemas que tornam o hidrante automaticamente inativo
 export const PROBLEMAS_INATIVADORES = [
@@ -167,12 +168,22 @@ const InspectionModal = ({ hidrante, isEditing = false, onClose, onSave, current
   const [q6, setQ6] = useState(initialData.q6 || []); // Algum outro problema (array de strings)
   const [q7, setQ7] = useState(initialData.q7); // Observações
   
+  const isAtlasFirstInspection = !isEditing && isAtlasHydrant(hidrante);
+  const [atlasEndereco, setAtlasEndereco] = useState(() => fixEncoding(hidrante?.dscEndereco || ''));
+  const [atlasPontoReferencia, setAtlasPontoReferencia] = useState(() =>
+    sanitizeAtlasPontoReferencia(fixEncoding(hidrante?.pontoReferencia || hidrante?.dscPontoReferencia || ''))
+  );
+
   const [fotos, setFotos] = useState(initialData.fotos || []);
   const cameraInputRef = useRef(null);
   const galleryInputRef = useRef(null);
 
   // Isolamento estrito de ciclo de vida: nova vistoria NUNCA herda pré-preenchimento
   React.useEffect(() => {
+    setAtlasEndereco(fixEncoding(hidrante?.dscEndereco || ''));
+    setAtlasPontoReferencia(
+      sanitizeAtlasPontoReferencia(fixEncoding(hidrante?.pontoReferencia || hidrante?.dscPontoReferencia || ''))
+    );
     if (!isEditing) {
       setQ1(null);
       setQ2(null);
@@ -192,7 +203,7 @@ const InspectionModal = ({ hidrante, isEditing = false, onClose, onSave, current
       setQ7(initialData.q7);
       setFotos(initialData.fotos || []);
     }
-  }, [hidrante?.codHidrante, hidrante?._internalId, isEditing, initialData]);
+  }, [hidrante?.codHidrante, hidrante?._internalId, hidrante?.dscEndereco, hidrante?.pontoReferencia, hidrante?.dscPontoReferencia, isEditing, initialData]);
 
   // Recupera fotos locais do IndexedDB na edição caso não estejam no cache do localStorage
   React.useEffect(() => {
@@ -461,9 +472,16 @@ const InspectionModal = ({ hidrante, isEditing = false, onClose, onSave, current
       }
 
       const marcadoComoRemovido = isHidranteNaoEncontrado || isHidranteRemovido({ problemasHidrante: problemaFinal });
+      const cleanAtlasRef = sanitizeAtlasPontoReferencia(atlasPontoReferencia).trim();
+      const cleanAtlasEnd = atlasEndereco.trim() || fixEncoding(hidrante.dscEndereco || '');
 
       const vistoriaAtualizada = {
         ...hidrante,
+        ...(isAtlasFirstInspection ? {
+          dscEndereco: cleanAtlasEnd,
+          pontoReferencia: cleanAtlasRef,
+          dscPontoReferencia: cleanAtlasRef,
+        } : {}),
         flgAtivo: statusFinal,
         problemasHidrante: problemaFinal,
         dscObservacao: q7.trim(),
@@ -581,6 +599,11 @@ const InspectionModal = ({ hidrante, isEditing = false, onClose, onSave, current
               <p className="text-[10.5px] sm:text-xs text-slate-400 truncate flex items-center gap-1.5 flex-wrap">
                 <span>Código:</span>
                 <span className="font-mono font-bold text-emerald-400 select-all">{fixEncoding(hidrante.nomHidrante) || hidrante.codHidrante}</span>
+                {isAtlasFirstInspection && (
+                  <span className="text-[9px] bg-amber-500/20 text-amber-300 border border-amber-500/40 px-1.5 py-0.2 rounded font-mono font-bold tracking-wide">
+                    ATLAS • 1ª VISTORIA
+                  </span>
+                )}
               </p>
             </div>
           </div>
@@ -694,6 +717,46 @@ const InspectionModal = ({ hidrante, isEditing = false, onClose, onSave, current
               }}
             />
           </div>
+
+          {/* Dados Naturais do Hidrante na Transição Atlas -> Definitivo */}
+          {isAtlasFirstInspection && !isHidranteNaoEncontrado && (
+            <div className="flex flex-col gap-2 bg-amber-950/25 p-2.5 rounded-lg border border-amber-500/35">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-bold text-amber-300 text-xs">
+                  Dados de Cadastro (Transição Atlas → Código da Cidade)
+                </span>
+                <span className="text-[9.5px] text-amber-200/80 font-medium">
+                  Confira ou complete no local
+                </span>
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <div>
+                  <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-0.5">
+                    Endereço
+                  </label>
+                  <input
+                    type="text"
+                    value={atlasEndereco}
+                    onChange={(e) => setAtlasEndereco(e.target.value)}
+                    placeholder="Ex: SHIS QL 26 Conjunto 4"
+                    className="w-full px-2.5 py-1.5 rounded bg-slate-800 border border-slate-600 text-xs text-white focus:outline-none focus:border-amber-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-0.5">
+                    Ponto de Referência
+                  </label>
+                  <input
+                    type="text"
+                    value={atlasPontoReferencia}
+                    onChange={(e) => setAtlasPontoReferencia(e.target.value)}
+                    placeholder="Ex: Em frente ao lote 5 / esquina da rua..."
+                    className="w-full px-2.5 py-1.5 rounded bg-slate-800 border border-slate-600 text-xs text-white focus:outline-none focus:border-amber-500"
+                  />
+                </div>
+              </div>
+            </div>
+          )}
 
           {/* Pergunta 7 */}
           <div className="flex flex-col gap-1 bg-slate-900/50 p-2 sm:p-2.5 rounded-lg border border-slate-700/60">
