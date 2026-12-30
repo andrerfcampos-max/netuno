@@ -3249,6 +3249,58 @@ syncPreferences({ filters: filters });
                         </div>
                       </a>
 
+                      <button 
+                        type="button"
+                        onClick={() => {
+                          setIsMenuOpen(false);
+                          setIsDevFeedbackModalOpen(true);
+                        }}
+                        className="flex items-start gap-3 w-full px-3 py-2.5 text-left bg-slate-800/70 hover:bg-slate-700/80 border border-slate-700/60 rounded-xl transition-all group cursor-pointer"
+                      >
+                        <div className="w-8 h-8 rounded-lg bg-indigo-950/50 border border-indigo-500/30 flex items-center justify-center text-indigo-400 shrink-0 mt-0.5 group-hover:border-indigo-500/60 transition-colors relative">
+                          <MessageSquarePlus size={17} />
+                          {devFeedbackResolvedCount > 0 && (
+                            <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-emerald-500 text-[10px] font-bold text-white flex items-center justify-center">
+                              {devFeedbackResolvedCount}
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex flex-col min-w-0">
+                          <span className="text-sm font-semibold text-slate-100 group-hover:text-white transition-colors">
+                            Mensagem ao Desenvolvedor
+                          </span>
+                          <span className="text-[11px] text-slate-400 font-normal leading-tight mt-0.5 group-hover:text-slate-300 transition-colors">
+                            Reportar erros, prints ou áudio direto de campo
+                          </span>
+                        </div>
+                      </button>
+
+                      {(currentUser.role === 'admin' || currentUser.role === 'gestor') && (
+                        <a 
+                          href="?modal=cobertura-df"
+                          onClick={(e) => {
+                            if (!e.ctrlKey && !e.metaKey && e.button === 0) {
+                              e.preventDefault();
+                              setIsCoverageDiagnosisOpen(true);
+                              setIsMenuOpen(false);
+                            }
+                          }}
+                          className="flex items-start gap-3 w-full px-3 py-2.5 text-left bg-slate-800/70 hover:bg-slate-700/80 border border-slate-700/60 rounded-xl transition-all group"
+                        >
+                          <div className="w-8 h-8 rounded-lg bg-cyan-950/40 border border-cyan-500/30 flex items-center justify-center text-cyan-400 shrink-0 mt-0.5 group-hover:border-cyan-500/60 transition-colors">
+                            <Layers size={17} />
+                          </div>
+                          <div className="flex flex-col min-w-0">
+                            <span className="text-sm font-semibold text-slate-100 group-hover:text-white transition-colors">
+                              Diagnóstico de Áreas Descobertas
+                            </span>
+                            <span className="text-[11px] text-slate-400 font-normal leading-tight mt-0.5 group-hover:text-slate-300 transition-colors">
+                              Mapa exclusivo de cobertura NBR 12.218 e déficit por RA/bairro
+                            </span>
+                          </div>
+                        </a>
+                      )}
+
                       {currentUser.role === 'admin' && (
                         <a 
                           href="?modal=admin"
@@ -3388,32 +3440,6 @@ syncPreferences({ filters: filters });
 
                       {(currentUser.role === 'admin' || currentUser.role === 'gestor') && (
                         <a 
-                          href="?modal=cobertura-df"
-                          onClick={(e) => {
-                            if (!e.ctrlKey && !e.metaKey && e.button === 0) {
-                              e.preventDefault();
-                              setIsCoverageDiagnosisOpen(true);
-                              setIsMenuOpen(false);
-                            }
-                          }}
-                          className="flex items-start gap-3 w-full px-3 py-2.5 text-left bg-slate-800/70 hover:bg-slate-700/80 border border-slate-700/60 rounded-xl transition-all group"
-                        >
-                          <div className="w-8 h-8 rounded-lg bg-cyan-950/40 border border-cyan-500/30 flex items-center justify-center text-cyan-400 shrink-0 mt-0.5 group-hover:border-cyan-500/60 transition-colors">
-                            <Layers size={17} />
-                          </div>
-                          <div className="flex flex-col min-w-0">
-                            <span className="text-sm font-semibold text-slate-100 group-hover:text-white transition-colors">
-                              Diagnóstico de Áreas Descobertas
-                            </span>
-                            <span className="text-[11px] text-slate-400 font-normal leading-tight mt-0.5 group-hover:text-slate-300 transition-colors">
-                              Mapa exclusivo de cobertura NBR 12.218 e déficit por RA/bairro
-                            </span>
-                          </div>
-                        </a>
-                      )}
-
-                      {(currentUser.role === 'admin' || currentUser.role === 'gestor') && (
-                        <a 
                           href="?modal=inconsistentes"
                           onClick={(e) => {
                             if (!e.ctrlKey && !e.metaKey && e.button === 0) {
@@ -3514,32 +3540,6 @@ syncPreferences({ filters: filters });
                           </span>
                           <span className="text-[11px] text-slate-400 font-normal leading-tight mt-0.5 group-hover:text-slate-300 transition-colors">
                             Exportar CSV dos hidrantes ou XLSX completo
-                          </span>
-                        </div>
-                      </button>
-
-                      <button 
-                        type="button"
-                        onClick={() => {
-                          setIsMenuOpen(false);
-                          setIsDevFeedbackModalOpen(true);
-                        }}
-                        className="flex items-start gap-3 w-full px-3 py-2.5 text-left bg-slate-800/70 hover:bg-slate-700/80 border border-slate-700/60 rounded-xl transition-all group cursor-pointer"
-                      >
-                        <div className="w-8 h-8 rounded-lg bg-indigo-950/50 border border-indigo-500/30 flex items-center justify-center text-indigo-400 shrink-0 mt-0.5 group-hover:border-indigo-500/60 transition-colors relative">
-                          <MessageSquarePlus size={17} />
-                          {devFeedbackResolvedCount > 0 && (
-                            <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-emerald-500 text-[10px] font-bold text-white flex items-center justify-center">
-                              {devFeedbackResolvedCount}
-                            </span>
-                          )}
-                        </div>
-                        <div className="flex flex-col min-w-0">
-                          <span className="text-sm font-semibold text-slate-100 group-hover:text-white transition-colors">
-                            Mensagem ao Desenvolvedor
-                          </span>
-                          <span className="text-[11px] text-slate-400 font-normal leading-tight mt-0.5 group-hover:text-slate-300 transition-colors">
-                            Reportar erros, prints ou áudio direto de campo
                           </span>
                         </div>
                       </button>
