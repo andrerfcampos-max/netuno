@@ -5,8 +5,6 @@ import {
   Map as MapIcon,
   List,
   Printer,
-  Eye,
-  EyeOff,
   Layers,
   Droplets,
   AlertTriangle,
@@ -577,6 +575,7 @@ const CoverageDiagnosisModal = ({ isOpen, onClose, hidrantes = [], currentUser, 
 
   // Controles do Mapa Exclusivo
   const [showCoverageRadius, setShowCoverageRadius] = useState(true);
+  const [showMapOptions, setShowMapOptions] = useState(false); // só no celular; no desktop o painel fica aberto
   const [radiusMeters, setRadiusMeters] = useState(300); // 150 | 300 | 500
   const [showUncoveredPolygons, setShowUncoveredPolygons] = useState(true);
   const [showNonActiveHydrants, setShowNonActiveHydrants] = useState(true);
@@ -1988,7 +1987,7 @@ const CoverageDiagnosisModal = ({ isOpen, onClose, hidrantes = [], currentUser, 
                 <div className="p-3 rounded-xl bg-slate-800/60 border border-slate-700 space-y-1.5 text-[11px]">
                   <div className="font-extrabold text-white uppercase">Como Ler o Mapa Exclusivo</div>
                   <p>
-                    <strong className="text-emerald-400">1. Áreas Verdes:</strong> Área de cobertura de cada hidrante. No modo NBR o raio é de 300, 600 ou 800 m conforme o local. A chave &quot;Todos&quot; inclui inoperantes e Atlas; &quot;Operantes&quot; mostra só o que funciona hoje.
+                    <strong className="text-emerald-400">1. Áreas Verdes:</strong> Área de cobertura de cada hidrante. No modo NBR o raio é de 300, 600 ou 800 m conforme o local. Em &quot;Quais hidrantes contam&quot;, &quot;Todos&quot; inclui inoperantes e Atlas; &quot;Só operantes&quot; mostra só o que funciona hoje.
                   </p>
                   <p>
                     <strong className="text-rose-400">2. Áreas Vermelhas:</strong> Áreas urbanas descobertas. No modo NBR, as <strong className="text-purple-300">roxas</strong> não têm rede CAESB com DN acima de 75 mm no raio.
@@ -2019,131 +2018,79 @@ const CoverageDiagnosisModal = ({ isOpen, onClose, hidrantes = [], currentUser, 
         >
           {/* BARRA FLUTUANTE SUPERIOR DE CONTROLES DO MAPA EXCLUSIVO */}
           <div className="absolute top-2.5 left-2.5 right-2.5 z-[500] pointer-events-none flex flex-wrap items-center justify-between gap-2">
-            {/* Grupo 1: Plotar / Não Plotar Raio de Cobertura + Seletor de Metragem */}
-            <div className="pointer-events-auto flex flex-wrap items-center gap-1.5 bg-slate-950/92 backdrop-blur-md border border-slate-700/90 rounded-xl p-1.5 shadow-xl">
-              <button
-                type="button"
-                onClick={() => setShowCoverageRadius((v) => !v)}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-extrabold border transition-all cursor-pointer ${
-                  showCoverageRadius
-                    ? 'bg-emerald-600 hover:bg-emerald-500 text-white border-emerald-400 shadow-sm'
-                    : 'bg-slate-800 hover:bg-slate-700 text-slate-300 border-slate-600'
-                }`}
-                title="Ativar ou desativar a plotagem do raio de cobertura de todos os hidrantes operantes"
-              >
-                {showCoverageRadius ? <Eye size={14} /> : <EyeOff size={14} />}
-                <span>{showCoverageRadius ? 'Raio Plotado' : 'Plotar Raio'}</span>
-              </button>
-
-              {/* Seletor de Raio NBR 12.218 */}
-              <div className="flex items-center bg-slate-900 rounded-lg p-0.5 border border-slate-700">
-                {projectionData && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setNbrMode(true);
-                      setRadiusMeters(300);
-                    }}
-                    className={`px-2 py-1 rounded-md text-[11px] font-bold transition-colors cursor-pointer ${
-                      nbrMode ? 'bg-emerald-500/25 text-emerald-300 border border-emerald-500/50' : 'text-slate-400 hover:text-white'
-                    }`}
-                    title="Raio de 300, 600 ou 800 m conforme a NBR 12218 em cada local"
-                  >
-                    NBR 300/600/800
-                  </button>
-                )}
-                {[
-                  { r: 150, label: '150m' },
-                  { r: 300, label: '300m' },
-                  { r: 500, label: '500m' }
-                ].map((opt) => (
-                  <button
-                    key={opt.r}
-                    type="button"
-                    onClick={() => {
-                      setNbrMode(false);
-                      setRadiusMeters(opt.r);
-                      if (!showCoverageRadius) setShowCoverageRadius(true);
-                    }}
-                    className={`px-2 py-1 rounded-md text-[11px] font-bold transition-colors cursor-pointer ${
-                      !nbrMode && radiusMeters === opt.r
-                        ? 'bg-emerald-500/25 text-emerald-300 border border-emerald-500/50'
-                        : 'text-slate-400 hover:text-white'
-                    }`}
-                    title={`Definir raio de atuação de cada hidrante para ${opt.r} metros`}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setCoverageScope((s) => (s === 'all' ? 'active' : 'all'))}
-                className="px-2.5 py-1.5 rounded-lg text-[11px] font-bold border bg-slate-800 text-emerald-200 border-slate-600 cursor-pointer"
-                title="Quais hidrantes contam como cobertura: todos (operantes, inoperantes e Atlas) ou só os operantes"
-              >
-                Cobertura: {coverageScope === 'all' ? 'Todos' : 'Operantes'}
-              </button>
-
-              {projectionData && (
-                <>
-                  <button
-                    type="button"
-                    aria-pressed={showProjections}
-                    onClick={() => setShowProjections((v) => !v)}
-                    className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold border cursor-pointer ${
-                      showProjections ? 'bg-fuchsia-950/80 text-fuchsia-200 border-fuchsia-500/50' : 'bg-slate-800 text-slate-400 border-slate-700'
-                    }`}
-                  >
-                    Projeções
-                  </button>
-                  {nbrMode && (
-                    <button
-                      type="button"
-                      aria-pressed={simulateProjections}
-                      onClick={() => {
-                        setSimulateProjections((v) => !v);
-                        setShowProjections(true);
-                      }}
-                      className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold border cursor-pointer ${
-                        simulateProjections ? 'bg-fuchsia-600 text-white border-fuchsia-400' : 'bg-slate-800 text-slate-300 border-slate-600'
-                      }`}
-                      title="Mostra a cobertura antes ou depois da instalação das projeções"
-                    >
-                      {simulateProjections ? 'Depois das projeções' : 'Antes das projeções'}
-                    </button>
-                  )}
-                </>
+            {/* Grupo 1: cada controle tem título e mostra todas as opções; liga/desliga vira caixa de marcar */}
+            <button
+              type="button"
+              aria-expanded={showMapOptions}
+              onClick={() => setShowMapOptions((v) => !v)}
+              className="lg:hidden pointer-events-auto px-3 py-2 rounded-xl text-xs font-extrabold bg-slate-950/92 text-white border border-slate-700 shadow-xl cursor-pointer"
+            >
+              {showMapOptions ? 'Fechar opções ▲' : 'Opções do mapa ▼'}
+            </button>
+            <div className={`${showMapOptions ? 'flex' : 'hidden'} lg:flex order-last lg:order-none pointer-events-auto flex-wrap items-start gap-x-4 gap-y-2 bg-slate-950/92 backdrop-blur-md border border-slate-700/90 rounded-xl p-2.5 shadow-xl max-w-full`}>
+              <SegmentedControl
+                label="Raio de cada hidrante"
+                options={[
+                  ...(projectionData
+                    ? [{
+                        label: 'Norma (300/600/800 m)',
+                        title: 'Raio de 300, 600 ou 800 m conforme a NBR 12218 em cada local',
+                        active: showCoverageRadius && nbrMode,
+                        onClick: () => { setNbrMode(true); setRadiusMeters(300); setShowCoverageRadius(true); }
+                      }]
+                    : []),
+                  ...[150, 300, 500].map((r) => ({
+                    label: `${r} m`,
+                    title: `Mesmo raio de ${r} metros para todos os hidrantes`,
+                    active: showCoverageRadius && !nbrMode && radiusMeters === r,
+                    onClick: () => { setNbrMode(false); setRadiusMeters(r); setShowCoverageRadius(true); }
+                  })),
+                  {
+                    label: 'Não desenhar',
+                    title: 'Esconde os círculos de cobertura',
+                    active: !showCoverageRadius,
+                    onClick: () => setShowCoverageRadius(false)
+                  }
+                ]}
+              />
+              <SegmentedControl
+                label="Quais hidrantes contam"
+                options={[
+                  { label: 'Todos', title: 'Operantes, inoperantes e Atlas', active: coverageScope === 'all', onClick: () => setCoverageScope('all') },
+                  { label: 'Só operantes', title: 'Apenas o que funciona hoje', active: coverageScope !== 'all', onClick: () => setCoverageScope('active') }
+                ]}
+              />
+              {projectionData && nbrMode && (
+                <SegmentedControl
+                  label="Cenário"
+                  options={[
+                    { label: 'Situação atual', active: !simulateProjections, onClick: () => setSimulateProjections(false) },
+                    {
+                      label: 'Com novos hidrantes',
+                      title: 'Simula a cobertura depois de instalar os hidrantes propostos',
+                      active: simulateProjections,
+                      onClick: () => { setSimulateProjections(true); setShowProjections(true); }
+                    }
+                  ]}
+                />
               )}
-
-              {/* Mostrar/Ocultar áreas descobertas */}
-              <button
-                type="button"
-                onClick={() => setShowUncoveredPolygons((v) => !v)}
-                className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
-                  showUncoveredPolygons
-                    ? 'bg-rose-950/80 text-rose-200 border-rose-500/50'
-                    : 'bg-slate-800 text-slate-400 border-slate-700'
-                }`}
-                title="Mostrar ou ocultar as áreas descobertas em vermelho"
-              >
-                <span>Áreas Descobertas</span>
-              </button>
-
-              {/* Mostrar/Ocultar hidrantes inoperantes e não cadastrados do Atlas CAESB */}
-              <button
-                type="button"
-                onClick={() => setShowNonActiveHydrants((v) => !v)}
-                className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
-                  showNonActiveHydrants
-                    ? 'bg-amber-950/80 text-amber-200 border-amber-500/50'
-                    : 'bg-slate-800 text-slate-400 border-slate-700'
-                }`}
-                title="Mostrar ou ocultar hidrantes inoperantes (vermelho) e não cadastrados do Atlas CAESB (âmbar)"
-              >
-                <span>Inop. / Atlas</span>
-              </button>
+              <fieldset className="min-w-0">
+                <legend className="text-[10px] font-extrabold uppercase tracking-wide text-slate-400 mb-1">Mostrar no mapa</legend>
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  {[
+                    { label: 'Áreas sem cobertura', color: 'accent-rose-500', checked: showUncoveredPolygons, set: setShowUncoveredPolygons },
+                    { label: 'Inoperantes e Atlas', color: 'accent-amber-500', checked: showNonActiveHydrants, set: setShowNonActiveHydrants },
+                    ...(projectionData
+                      ? [{ label: 'Hidrantes propostos', color: 'accent-fuchsia-500', checked: showProjections, set: setShowProjections }]
+                      : [])
+                  ].map((c) => (
+                    <label key={c.label} className="flex items-center gap-1.5 py-1 text-[11px] font-bold text-slate-200 cursor-pointer">
+                      <input type="checkbox" checked={c.checked} onChange={(e) => c.set(e.target.checked)} className={`w-4 h-4 cursor-pointer ${c.color}`} />
+                      {c.label}
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
             </div>
 
             {/* Grupo 2: Satélite vs Mapa Limpo (Sugestão C) */}
@@ -2614,5 +2561,29 @@ const CoverageDiagnosisModal = ({ isOpen, onClose, hidrantes = [], currentUser, 
     </div>
   );
 };
+
+function SegmentedControl({ label, options }) {
+  return (
+    <div role="group" aria-label={label} className="min-w-0">
+      <div className="text-[10px] font-extrabold uppercase tracking-wide text-slate-400 mb-1">{label}</div>
+      <div className="flex flex-wrap bg-slate-900 rounded-lg p-0.5 border border-slate-700">
+        {options.map((o) => (
+          <button
+            key={o.label}
+            type="button"
+            aria-pressed={o.active}
+            title={o.title}
+            onClick={o.onClick}
+            className={`px-2 py-1 rounded-md text-[11px] font-bold border cursor-pointer transition-colors ${
+              o.active ? 'bg-emerald-600 text-white border-emerald-400' : 'text-slate-300 border-transparent hover:bg-slate-800'
+            }`}
+          >
+            {o.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 export default CoverageDiagnosisModal;
