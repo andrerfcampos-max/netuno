@@ -72,3 +72,22 @@ export function suggestNextOfficialCode(raName, allHydrants = []) {
 
   return `${prefix}${String(maxNum + 1).padStart(5, '0')}`;
 }
+
+/**
+ * Remove anotações auxiliares internas do Atlas (ex.: "Ref. Netuno: CODE (90m)"
+ * ou "Atlas CAESB OID 123") para que não poluam nem sejam gravadas em definitivo
+ * no Ponto de Referência do hidrante.
+ */
+export function sanitizeAtlasPontoReferencia(rawRef) {
+  if (!rawRef) return '';
+  const parts = String(rawRef)
+    .split('|')
+    .map((p) => p.trim())
+    .filter(
+      (p) =>
+        p &&
+        !/^Ref\.\s*Netuno\s*:/i.test(p) &&
+        !/^Atlas\s+CAESB\s+OID\s+\d+$/i.test(p)
+    );
+  return parts.join(' | ');
+}

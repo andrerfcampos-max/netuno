@@ -174,12 +174,11 @@ function main() {
     const refParts = [];
     if (ctx.area) refParts.push(`Próx. a ${ctx.area}`);
     else if (ctx.street) refParts.push(`Via: ${ctx.street}`);
-    if (m.nearestNetunoCode) refParts.push(`Ref. Netuno: ${m.nearestNetunoCode} (${m.nearestNetunoDistM}m)`);
     if (m.notes && /PEÇA NÃO LOCALIZADA/i.test(m.notes)) {
       refParts.push('Obs. CAESB: Peça não localizada em recadastro');
     }
 
-    const pontoRef = refParts.join(' | ') || `Atlas CAESB OID ${m.objectId}`;
+    const pontoRef = refParts.join(' | ');
 
     newRecords.push({
       _internalId: `hid_atlas_${m.objectId}`,

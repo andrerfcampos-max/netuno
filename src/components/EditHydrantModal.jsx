@@ -6,6 +6,7 @@ import { RA_LIST, normalizeRAName, generateNextHydrantCode } from '../utils/raLi
 import { isValidDFCoordinate } from '../utils/geoUtils';
 import { fixEncoding } from '../utils/textUtils';
 import { getHydrantCurrentProblemSnapshot } from '../utils/problemUtils';
+import { isUnregisteredHydrant, sanitizeAtlasPontoReferencia } from '../utils/hydrantStatusUtils';
 
 const redPinIcon = L.divIcon({
   className: 'custom-red-marker-icon bg-transparent border-0',
@@ -106,7 +107,9 @@ const EditHydrantModal = ({ hidrante, onClose, onSave, onDeleteHydrant, currentU
     codHidrante: isNew ? '' : initialCode,
     dscLocalidade: initialRA,
     dscEndereco: fixEncoding(hidrante.dscEndereco || ''),
-    dscPontoReferencia: fixEncoding(hidrante.dscPontoReferencia || ''),
+    dscPontoReferencia: (isUnregisteredHydrant(hidrante) || hidrante.origem === 'ATLAS_CAESB')
+      ? sanitizeAtlasPontoReferencia(fixEncoding(hidrante.dscPontoReferencia || ''))
+      : fixEncoding(hidrante.dscPontoReferencia || ''),
     numLatitude: parsedLat.toFixed(6),
     numLongitude: parsedLng.toFixed(6),
     fotoPerfil: hidrante.fotoPerfil || '',

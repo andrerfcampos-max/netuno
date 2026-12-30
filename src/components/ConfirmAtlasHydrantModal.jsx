@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { X, CheckCircle2, Navigation, ArrowRight, EyeOff, Droplets, Camera, Image as ImageIcon, Trash2 } from 'lucide-react';
-import { suggestNextOfficialCode } from '../utils/hydrantStatusUtils';
+import { suggestNextOfficialCode, sanitizeAtlasPontoReferencia } from '../utils/hydrantStatusUtils';
 import { getHydrantPhoto } from '../utils/hydrantPhotoUtils';
 
 const ConfirmAtlasHydrantModal = ({
@@ -30,7 +30,9 @@ const ConfirmAtlasHydrantModal = ({
     if (isOpen && hydrant) {
       setOfficialCode(suggestedCode);
       setDscEndereco(hydrant.dscEndereco || '');
-      setPontoReferencia(hydrant.pontoReferencia || hydrant.dscPontoReferencia || '');
+      setPontoReferencia(
+        sanitizeAtlasPontoReferencia(hydrant.pontoReferencia || hydrant.dscPontoReferencia || '')
+      );
       setDiametro(hydrant.diametro || '');
       setIsOperante(true);
       setObs('');
@@ -75,13 +77,15 @@ const ConfirmAtlasHydrantModal = ({
     const cleanCode = (officialCode || suggestedCode).trim().toUpperCase();
     if (!cleanCode) return;
 
+    const cleanRef = sanitizeAtlasPontoReferencia(pontoReferencia).trim();
+
     onConfirmRegister({
       ...hydrant,
       codHidrante: cleanCode,
       nomHidrante: cleanCode,
       dscEndereco: dscEndereco.trim(),
-      pontoReferencia: pontoReferencia.trim(),
-      dscPontoReferencia: pontoReferencia.trim(),
+      pontoReferencia: cleanRef,
+      dscPontoReferencia: cleanRef,
       diametro: diametro.trim(),
       fotoPerfil: fotoPerfil || hydrant.fotoPerfil || '',
       flgAtivo: isOperante,
