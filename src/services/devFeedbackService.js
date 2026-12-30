@@ -43,7 +43,8 @@ export async function uploadFeedbackAttachment(file) {
       throw new Error(`"${file.name}" excede o limite de 10 MB.`);
     }
     const safeName = (file.name || 'anexo').replace(/[^a-zA-Z0-9._-]/g, '_');
-    const storagePath = `reports/${Date.now()}-${safeName}`;
+    const uniqueSuffix = Math.random().toString(36).slice(2, 7);
+    const storagePath = `reports/${Date.now()}-${uniqueSuffix}-${safeName}`;
     const { error } = await client.storage
       .from(BUCKET_NAME)
       .upload(storagePath, file, { contentType: mimeType });
@@ -94,12 +95,50 @@ function mapRowToMessage(row) {
   };
 }
 
+function isSoftDeletedMessage(row) {
+  if (!row) return false;
+  const ctx = String(row.page_context ?? row.pageContext ?? '');
+  if (ctx.startsWith('__DELETED__')) return true;
+  if (Array.isArray(row.replies) && row.replies.some((r) => r?.action === 'deleted')) {
+    return true;
+  }
+  return false;
+}
+
+function extractStoragePaths(attachments = []) {
+  if (!Array.isArray(attachments) || attachments.length === 0) return [];
+  const marker = `/object/public/${BUCKET_NAME}/`;
+  const paths = [];
+  for (const att of attachments) {
+    const url = String(att?.url || '');
+    const idx = url.indexOf(marker);
+    if (idx !== -1) {
+      const rawPath = url.slice(idx + marker.length).split('?')[0];
+      if (rawPath) {
+        paths.push(decodeURIComponent(rawPath));
+      }
+    }
+  }
+  return paths;
+}
+
+async function removeStorageAttachmentsBestEffort(client, attachments = []) {
+  if (!client) return;
+  const paths = extractStoragePaths(attachments);
+  if (paths.length === 0) return;
+  try {
+    await client.storage.from(BUCKET_NAME).remove(paths);
+  } catch {
+    // Ignora se a política de DELETE no Storage ainda não estiver habilitada
+  }
+}
+
 export function loadCachedFeedbacks() {
   try {
     const raw = localStorage.getItem(LOCAL_CACHE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
+    return Array.isArray(parsed) ? parsed.filter((m) => !isSoftDeletedMessage(m)) : [];
   } catch {
     return [];
   }
@@ -127,7 +166,7 @@ export async function fetchDevFeedbacks() {
     throw new Error(error.message || 'Erro ao carregar mensagens.');
   }
 
-  const mapped = (data || []).map(mapRowToMessage);
+  const mapped = (data || []).filter((r) => !isSoftDeletedMessage(r)).map(mapRowToMessage);
   saveCachedFeedbacks(mapped);
   return mapped;
 }
@@ -206,6 +245,126 @@ export async function addDevFeedbackReply(id, existingReplies, reply) {
     .eq('id', id);
 
   if (error) throw new Error(error.message || 'Erro ao enviar resposta.');
+  return nextReplies;
+}
+
+export async function deleteDevFeedback(msgOrId) {
+  const id = typeof msgOrId === 'string' ? msgOrId : msgOrId?.id;
+  if (!id) throw new Error('ID da mensagem inválido.');
+
+  const outbox = getOfflineFeedbackOutbox();
+  const nextOutbox = outbox.filter((item) => item?.msg?.id !== id);
+  const removedFromOutbox = nextOutbox.length !== outbox.length;
+  if (removedFromOutbox) {
+    saveOfflineFeedbackOutbox(nextOutbox);
+  }
+
+  const client = isCloudConfigured() ? getSupabaseClient() : null;
+  if (!client) {
+    saveCachedFeedbacks(loadCachedFeedbacks().filter((m) => m.id !== id));
+    return { deleted: true, mode: 'local' };
+  }
+
+  if (!navigator.onLine) {
+    if (removedFromOutbox) {
+      saveCachedFeedbacks(loadCachedFeedbacks().filter((m) => m.id !== id));
+      return { deleted: true, mode: 'outbox' };
+    }
+    throw new Error('Conecte-se à internet para excluir uma mensagem enviada à nuvem.');
+  }
+
+  const replyAttachments = Array.isArray(msgOrId?.replies)
+    ? msgOrId.replies.flatMap((r) => (Array.isArray(r?.attachments) ? r.attachments : []))
+    : [];
+  const allAttachments = [
+    ...(Array.isArray(msgOrId?.attachments) ? msgOrId.attachments : []),
+    ...replyAttachments,
+  ];
+  await removeStorageAttachmentsBestEffort(client, allAttachments);
+
+  const { data: deletedRows, error: deleteError } = await client
+    .from('dev_feedback')
+    .delete()
+    .eq('id', id)
+    .select('id');
+
+  if (!deleteError && Array.isArray(deletedRows) && deletedRows.length > 0) {
+    saveCachedFeedbacks(loadCachedFeedbacks().filter((m) => m.id !== id));
+    return { deleted: true, mode: 'hard' };
+  }
+
+  // Fallback seguro caso a policy RLS de DELETE no Supabase ainda não tenha sido aplicada:
+  // verifica se o registro ainda existe e realiza soft-delete via UPDATE (compatível com RLS atual).
+  const { data: existing } = await client
+    .from('dev_feedback')
+    .select('id')
+    .eq('id', id)
+    .limit(1);
+
+  if (!Array.isArray(existing) || existing.length === 0) {
+    saveCachedFeedbacks(loadCachedFeedbacks().filter((m) => m.id !== id));
+    return { deleted: true, mode: 'hard' };
+  }
+
+  const now = new Date().toISOString();
+  const { error: softError } = await client
+    .from('dev_feedback')
+    .update({
+      status: 'wont_fix',
+      page_context: '__DELETED__',
+      attachments: [],
+      description: '[Mensagem excluída pelo usuário]',
+      replies: [
+        {
+          id: `del-${Date.now()}`,
+          author: 'Sistema',
+          role: 'system',
+          action: 'deleted',
+          message: 'Mensagem excluída pelo usuário.',
+          createdAt: now,
+        },
+      ],
+      updated_at: now,
+    })
+    .eq('id', id);
+
+  if (softError) {
+    throw new Error(softError.message || deleteError?.message || 'Erro ao excluir mensagem.');
+  }
+
+  saveCachedFeedbacks(loadCachedFeedbacks().filter((m) => m.id !== id));
+  return { deleted: true, mode: 'soft' };
+}
+
+export async function deleteDevFeedbackReply(id, existingReplies, replyId) {
+  const client = isCloudConfigured() ? getSupabaseClient() : null;
+  if (!client) throw new Error('Supabase não configurado.');
+  if (!navigator.onLine) {
+    throw new Error('Conecte-se à internet para excluir um comentário.');
+  }
+
+  const list = Array.isArray(existingReplies) ? existingReplies : [];
+  const target = list.find((r) => r.id === replyId);
+  if (target?.attachments?.length) {
+    await removeStorageAttachmentsBestEffort(client, target.attachments);
+  }
+
+  const nextReplies = list.filter((r) => r.id !== replyId);
+  const now = new Date().toISOString();
+  const { error } = await client
+    .from('dev_feedback')
+    .update({
+      replies: nextReplies,
+      updated_at: now,
+    })
+    .eq('id', id);
+
+  if (error) throw new Error(error.message || 'Erro ao excluir comentário.');
+
+  const cached = loadCachedFeedbacks();
+  saveCachedFeedbacks(
+    cached.map((m) => (m.id === id ? { ...m, replies: nextReplies, updatedAt: now } : m))
+  );
   return nextReplies;
 }
 
