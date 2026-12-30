@@ -28,7 +28,7 @@ const BatchInspectionModal = lazyWithRetry(() => import('./components/BatchInspe
 const CoverageDiagnosisModal = lazyWithRetry(() => import('./components/CoverageDiagnosisModal'));
 const DevFeedbackModal = lazyWithRetry(() => import('./components/DevFeedbackModal'));
 const ConfirmAtlasHydrantModal = lazyWithRetry(() => import('./components/ConfirmAtlasHydrantModal'));
-import { isUnregisteredHydrant } from './utils/hydrantStatusUtils';
+import { isUnregisteredHydrant, applyHydrantMutationsToList, suppressDuplicateAtlasHydrants } from './utils/hydrantStatusUtils';
 import { applyBatchInspection, buildHydrantIndex, normalizeHydrantCode, parseBatchDate, batchAuditId } from './utils/batchInspectionCore';
 import { logAuditEvent, getUnreadAuditCount, mergeAuditLogs } from './utils/auditLogger';
 import { loadPreloadedDatabase } from './utils/xlsxParser';
@@ -754,7 +754,7 @@ syncPreferences({ filters: newFilters });
     if (updatedEntities.length === 0) return 0;
 
     saveHydrantChanges(changes);
-    setHidrantes(newHidrantes);
+    setHidrantes(suppressDuplicateAtlasHydrants(newHidrantes, 75));
     updatedEntities.forEach((entity) => syncHydrantMutationToCloud('update', entity));
 
     const codesList = updatedEntities
@@ -1210,12 +1210,7 @@ syncPreferences({ filters: newFilters });
 
         setHidrantes(prevHidrantes => {
           if (prevHidrantes.length === 0) return prevHidrantes;
-          let updatedHidrantes = prevHidrantes.filter(h => !mergedChanges.deleted.includes(h._internalId) && !mergedChanges.deleted.includes(h.codHidrante) && !mergedChanges.deleted.includes(h.nomHidrante));
-          updatedHidrantes = updatedHidrantes.map(h => {
-            const k = h._internalId || h.codHidrante || h.nomHidrante;
-            return mergedChanges.updated[k] ? { ...h, ...mergedChanges.updated[k] } : h;
-          });
-          return updatedHidrantes;
+          return applyHydrantMutationsToList(prevHidrantes, mergedChanges);
         });
 
         // Se houver hidrantes excluídos na nuvem, desvincula automaticamente de todas as missões locais
@@ -1537,23 +1532,7 @@ syncPreferences({ filters: newFilters });
       loadPreloadedDatabase((data) => {
         if (data.length > 0) {
           const changes = loadHydrantChanges();
-          // 1. Filtra excluídos
-          let merged = data.filter(h => {
-            const delKeys = [h._internalId, h.codHidrante, h.nomHidrante].filter(Boolean);
-            return !delKeys.some(k => changes.deleted.includes(k));
-          });
-          // 2. Aplica alterações/vistorias cadastradas
-          merged = merged.map(h => {
-            const idKey = h._internalId || h.codHidrante || h.nomHidrante;
-            if (changes.updated && changes.updated[idKey]) {
-              return { ...h, ...changes.updated[idKey] };
-            }
-            return h;
-          });
-          // 3. Anexa novos hidrantes cadastrados
-          if (changes.added && changes.added.length > 0) {
-            merged = [...merged, ...changes.added];
-          }
+          const merged = applyHydrantMutationsToList(data, changes);
 
           setHidrantes(merged);
         }
@@ -2546,7 +2525,7 @@ syncPreferences({ filters: filters });
     }
     
     saveHydrantChanges(changes);
-    setHidrantes(newHidrantes);
+    setHidrantes(suppressDuplicateAtlasHydrants(newHidrantes, 75));
     handleCloseEditHydrant();
     syncHydrantMutationToCloud(exists ? 'update' : 'add', finalSavedEntity);
 

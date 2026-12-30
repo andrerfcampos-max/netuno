@@ -139,10 +139,23 @@ function main() {
 
   const baseHydrants = JSON.parse(fs.readFileSync(JSON_FILE, 'utf8'));
   const existingAtlasByKey = new Map();
+  // Preserva mapeamento de código ATL por caesbObjectId para evitar renumeração instável
+  const existingCodeByOid = new Map();
+  let maxAtlSeq = 0;
   for (const h of baseHydrants) {
     if (h.origem === 'ATLAS_CAESB' || h.classificacao === 'nao_cadastrado' || String(h.nomHidrante || '').startsWith('ATL')) {
       if (h._internalId) existingAtlasByKey.set(String(h._internalId), h);
       if (h.caesbObjectId !== undefined && h.caesbObjectId !== '') existingAtlasByKey.set(`oid:${h.caesbObjectId}`, h);
+    }
+    const cod = String(h.codHidrante || h.nomHidrante || '').trim().toUpperCase();
+    const mSeq = cod.match(/^ATL0*(\d+)$/);
+    if (mSeq) {
+      const n = parseInt(mSeq[1], 10);
+      if (Number.isFinite(n) && n > maxAtlSeq) maxAtlSeq = n;
+    }
+    const oid = h.caesbObjectId ?? (String(h._internalId || '').startsWith('hid_atlas_') ? String(h._internalId).replace('hid_atlas_', '') : null);
+    if (oid != null && mSeq) {
+      existingCodeByOid.set(String(oid), cod);
     }
   }
   // Remove importações anteriores de Atlas não cadastrados (idempotência)
@@ -160,9 +173,13 @@ function main() {
   const newRecords = [];
   let withStreet = 0;
 
-  missing.forEach((m, idx) => {
-    const seq = String(idx + 1).padStart(5, '0');
-    const code = `ATL${seq}`;
+  missing.forEach((m) => {
+    const existingCode = existingCodeByOid.get(String(m.objectId));
+    let code = existingCode;
+    if (!code) {
+      maxAtlSeq += 1;
+      code = `ATL${String(maxAtlSeq).padStart(5, '0')}`;
+    }
     const raNorm = mapRA(m.ra);
     const ctx = findNearestContext(m.lat, m.lng, buckets);
     const nearestNetuno = m.nearestNetunoCode ? netunoByCode.get(m.nearestNetunoCode.toUpperCase()) : null;

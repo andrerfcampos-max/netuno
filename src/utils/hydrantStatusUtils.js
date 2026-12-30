@@ -91,3 +91,145 @@ export function sanitizeAtlasPontoReferencia(rawRef) {
     );
   return parts.join(' | ');
 }
+
+function sanitizeDfCoordForMatch(rawLat, rawLng) {
+  let lat = parseFloat(String(rawLat ?? '').replace(',', '.'));
+  let lng = parseFloat(String(rawLng ?? '').replace(',', '.'));
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+
+  const sLat = String(rawLat ?? '').trim();
+  const sLng = String(rawLng ?? '').trim();
+  if ((lat < -16.5 || lat > -15.2) && /^-15\d\./.test(sLat)) {
+    lat = parseFloat(`${sLat.slice(0, 3)}.${sLat.slice(3).replace('.', '')}`);
+  }
+  if ((lng < -48.6 || lng > -47.0) && /^-40[78]\./.test(sLng)) {
+    lng = parseFloat(`-4${sLng.slice(3)}`);
+  } else if ((lng < -48.6 || lng > -47.0) && /^-4[78]\d\./.test(sLng)) {
+    lng = parseFloat(`${sLng.slice(0, 3)}.${sLng.slice(3).replace('.', '')}`);
+  }
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+  if (lat < -16.6 || lat > -15.1 || lng < -48.7 || lng > -46.9) return null;
+  return { lat, lng };
+}
+
+function haversineMeters(lat1, lng1, lat2, lng2) {
+  const R = 6371000;
+  const toRad = (x) => (x * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+/**
+ * Remove registros "Não Cadastrado" do Atlas CAESB que estejam a <= maxDistMeters
+ * de qualquer hidrante já cadastrado no Netuno (incluindo os vindos de mutações na nuvem).
+ */
+export function suppressDuplicateAtlasHydrants(hydrants = [], maxDistMeters = 75) {
+  if (!Array.isArray(hydrants) || hydrants.length === 0) return hydrants;
+
+  const registeredCoords = [];
+  for (const h of hydrants) {
+    if (!h || isUnregisteredHydrant(h) || h.classificacao === 'nao_encontrado') continue;
+    const c = sanitizeDfCoordForMatch(h.numLatitude, h.numLongitude);
+    if (c) registeredCoords.push(c);
+  }
+  if (registeredCoords.length === 0) return hydrants;
+
+  return hydrants.filter((h) => {
+    if (!isUnregisteredHydrant(h)) return true;
+    const c = sanitizeDfCoordForMatch(h.numLatitude, h.numLongitude);
+    if (!c) return true;
+    for (let i = 0; i < registeredCoords.length; i++) {
+      const r = registeredCoords[i];
+      if (Math.abs(r.lat - c.lat) > 0.0012 || Math.abs(r.lng - c.lng) > 0.0012) continue;
+      if (haversineMeters(c.lat, c.lng, r.lat, r.lng) <= maxDistMeters) {
+        return false;
+      }
+    }
+    return true;
+  });
+}
+
+/**
+ * Mescla mutações (deleted, updated, added) sobre a lista atual de hidrantes,
+ * garantindo inclusão de hidrantes adicionados na nuvem (inclusive hid_new_* que
+ * receberam 'update' posterior via upsert) e deduplicação contra o Atlas CAESB.
+ */
+export function applyHydrantMutationsToList(baseList = [], changes = {}) {
+  const deletedSet = new Set((changes.deleted || []).map((k) => String(k).trim().toUpperCase()));
+  const updatedMap = changes.updated || {};
+  const addedList = Array.isArray(changes.added) ? changes.added : [];
+
+  const isDeleted = (h) => {
+    if (!h) return true;
+    const keys = [h._internalId, h.codHidrante, h.nomHidrante]
+      .filter(Boolean)
+      .map((k) => String(k).trim().toUpperCase());
+    return keys.some((k) => deletedSet.has(k));
+  };
+
+  let merged = baseList.filter((h) => !isDeleted(h));
+  const matchedUpdateKeys = new Set();
+
+  // Pré-indexa updatedMap por código (para evitar que _internalId numérico deslocado sobrescreva outro hidrante)
+  const updatesByCode = new Map();
+  Object.entries(updatedMap).forEach(([key, payload]) => {
+    if (!payload || typeof payload !== 'object') return;
+    [payload.codHidrante, payload.nomHidrante].filter(Boolean).forEach((c) => {
+      const cu = String(c).trim().toUpperCase();
+      if (!updatesByCode.has(cu)) updatesByCode.set(cu, { key, payload });
+    });
+  });
+
+  merged = merged.map((h) => {
+    const hCode = String(h.codHidrante || h.nomHidrante || '').trim().toUpperCase();
+    if (hCode && updatesByCode.has(hCode)) {
+      const { key, payload } = updatesByCode.get(hCode);
+      matchedUpdateKeys.add(key);
+      return { ...h, ...payload };
+    }
+    const candidates = [h._internalId, h.codHidrante, h.nomHidrante].filter(Boolean);
+    for (const key of candidates) {
+      const upd = updatedMap[key];
+      if (upd) {
+        const updCode = String(upd.codHidrante || upd.nomHidrante || '').trim().toUpperCase();
+        // Só aplica por _internalId se código bater, estiver vazio, ou for promoção Atlas
+        if (!hCode || !updCode || hCode === updCode || upd.origem === 'ATLAS_CAESB_CONFIRMADO') {
+          matchedUpdateKeys.add(key);
+          return { ...h, ...upd };
+        }
+      }
+    }
+    return h;
+  });
+
+  const existingPrimaryIds = new Set();
+  const registerPrimary = (h) => {
+    const p = String(h._internalId || h.codHidrante || h.nomHidrante || '').trim().toUpperCase();
+    if (p) existingPrimaryIds.add(p);
+  };
+  merged.forEach(registerPrimary);
+
+  const extraToAppend = [...addedList];
+  Object.entries(updatedMap).forEach(([key, payload]) => {
+    if (matchedUpdateKeys.has(key) || !payload || typeof payload !== 'object') return;
+    if (!payload.codHidrante && !payload.nomHidrante && !payload._internalId) return;
+    const rawId = String(payload._internalId || key).toUpperCase();
+    if (rawId.startsWith('HID_NEW_') || !rawId.startsWith('HID_')) {
+      extraToAppend.push(payload);
+    }
+  });
+
+  for (const item of extraToAppend) {
+    if (!item || isDeleted(item)) continue;
+    const primary = String(item._internalId || item.codHidrante || item.nomHidrante || '').trim().toUpperCase();
+    if (!primary || existingPrimaryIds.has(primary)) continue;
+    merged.push(item);
+    registerPrimary(item);
+  }
+
+  return suppressDuplicateAtlasHydrants(merged, 75);
+}
