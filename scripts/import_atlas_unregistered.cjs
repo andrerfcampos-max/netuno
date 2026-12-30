@@ -138,6 +138,13 @@ function main() {
   }
 
   const baseHydrants = JSON.parse(fs.readFileSync(JSON_FILE, 'utf8'));
+  const existingAtlasByKey = new Map();
+  for (const h of baseHydrants) {
+    if (h.origem === 'ATLAS_CAESB' || h.classificacao === 'nao_cadastrado' || String(h.nomHidrante || '').startsWith('ATL')) {
+      if (h._internalId) existingAtlasByKey.set(String(h._internalId), h);
+      if (h.caesbObjectId !== undefined && h.caesbObjectId !== '') existingAtlasByKey.set(`oid:${h.caesbObjectId}`, h);
+    }
+  }
   // Remove importações anteriores de Atlas não cadastrados (idempotência)
   const cleanedBase = baseHydrants.filter(
     (h) => h.origem !== 'ATLAS_CAESB' && h.classificacao !== 'nao_cadastrado'
@@ -180,6 +187,8 @@ function main() {
 
     const pontoRef = refParts.join(' | ');
 
+    const prevAtlas = existingAtlasByKey.get(`hid_atlas_${m.objectId}`) || existingAtlasByKey.get(`oid:${m.objectId}`);
+
     newRecords.push({
       _internalId: `hid_atlas_${m.objectId}`,
       codHidrante: code,
@@ -205,7 +214,7 @@ function main() {
       datHoraUltimaVistoria: '',
       vistoriadorNome: '',
       diametro: m.diameter ? `${m.diameter}mm` : '',
-      fotoPerfil: '',
+      fotoPerfil: prevAtlas?.fotoPerfil || '',
       HISTORICO_VISTORIAS: [],
       ultimaAtualizacao: new Date().toISOString(),
     });
@@ -225,12 +234,16 @@ function main() {
     dscLocalidade: h.dscLocalidade || '',
     dscEndereco: h.dscEndereco || '',
     pontoReferencia: h.pontoReferencia || h.dscPontoReferencia || '',
+    dscPontoReferencia: h.dscPontoReferencia || h.pontoReferencia || '',
     numLatitude: h.numLatitude ?? '',
     numLongitude: h.numLongitude ?? '',
     flgAtivo: h.flgAtivo ? 'SIM' : 'NÃO',
     status: h.status || (h.flgAtivo ? 'Operante' : 'Inoperante'),
     classificacao: h.classificacao || '',
     origem: h.origem || '',
+    caesbObjectId: h.caesbObjectId ?? '',
+    caesbCodigo: h.caesbCodigo || '',
+    caesbNotes: h.caesbNotes || '',
     diametro: h.diametro || '',
     problemasHidrante: h.problemasHidrante || '',
     dscObservacao: h.dscObservacao || '',

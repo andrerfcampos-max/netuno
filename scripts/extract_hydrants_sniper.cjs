@@ -65,29 +65,57 @@ const VIEWS = [['frente', 0, 65], ['180', 180, 65], ['+25', 25, 60], ['-25', -25
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const toRad = v => (v * Math.PI) / 180;
 
+function isAtlasHydrant(h) {
+  const nom = String(h.nomHidrante || h.codHidrante || '').toUpperCase().trim();
+  const origem = String(h.origem || '').toUpperCase().trim();
+  const cls = String(h.classificacao || '').toLowerCase().trim();
+  return origem === 'ATLAS_CAESB' || cls === 'nao_cadastrado' || nom.startsWith('ATL');
+}
+
+function normalizeText(str) {
+  return String(str || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase()
+    .trim();
+}
+
 function resolveFolderForHydrant(h) {
-  const nom = (h.nomHidrante || '').toUpperCase();
-  const dsc = (h.dscLocalidade || h.cidade || '').toUpperCase();
+  const nom = normalizeText(h.nomHidrante || h.codHidrante);
+  const dsc = normalizeText(h.dscLocalidade || h.cidade);
   if (nom.startsWith('OCT') || nom.startsWith('SUD') || dsc.includes('SUDOESTE') || dsc.includes('OCTOGONAL')) return 'sudoeste';
   if (nom.startsWith('CEI') || nom.startsWith('CEL') || dsc.includes('CEIL')) return 'ceilandia';
   if (nom.startsWith('TAG') || dsc.includes('TAGUAT')) return 'taguatinga';
   if (nom.startsWith('SAM') || dsc.includes('SAMAMB')) return 'samambaia';
-  if (nom.startsWith('BSB') || dsc.includes('PLANO') || dsc.includes('ASA')) return 'plano_piloto';
+  if (nom.startsWith('BSB') || nom.startsWith('PAN') || dsc.includes('PLANO') || dsc.includes('ASA') || dsc.includes('BRASILIA')) return 'plano_piloto';
   if (nom.startsWith('GUA') || dsc.includes('GUARA')) return 'guara';
-  if (nom.startsWith('LGS') || dsc.includes('LAGO SUL')) return 'lago_sul';
-  if (nom.startsWith('LGN') || dsc.includes('LAGO NORTE')) return 'lago_norte';
+  if (nom.startsWith('LGS') || nom.startsWith('LAS') || dsc.includes('LAGO SUL')) return 'lago_sul';
+  if (nom.startsWith('LGN') || nom.startsWith('LAN') || nom.startsWith('TAQ') || dsc.includes('LAGO NORTE')) return 'lago_norte';
   if (nom.startsWith('GAM') || dsc.includes('GAMA')) return 'gama';
-  if (nom.startsWith('STM') || dsc.includes('SANTA MARIA')) return 'santa_maria';
+  if (nom.startsWith('STM') || nom.startsWith('SMA') || dsc.includes('SANTA MARIA')) return 'santa_maria';
   if (nom.startsWith('REC') || dsc.includes('RECANTO')) return 'recanto_das_emas';
-  if (nom.startsWith('SOB') || dsc.includes('SOBRADINHO')) return 'sobradinho';
-  if (nom.startsWith('PLA') || dsc.includes('PLANALTINA')) return 'planaltina';
+  if (nom.startsWith('SOB') || nom.startsWith('SO2') || nom.startsWith('SB2') || dsc.includes('SOBRADINHO')) return 'sobradinho';
+  if (nom.startsWith('PLA') || nom.startsWith('PLN') || nom.startsWith('AEM') || dsc.includes('PLANALTINA')) return 'planaltina';
   if (nom.startsWith('BRZ') || nom.startsWith('BRA') || dsc.includes('BRAZ')) return 'brazlandia';
   if (nom.startsWith('ACL') || dsc.includes('AGUAS CLARAS')) return 'aguas_claras';
   if (nom.startsWith('ARN') || dsc.includes('ARNIQUEIRA')) return 'arniqueira';
-  if (nom.startsWith('CDG') || dsc.includes('CANDANGO')) return 'candangolandia';
+  if (nom.startsWith('CDG') || nom.startsWith('CAN') || dsc.includes('CANDANGO')) return 'candangolandia';
   if (nom.startsWith('PAR') || dsc.includes('PARANO')) return 'paranoa';
-  if (nom.startsWith('SEB') || dsc.includes('SEBASTI')) return 'sao_sebastiao';
-  if (nom.startsWith('JAR') || dsc.includes('BOTANICO') || dsc.includes('BOTÂNICO')) return 'jardim_botanico';
+  if (nom.startsWith('SEB') || nom.startsWith('SSB') || dsc.includes('SEBASTI')) return 'sao_sebastiao';
+  if (nom.startsWith('JAR') || nom.startsWith('JDB') || dsc.includes('BOTANICO')) return 'jardim_botanico';
+  if (nom.startsWith('RF2') || dsc.includes('RIACHO FUNDO II')) return 'riacho_fundo_ii';
+  if (nom.startsWith('RIA') || dsc.includes('RIACHO FUNDO')) return 'riacho_fundo';
+  if (nom.startsWith('NBA') || nom.startsWith('NUB') || dsc.includes('BANDEIRANTE')) return 'nucleo_bandeirante';
+  if (nom.startsWith('VIC') || nom.startsWith('VCP') || dsc.includes('VICENTE PIRES')) return 'vicente_pires';
+  if (nom.startsWith('PAW') || nom.startsWith('PKW') || dsc.includes('PARK WAY')) return 'park_way';
+  if (nom.startsWith('CRU') || dsc.includes('CRUZEIRO')) return 'cruzeiro';
+  if (nom.startsWith('SCI') || nom.startsWith('STR') || dsc.includes('ESTRUTURAL') || dsc.includes('SCIA')) return 'estrutural';
+  if (nom.startsWith('SIA') || /\bSIA\b/.test(dsc) || dsc.includes('INDUSTRIA E ABASTECIMENTO')) return 'sia';
+  if (nom.startsWith('SNP') || nom.startsWith('POR') || dsc.includes('SOL NASCENTE') || dsc.includes('POR DO SOL')) return 'sol_nascente';
+  if (nom.startsWith('FER') || nom.startsWith('FRC') || dsc.includes('FERCAL')) return 'fercal';
+  if (dsc.includes('ARAPOANGA')) return 'arapoanga';
+  if (nom.startsWith('ITA') || nom.startsWith('ITP') || dsc.includes('ITAPOA')) return 'itapoa';
+  if (nom.startsWith('VAR') || dsc.includes('VARJAO')) return 'varjao';
   return 'geral';
 }
 
@@ -259,7 +287,16 @@ async function submitBatch(items, label) {
     for (let t = 0; t < 5; t++) {
       op = await (await fetch(`${API}/models/${MODEL}:batchGenerateContent?key=${GEMINI_KEYS[0]}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body })).json();
       if (!op.error) break;
-      console.log(`   ⏳ Envio do lote falhou: ${op.error.message.slice(0, 90)} — nova tentativa em 30s`);
+      const errCode = op.error.code;
+      const errStatus = op.error.status || '';
+      const errMsg = op.error.message || '';
+      const isNonRetryable = errCode === 400 || errCode === 401 || errCode === 403 || errStatus === 'FAILED_PRECONDITION' || /precondition|billing|invalid argument/i.test(errMsg);
+      if (isNonRetryable) {
+        const err = new Error(`Lote recusado (${errCode || errStatus}): ${errMsg}. Verifique se a GEMINI_API_KEY possui faturamento/plano pago ativo para API Batch.`);
+        err.nonRetryable = true;
+        throw err;
+      }
+      console.log(`   ⏳ Envio do lote falhou: ${errMsg.slice(0, 90)} — nova tentativa em 30s`);
       await sleep(30000);
     }
     if (op.error) throw new Error('Lote recusado: ' + op.error.message);
@@ -363,12 +400,15 @@ async function prepare(opts) {
   const allRows = xlsx.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]]);
 
   const audited = new Set();
-  if (opts.skipAudited && opts.targetRA) {
-    const raDir = path.join(ROOT, 'public', 'hidrantes', opts.targetRA);
-    if (fs.existsSync(raDir)) {
-      for (const f of fs.readdirSync(raDir).filter(f => /^relatorio_auditoria_sniper.*\.json$/.test(f))) {
+  if (opts.skipAudited) {
+    const auditDirs = opts.targetRA
+      ? [path.join(ROOT, 'public', 'hidrantes', opts.targetRA)]
+      : [path.join(ROOT, 'public', 'hidrantes')];
+    for (const dir of auditDirs) {
+      if (!fs.existsSync(dir)) continue;
+      for (const f of fs.readdirSync(dir).filter(f => /^relatorio_auditoria_sniper.*\.json$/.test(f))) {
         try {
-          const rep = JSON.parse(fs.readFileSync(path.join(raDir, f), 'utf8'));
+          const rep = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'));
           [...(rep.aprovados || []), ...(rep.rejeitados || [])].forEach(a => audited.add(a.nom));
         } catch (e) {}
       }
@@ -378,6 +418,7 @@ async function prepare(opts) {
 
   const targets = allRows.filter(h => {
     if (!h.codHidrante && !h.nomHidrante) return false;
+    if (opts.onlyAtlas && !isAtlasHydrant(h)) return false;
     if (opts.targetRA && resolveFolderForHydrant(h) !== opts.targetRA) return false;
     if (audited.has(h.nomHidrante)) return false;
     // Regra 8 do STREETVIEW_PIPELINE.md: nao capturar hidrantes removidos/nao encontrados
@@ -448,6 +489,9 @@ async function runStage(st, stage, list, buildItem, jpgMem) {
     } catch (err) {
       st[retryKey] = (st[retryKey] || 0) + 1;
       console.log(`   ⚠️ Problema no lote da etapa ${stage}: ${err.message}`);
+      if (err.nonRetryable) {
+        throw err;
+      }
       if (st[retryKey] <= 1) {
         console.log('   🔁 Reenviando o lote ao Google...');
         delete st[refKey];
@@ -533,7 +577,7 @@ async function finalize(st) {
     // Le a base de novo: entre o envio do lote e agora outras tarefas podem ter alterado a planilha
     const workbook = xlsx.readFile(DB_PATH_PUBLIC);
     const sheetName = workbook.SheetNames[0];
-    const allRows = xlsx.utils.sheet_to_json(workbook.Sheets[sheetName]);
+    const allRows = xlsx.utils.sheet_to_json(workbook.Sheets[sheetName], { defval: '' });
     const byNom = {};
     allRows.forEach(row => { byNom[row.nomHidrante] = row; });
     for (const { c } of found) if (byNom[c.nom]) byNom[c.nom].fotoPerfil = `${PROFILE_PUBLIC_BASE}/${c.folder}/${c.nom}.jpeg`;
@@ -559,6 +603,7 @@ async function finalize(st) {
     modo_ia: 'batch',
     reenvios_lote: (st.reenvios1 || 0) + (st.reenvios2 || 0),
     filtro_ra: opts.targetRA || 'todas',
+    filtro_atlas: Boolean(opts.onlyAtlas),
     total_processados: st.total,
     total_aprovados: approved.length,
     total_rejeitados: rejected.length,
@@ -580,7 +625,7 @@ async function finalize(st) {
   console.log(`   🖼️  Imagens Street View: ${stats.imagensStreetView}`);
   console.log(`   📄 Relatório: ${reportPath}`);
   console.log('==========================================================\n');
-  if (!opts.dryRun) integrate(found, reportPath, opts.targetRA);
+  if (!opts.dryRun) integrate(found, reportPath, opts.targetRA || (opts.onlyAtlas ? 'Atlas CAESB' : null));
 }
 
 // Build/commit/push so dos arquivos deste lote e libera o lock: a pasta principal nao fica suja esperando a conversa
@@ -669,27 +714,30 @@ async function run() {
     if (!(await processState(pst))) return;
   }
 
-  // 2) Trabalho novo, se foi pedido: --ra=<cidade> (e/ou --limit, --force) ou --missing para o DF inteiro
+  // 2) Trabalho novo, se foi pedido: --ra=<cidade>, --atlas, --missing ou --force
   const targetRA = arg('ra') ? arg('ra').toLowerCase() : null;
-  if (!targetRA && !args.includes('--missing') && !args.includes('--force')) {
-    console.log(pendentes.length ? '\n✅ Lotes pendentes concluídos. Nenhum pedido novo.' : '\nℹ️ Nenhum lote pendente e nenhum pedido novo (use --ra=<cidade> ou --missing).');
+  const onlyAtlas = args.includes('--atlas');
+  if (!targetRA && !onlyAtlas && !args.includes('--missing') && !args.includes('--force')) {
+    console.log(pendentes.length ? '\n✅ Lotes pendentes concluídos. Nenhum pedido novo.' : '\nℹ️ Nenhum lote pendente e nenhum pedido novo (use --ra=<cidade>, --atlas ou --missing).');
     return;
   }
   for (const k of Object.keys(stats)) stats[k] = 0;
   const opts = {
     targetRA,
+    onlyAtlas,
     forceRefetch: args.includes('--force'),
     skipAudited: args.includes('--skip-audited'),
     naoEsperar,
     dryRun: args.includes('--sem-gravar'),
     limit: arg('limit') ? parseInt(arg('limit'), 10) : Infinity,
-    reportFileName: arg('report') || 'relatorio_auditoria_sniper.json',
+    reportFileName: arg('report') || (onlyAtlas && !targetRA ? 'relatorio_auditoria_sniper_atlas.json' : 'relatorio_auditoria_sniper.json'),
     debugDir: arg('debug-dir')
   };
-  console.log(`\nFiltro RA: ${opts.targetRA || 'TODAS'} | Modo: ${opts.forceRefetch ? 'REFAZER (--force)' : 'FALTANTES'} | Limite: ${opts.limit === Infinity ? 'sem limite' : opts.limit}`);
+  console.log(`\nFiltro RA: ${opts.targetRA || 'TODAS'}${opts.onlyAtlas ? ' | Escopo: ATLAS CAESB' : ''} | Modo: ${opts.forceRefetch ? 'REFAZER (--force)' : 'FALTANTES'} | Limite: ${opts.limit === Infinity ? 'sem limite' : opts.limit}`);
   console.log(`IA: ${MODEL} via API Batch (50% mais barata)${opts.dryRun ? ' | SEM GRAVAR (teste)' : ''}\n`);
   const st = await prepare(opts);
-  st.file = path.join(STATE_DIR, `${opts.targetRA || 'df'}_${new Date().toISOString().replace(/[:.]/g, '-')}.json`);
+  const statePrefix = opts.targetRA || (opts.onlyAtlas ? 'atlas' : 'df');
+  st.file = path.join(STATE_DIR, `${statePrefix}_${new Date().toISOString().replace(/[:.]/g, '-')}.json`);
   saveState(st);
   await processState(st);
 }
