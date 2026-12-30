@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { X, CheckCircle2, Navigation, ArrowRight, EyeOff, Droplets, Camera, Image as ImageIcon, Trash2 } from 'lucide-react';
+import { X, CheckCircle2, Navigation, ArrowRight, EyeOff, Droplets, Camera, Image as ImageIcon, Trash2, MapPin, Loader2 } from 'lucide-react';
 import { suggestNextOfficialCode, sanitizeAtlasPontoReferencia } from '../utils/hydrantStatusUtils';
 import { getHydrantPhoto } from '../utils/hydrantPhotoUtils';
+import { reverseGeocodeCoords } from '../utils/geocodingUtils';
 
 const ConfirmAtlasHydrantModal = ({
   isOpen,
@@ -23,6 +24,8 @@ const ConfirmAtlasHydrantModal = ({
   const [isOperante, setIsOperante] = useState(true);
   const [obs, setObs] = useState('');
   const [fotoPerfil, setFotoPerfil] = useState('');
+  const [isGeocoding, setIsGeocoding] = useState(false);
+  const [geocodeHint, setGeocodeHint] = useState('');
   const cameraInputRef = useRef(null);
   const galleryInputRef = useRef(null);
 
@@ -37,8 +40,29 @@ const ConfirmAtlasHydrantModal = ({
       setIsOperante(true);
       setObs('');
       setFotoPerfil(hydrant.fotoPerfil || getHydrantPhoto(hydrant) || '');
+      setGeocodeHint('');
     }
   }, [isOpen, hydrant, suggestedCode]);
+
+  const handleReverseGeocode = async () => {
+    if (!hydrant?.numLatitude || !hydrant?.numLongitude || isGeocoding) return;
+    setIsGeocoding(true);
+    setGeocodeHint('');
+    try {
+      const geo = await reverseGeocodeCoords(hydrant.numLatitude, hydrant.numLongitude, hydrant.dscLocalidade);
+      if (geo?.address) {
+        setDscEndereco(geo.address);
+        if (geo.reference) setPontoReferencia(geo.reference);
+        setGeocodeHint('Endereço atualizado via OpenStreetMap.');
+      } else {
+        setGeocodeHint('Logradouro exato ainda não mapeado no OSM para este ponto.');
+      }
+    } catch {
+      setGeocodeHint('Sem conexão para consultar o mapa.');
+    } finally {
+      setIsGeocoding(false);
+    }
+  };
 
   if (!isOpen || !hydrant) return null;
 
@@ -232,9 +256,21 @@ const ConfirmAtlasHydrantModal = ({
 
           {/* Endereço Pré-preenchido */}
           <div>
-            <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">
-              Endereço (Pré-preenchido — confira no local)
-            </label>
+            <div className="flex items-center justify-between gap-2 mb-1">
+              <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                Endereço (Pré-preenchido — confira no local)
+              </label>
+              <button
+                type="button"
+                onClick={handleReverseGeocode}
+                disabled={isGeocoding}
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-cyan-900/50 hover:bg-cyan-800/70 border border-cyan-500/40 text-cyan-300 text-[10px] font-bold transition-colors disabled:opacity-50 cursor-pointer shrink-0"
+                title="Consultar endereço atualizado pelas coordenadas no OpenStreetMap"
+              >
+                {isGeocoding ? <Loader2 className="w-3 h-3 animate-spin" /> : <MapPin className="w-3 h-3" />}
+                <span>Atualizar via GPS</span>
+              </button>
+            </div>
             <input
               type="text"
               value={dscEndereco}
@@ -242,6 +278,9 @@ const ConfirmAtlasHydrantModal = ({
               className="w-full px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-sm text-white focus:outline-none focus:border-emerald-500"
               required
             />
+            {geocodeHint && (
+              <p className="text-[10px] text-cyan-300/90 mt-1">{geocodeHint}</p>
+            )}
           </div>
 
           {/* Ponto de Referência Pré-preenchido */}

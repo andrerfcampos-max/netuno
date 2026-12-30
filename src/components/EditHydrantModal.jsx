@@ -7,6 +7,7 @@ import { isValidDFCoordinate } from '../utils/geoUtils';
 import { fixEncoding } from '../utils/textUtils';
 import { getHydrantCurrentProblemSnapshot } from '../utils/problemUtils';
 import { isUnregisteredHydrant, sanitizeAtlasPontoReferencia } from '../utils/hydrantStatusUtils';
+import { reverseGeocodeCoords } from '../utils/geocodingUtils';
 
 const redPinIcon = L.divIcon({
   className: 'custom-red-marker-icon bg-transparent border-0',
@@ -297,7 +298,8 @@ const EditHydrantModal = ({ hidrante, onClose, onSave, onDeleteHydrant, currentU
     let minDist = Infinity;
 
     allHidrantes.forEach(h => {
-      if (h.numLatitude && h.numLongitude && h.dscEndereco) {
+      if (isUnregisteredHydrant(h)) return;
+      if (h.numLatitude && h.numLongitude && h.dscEndereco && !/Verificar logradouro/i.test(h.dscEndereco)) {
         const d = Math.hypot(h.numLatitude - lat, h.numLongitude - lng);
         if (d < minDist) {
           minDist = d;
@@ -306,7 +308,7 @@ const EditHydrantModal = ({ hidrante, onClose, onSave, onDeleteHydrant, currentU
       }
     });
 
-    if (closest && minDist < 0.005) { // ~500 metros
+    if (closest && minDist < 0.0025) { // ~250 metros
       setMapSuggestedAddress({
         address: fixEncoding(closest.dscEndereco),
         reference: fixEncoding(closest.dscPontoReferencia),
@@ -314,6 +316,25 @@ const EditHydrantModal = ({ hidrante, onClose, onSave, onDeleteHydrant, currentU
       });
     } else {
       setMapSuggestedAddress(null);
+    }
+  };
+
+  const handleAutoFillFromCoords = async () => {
+    if (!formData.numLatitude || !formData.numLongitude) return;
+    setIsLoadingSuggestions(true);
+    try {
+      const geo = await reverseGeocodeCoords(formData.numLatitude, formData.numLongitude, formData.dscLocalidade);
+      if (geo?.address) {
+        setFormData(prev => ({
+          ...prev,
+          dscEndereco: geo.address,
+          dscPontoReferencia: geo.reference || prev.dscPontoReferencia
+        }));
+      }
+    } catch {
+      // silencioso
+    } finally {
+      setIsLoadingSuggestions(false);
     }
   };
 
@@ -674,14 +695,27 @@ const EditHydrantModal = ({ hidrante, onClose, onSave, onDeleteHydrant, currentU
 
                 {/* Endereço com Sugestões Inteligentes (estilo iFood) */}
                 <div className="flex flex-col gap-0.5 relative" ref={addressInputRef}>
-                  <div className="flex justify-between items-center">
+                  <div className="flex justify-between items-center gap-2">
                     <label className="text-[10px] sm:text-xs text-slate-400 font-bold uppercase flex items-center gap-1">
                       Endereço {isNew && <span className="text-red-400">*</span>}
                     </label>
-                    <span className="text-[9px] sm:text-[10px] text-amber-400 flex items-center gap-1 font-semibold">
-                      <Sparkles size={10} />
-                      Sugestões ao digitar
-                    </span>
+                    <div className="flex items-center gap-2">
+                      {formData.numLatitude && formData.numLongitude && (
+                        <button
+                          type="button"
+                          onClick={handleAutoFillFromCoords}
+                          className="text-[9px] sm:text-[10px] text-cyan-400 hover:text-cyan-300 flex items-center gap-1 font-bold cursor-pointer"
+                          title="Buscar endereço e condomínio/bairro pelas coordenadas no OSM"
+                        >
+                          <LocateFixed size={10} />
+                          Preencher pelo GPS
+                        </button>
+                      )}
+                      <span className="text-[9px] sm:text-[10px] text-amber-400 hidden sm:flex items-center gap-1 font-semibold">
+                        <Sparkles size={10} />
+                        Sugestões ao digitar
+                      </span>
+                    </div>
                   </div>
                   <div className="relative">
                     <input 
