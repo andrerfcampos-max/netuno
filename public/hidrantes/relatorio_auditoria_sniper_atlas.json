@@ -6,9 +6,9 @@
   "filtro_ra": "todas",
   "filtro_atlas": true,
   "total_processados": 635,
-  "total_aprovados": 159,
-  "total_rejeitados": 476,
-  "taxa_aproveitamento": "25.0%",
+  "total_aprovados": 155,
+  "total_rejeitados": 480,
+  "taxa_aproveitamento": "24.4%",
   "consumo": {
     "imagensStreetView": 6066,
     "chamadasIA": 1006,
@@ -115,18 +115,6 @@
       "data_auditoria": "2026-12-30T15:09:49.113Z"
     },
     {
-      "nom": "ATL00032",
-      "codHidrante": "ATL00032",
-      "folderName": "plano_piloto",
-      "confianca": 70,
-      "descricao": "hidrante de coluna vermelho localizado no meio-fio da calçada da área comercial",
-      "referencia": "ao lado de totem informativo branco, próximo à esquina e faixa de pedestres",
-      "etapa_encontrado": "passo_1 / -25",
-      "dist_carro_gps_m": 1,
-      "data_panorama": "2026-07",
-      "data_auditoria": "2026-12-30T15:09:50.824Z"
-    },
-    {
       "nom": "ATL00044",
       "codHidrante": "ATL00044",
       "folderName": "plano_piloto",
@@ -161,18 +149,6 @@
       "dist_carro_gps_m": 7,
       "data_panorama": "2026-08",
       "data_auditoria": "2026-12-30T15:09:56.479Z"
-    },
-    {
-      "nom": "ATL00052",
-      "codHidrante": "ATL00052",
-      "folderName": "plano_piloto",
-      "confianca": 92,
-      "descricao": "Hidrante de coluna vermelho instalado no canteiro central gramado, imediatamente a esquerda da base do tronco da arvore/palmeira em primeiro plano.",
-      "referencia": "A esquerda do tronco da palmeira no canteiro central",
-      "etapa_encontrado": "passo_1 / +25",
-      "dist_carro_gps_m": 5,
-      "data_panorama": "2024-06",
-      "data_auditoria": "2026-12-30T15:09:58.032Z"
     },
     {
       "nom": "ATL00055",
@@ -281,18 +257,6 @@
       "dist_carro_gps_m": 10,
       "data_panorama": "2024-06",
       "data_auditoria": "2026-12-30T15:10:13.343Z"
-    },
-    {
-      "nom": "ATL00104",
-      "codHidrante": "ATL00104",
-      "folderName": "plano_piloto",
-      "confianca": 85,
-      "descricao": "Hidrante de coluna em tom alaranjado/vermelho situado na area gramada rente a cerca tubular branca, a direita da rampa de acesso a garagem.",
-      "referencia": "Atras da mureta/cerca branca baixa, no canteiro gramado proximo a arvore, a direita da rampa subterranea do predio.",
-      "etapa_encontrado": "posicao_inicial / frente",
-      "dist_carro_gps_m": 19,
-      "data_panorama": "2019-01",
-      "data_auditoria": "2026-12-30T15:10:14.687Z"
     },
     {
       "nom": "ATL00106",
@@ -437,18 +401,6 @@
       "dist_carro_gps_m": 4,
       "data_panorama": "2014-01",
       "data_auditoria": "2026-12-30T15:10:35.509Z"
-    },
-    {
-      "nom": "ATL00185",
-      "codHidrante": "ATL00185",
-      "folderName": "santa_maria",
-      "confianca": 95,
-      "descricao": "Hidrante de coluna amarelo visível na faixa de grama ao lado da via",
-      "referencia": "À margem direita da pista, na grama entre o meio-fio e o muro de placas de concreto, logo à frente de um poste",
-      "etapa_encontrado": "passo_2 / 180",
-      "dist_carro_gps_m": 3,
-      "data_panorama": "2025-02",
-      "data_auditoria": "2026-12-30T15:10:36.968Z"
     },
     {
       "nom": "ATL00186",
@@ -7644,6 +7596,54 @@
       "dist_carro_gps_m": 5,
       "data_panorama": "2026-01",
       "data_auditoria": "2026-12-30T15:09:34.347Z"
+    },
+    {
+      "nom": "ATL00032",
+      "codHidrante": "ATL00032",
+      "folderName": "plano_piloto",
+      "endereco": "W4 Norte (SHCGN 707) - BRASILIA, Brasília - DF",
+      "gps": "-15.769265, -47.892358",
+      "causa_principal": "REPROVADO_CONFERENCIA_VISUAL",
+      "motivo": "Conferência visual: estrutura vermelha na esquina, não é hidrante",
+      "dist_carro_gps_m": 1,
+      "data_panorama": "2026-07",
+      "data_auditoria": "2026-12-30T20:21:38.633Z"
+    },
+    {
+      "nom": "ATL00052",
+      "codHidrante": "ATL00052",
+      "folderName": "plano_piloto",
+      "endereco": "L2 Norte (Centro de Ensino Fundamental - CEF GAN) - BRASILIA, Brasília - DF",
+      "gps": "-15.776736, -47.87428",
+      "causa_principal": "REPROVADO_CONFERENCIA_VISUAL",
+      "motivo": "Conferência visual: objeto caído no canteiro, não identificável",
+      "dist_carro_gps_m": 5,
+      "data_panorama": "2024-06",
+      "data_auditoria": "2026-12-30T20:21:38.634Z"
+    },
+    {
+      "nom": "ATL00104",
+      "codHidrante": "ATL00104",
+      "folderName": "plano_piloto",
+      "endereco": "SQS 309 (Unidade Mista de Saúde - Hospital Dia) - BRASILIA, Brasília - DF",
+      "gps": "-15.815641, -47.908492",
+      "causa_principal": "REPROVADO_CONFERENCIA_VISUAL",
+      "motivo": "Conferência visual: nenhum hidrante visível",
+      "dist_carro_gps_m": 19,
+      "data_panorama": "2019-01",
+      "data_auditoria": "2026-12-30T20:21:38.634Z"
+    },
+    {
+      "nom": "ATL00185",
+      "codHidrante": "ATL00185",
+      "folderName": "santa_maria",
+      "endereco": "Polo JK - SANTA MARIA, Brasília - DF",
+      "gps": "-16.045154, -47.974672",
+      "causa_principal": "REPROVADO_CONFERENCIA_VISUAL",
+      "motivo": "Conferência visual: a foto mostra o hidrante ATL00186, a 35 m",
+      "dist_carro_gps_m": 3,
+      "data_panorama": "2025-02",
+      "data_auditoria": "2026-12-30T20:21:38.634Z"
     }
   ]
 }
