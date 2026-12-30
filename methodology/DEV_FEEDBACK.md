@@ -30,24 +30,32 @@ Módulo genérico e exportável de feedback contínuo dentro da aplicação web,
 
 ## 2. Protocolo do Comando `"MENSAGENS"` (Fluxo do Desenvolvedor / Agente)
 
-Sempre que o usuário enviar a palavra-chave **`MENSAGENS`** no chat:
+Sempre que o usuário enviar **`MENSAGENS`** (ou equivalente para verificar relatos pendentes) no chat:
 
-1. **Puxar relatos em aberto / em correção:**
+1. **Puxar e listar relatos em aberto / em correção (Triagem):**
    ```bash
-   node scripts/feedback_sync.cjs pull
+   node methodology/scripts/feedback_sync.cjs pull
    ```
    - Ler `.git/feedback_inbox/INDEX.md`.
-   - Inspecionar os anexos baixados em `.git/feedback_inbox/<ID>/` (prints/imagens, arquivos e áudios/transcrições).
+   - Apresentar ao usuário a lista numerada das mensagens pendentes (ID `DEV-XXXXXX`, título/resumo, contexto e quantidade de anexos) e **pedir autorização para disparar os chats individuais** (1 conversa isolada por mensagem).
 
-2. **Analisar e propor soluções antes ou durante a correção:**
-   - Diagnosticar cada relato na base de código atual e apresentar ao usuário o resumo dos relatos, causa raiz identificada e solução proposta/aplicada.
+2. **Disparar 1 conversa por mensagem (após autorização):**
+   - O usuário pode autorizar todas ou selecionar IDs específicos (ex.: `"só DEV-057389 e DEV-692602"`).
+   - Executar o subcomando padronizado (que já evita duplicidade checando conversas ativas com a tag do ID):
+     ```bash
+     node methodology/scripts/feedback_sync.cjs dispatch
+     # ou filtrando IDs específicos:
+     node methodology/scripts/feedback_sync.cjs dispatch --ids=DEV-057389,DEV-692602
+     ```
+   - Caso o usuário prefira tratar apenas um relato na conversa atual (ex.: `MENSAGEM DEV-057389`), focar exclusivamente naquele ID.
 
-3. **Corrigir e publicar:**
-   - Seguir as regras de concorrência (`methodology/METHODOLOGY.md`: worktree/fila, `npm run build`, commit isolado e `git push`).
+3. **Analisar, corrigir e publicar (dentro da conversa individual):**
+   - Inspecionar os anexos baixados em `.git/feedback_inbox/<ID>/` (prints/imagens, arquivos e áudios `.webm` / transcrições).
+   - Diagnosticar a causa raiz e aplicar a correção respeitando rigorosamente as regras de concorrência (`methodology/METHODOLOGY.md`: worktree/fila `task_queue.cjs`, `npm run build`, commit isolado e `git push`).
 
 4. **Marcar cada relato como corrigido:**
    ```bash
-   node scripts/feedback_sync.cjs resolve <ID> "Resumo objetivo da correção aplicada."
+   node methodology/scripts/feedback_sync.cjs resolve <ID> "<Resumo objetivo da correção aplicada>"
    ```
    - Altera o `status` para `resolved` no Supabase e adiciona uma resposta no histórico com `role: "developer"`, deixando pronto para o usuário validar na interface.
 

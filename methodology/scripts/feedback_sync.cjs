@@ -5,6 +5,7 @@
  *
  * Uso:
  *   node methodology/scripts/feedback_sync.cjs pull
+ *   node methodology/scripts/feedback_sync.cjs dispatch [--ids=DEV-1,DEV-2] [--model=flash] [--force]
  *   node methodology/scripts/feedback_sync.cjs resolve <ID> "<mensagem opcional>"
  */
 
@@ -291,13 +292,161 @@ async function resolveFeedback(id, summary) {
   console.log(`[FeedbackSync] ✅ Relato ${id} marcado como 'Corrigido — Pronto p/ Teste'!`);
 }
 
+async function callConversationService(lsAddress, csrfToken, method, body) {
+  const res = await fetch(
+    `http://${lsAddress}/product.v1.ConversationService/${method}`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Connect-Protocol-Version": "1",
+        "x-antigravity-csrf-token": csrfToken,
+      },
+      body: JSON.stringify(body),
+    }
+  );
+  if (!res.ok) {
+    throw new Error(`HTTP ${res.status} (${method}): ${await res.text()}`);
+  }
+  return res.json();
+}
+
+async function dispatchFeedbacks(args) {
+  const lsAddress = process.env.ANTIGRAVITY_LS_ADDRESS || "";
+  const csrfToken = process.env.ANTIGRAVITY_CSRF_TOKEN || "";
+  const projectId = process.env.ANTIGRAVITY_PROJECT_ID || "";
+
+  if (!lsAddress || !csrfToken) {
+    console.error(
+      "[FeedbackSync] Variáveis ANTIGRAVITY_LS_ADDRESS / ANTIGRAVITY_CSRF_TOKEN não disponíveis neste terminal."
+    );
+    process.exit(1);
+  }
+
+  const indexPath = path.join(INBOX_DIR, "INDEX.md");
+  if (!fs.existsSync(indexPath)) {
+    console.error(
+      `[FeedbackSync] ${indexPath} não encontrado. Execute "pull" antes de disparar.`
+    );
+    process.exit(1);
+  }
+
+  let filterIds = null;
+  let model = "flash";
+  let force = false;
+  for (const arg of args) {
+    if (arg.startsWith("--ids=")) {
+      filterIds = new Set(
+        arg
+          .slice(6)
+          .split(",")
+          .map((s) => s.trim().toUpperCase())
+          .filter(Boolean)
+      );
+    } else if (arg.startsWith("--model=")) {
+      model = arg.slice(8).trim() || "flash";
+    } else if (arg === "--force") {
+      force = true;
+    }
+  }
+
+  const raw = fs.readFileSync(indexPath, "utf8");
+  const sections = raw
+    .split(/\r?\n(?=## DEV-)/)
+    .filter((s) => s.startsWith("## DEV-"));
+
+  let created = 0;
+  let skipped = 0;
+
+  for (const section of sections) {
+    const firstLine = section.split(/\r?\n/)[0];
+    const match = firstLine.match(/^## (DEV-\d+)\s+—\s+(.+)$/);
+    if (!match) continue;
+
+    const id = match[1].toUpperCase();
+    if (filterIds && !filterIds.has(id)) continue;
+
+    const summary = match[2].trim();
+    const title = `[${id}] ${summary}`.slice(0, 80);
+
+    if (!force) {
+      try {
+        const listBody = {
+          pageSize: 20,
+          includeArchived: false,
+          tags: ["dev-feedback", id],
+        };
+        if (projectId) listBody.projectId = projectId;
+        const existing = await callConversationService(
+          lsAddress,
+          csrfToken,
+          "ListConversations",
+          listBody
+        );
+        const active = Array.isArray(existing.conversations)
+          ? existing.conversations[0]
+          : null;
+        if (active) {
+          skipped++;
+          console.log(
+            `SKIP ${id} -> já possui conversa ativa: ${active.id} (${active.annotations?.title || title})`
+          );
+          continue;
+        }
+      } catch (err) {
+        console.warn(`[FeedbackSync] Aviso ao checar duplicidade de ${id}: ${err.message}`);
+      }
+    }
+
+    const promptText = [
+      `Trate EXCLUSIVAMENTE a mensagem ao desenvolvedor **${id}**.`,
+      ``,
+      `Detalhes sincronizados em \`.git/feedback_inbox/INDEX.md\`:`,
+      ``,
+      section.trim(),
+      ``,
+      `Instruções obrigatórias:`,
+      `1. Leia \`methodology/METHODOLOGY.md\` e \`methodology/DEV_FEEDBACK.md\`.`,
+      `2. Inspecione os anexos em \`.git/feedback_inbox/${id}/\` (prints ou áudios \`.webm\` via \`read_file\`).`,
+      `3. Diagnostique a causa raiz no código. Como pode haver outras conversas tratando outros relatos em paralelo, respeite rigorosamente o controle de concorrência (\`Modo A — Worktree\` ou \`scripts/task_queue.cjs\` antes de editar/commitar).`,
+      `4. Após corrigir, validar \`npm run build\`, fazer commit isolado e push, marque como resolvido com:`,
+      `   \`node methodology/scripts/feedback_sync.cjs resolve ${id} "<resumo objetivo da correção>"\``,
+    ].join("\n");
+
+    const createBody = {
+      title,
+      model,
+      tags: ["dev-feedback", id],
+      prompt: [{ text: promptText }],
+    };
+    if (projectId) createBody.projectId = projectId;
+
+    const data = await callConversationService(
+      lsAddress,
+      csrfToken,
+      "CreateConversation",
+      createBody
+    );
+    created++;
+    console.log(`OK ${id} -> ${data.conversation?.id} (${title})`);
+  }
+
+  console.log(
+    `[FeedbackSync] ✅ Disparo concluído: ${created} criada(s), ${skipped} ignorada(s) por já terem conversa ativa.`
+  );
+}
+
 (async () => {
   const [, , cmd, arg1, ...rest] = process.argv;
   if (cmd === "pull") {
     await pullFeedbacks();
+  } else if (cmd === "dispatch") {
+    await dispatchFeedbacks([arg1, ...rest].filter(Boolean));
   } else if (cmd === "resolve") {
     await resolveFeedback(arg1, rest.join(" ").trim());
   } else {
-    console.log("Uso: node methodology/scripts/feedback_sync.cjs <pull | resolve <ID> [resumo]>");
+    console.log(
+      "Uso: node methodology/scripts/feedback_sync.cjs <pull | dispatch [--ids=DEV-1,DEV-2] [--model=flash] [--force] | resolve <ID> [resumo]>"
+    );
   }
 })();
