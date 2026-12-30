@@ -3,6 +3,7 @@ import { useMap } from 'react-leaflet';
 import L from 'leaflet';
 import { FileText, Plus } from 'lucide-react';
 import { CELL_KM2, isImmediateNetwork, pctCovered } from '../utils/projectionCoverage';
+import { PIN_RADIUS, PIN_TYPES, PIN_POPUP, buildPinCard } from './mapPins';
 
 const int = (n) => Math.round(n || 0).toLocaleString('pt-BR');
 const dec = (n, d = 1) => Number(n || 0).toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -13,56 +14,36 @@ const NETWORK_LABEL = {
 };
 const networkKey = (p) => (isImmediateNetwork(p) ? 'immediate' : 'reinforcement');
 
-// Popup montado com textContent: endereço e notas são editáveis e não podem injetar HTML
 function buildPopup(p, gain, onAction) {
-  const el = document.createElement('div');
-  el.style.cssText = 'font-size:12px;color:#0f172a;line-height:1.4;min-width:210px;max-width:270px';
-  const line = (text, css = '') => {
-    const d = document.createElement('div');
-    d.textContent = text;
-    d.style.cssText = css;
-    el.appendChild(d);
-  };
-  line(`${p.code} • ${p.priority}`, 'font-weight:800;font-size:13px');
-  line('Projeção de novo hidrante', 'color:#a21caf;font-weight:700');
-  line(p.address || '');
-  line(p.reference || '', 'color:#475569;font-size:11px');
-  line(`${NETWORK_LABEL[networkKey(p)]} • ${p.pipeDiameter} mm ${p.pipeMaterial}`, 'margin-top:4px;font-weight:700');
-  line(`Raio ${p.normativeRadius} m • protege ${dec(gain.cells * CELL_KM2, 2)} km² e cerca de ${int(gain.pop)} moradores`);
-  if (p.nearVrp) line('VRP a até 120 m: validar pressão com a CAESB', 'color:#b45309');
-  const bar = document.createElement('div');
-  bar.style.cssText = 'display:flex;flex-wrap:wrap;gap:4px;margin-top:6px';
-  for (const [action, label, bg] of [['edit', 'Editar', '#0e7490'], ['move', 'Mover', '#4338ca'], ['delete', 'Excluir', '#b91c1c'], ['convert', 'Converter em real', '#047857']]) {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.textContent = label;
-    b.style.cssText = `background:${bg};color:#fff;border:0;border-radius:6px;padding:4px 8px;font-size:11px;font-weight:700;cursor:pointer`;
-    b.onclick = () => onAction(action, p);
-    bar.appendChild(b);
-  }
-  el.appendChild(bar);
-  return el;
+  return buildPinCard(`${p.code} • ${p.priority}`, 'projecao', [
+    [p.address],
+    [p.reference, 'color:#475569;font-size:11px'],
+    [`Raio ${p.normativeRadius} m • protege ${dec(gain.cells * CELL_KM2, 2)} km² e cerca de ${int(gain.pop)} moradores`, 'margin-top:4px'],
+    [`${NETWORK_LABEL[networkKey(p)]} • ${p.pipeDiameter} mm ${p.pipeMaterial}`, 'color:#64748b;font-size:10px'],
+    [p.nearVrp && 'VRP a até 120 m: validar pressão com a CAESB', 'color:#b45309;font-size:10px']
+  ], [['edit', 'Editar', '#0e7490'], ['move', 'Mover', '#4338ca'], ['delete', 'Excluir', '#b91c1c'], ['convert', 'Converter em real', '#047857']]
+    .map(([action, label, bg]) => [label, bg, () => onAction(action, p)]));
 }
 
 export const ProjectionLayer = ({ projections, gainById, showRadius, focus, onAction }) => {
   const map = useMap();
 
   useEffect(() => {
-    const renderer = L.canvas({ padding: 0.5 });
+    // Sem renderer próprio: um segundo canvas por cima engole os cliques dos pinos de baixo
     const group = L.layerGroup();
     let focused = null;
     for (const p of projections) {
       const pos = [p.lat, p.lng];
       if (showRadius) {
-        group.addLayer(L.circle(pos, { renderer, radius: p.normativeRadius, color: '#e879f9', weight: 1.5, dashArray: '5,5', fillColor: '#d946ef', fillOpacity: 0.05, interactive: false }));
+        group.addLayer(L.circle(pos, { radius: p.normativeRadius, color: '#e879f9', weight: 1.5, dashArray: '5,5', fillColor: '#d946ef', fillOpacity: 0.05, interactive: false }));
       }
       const immediate = isImmediateNetwork(p);
-      const dot = L.circleMarker(pos, { renderer, radius: 6.5, color: immediate ? '#ffffff' : '#c026d3', weight: 2.5, fillColor: immediate ? '#c026d3' : '#ffffff', fillOpacity: 1 });
+      // Diferença mínima (só a borda): o tipo de rede interessa à CAESB, não ao CBMDF
+      const dot = L.circleMarker(pos, { radius: PIN_RADIUS, color: immediate ? '#ffffff' : '#f5d0fe', weight: 2, fillColor: PIN_TYPES.projecao.color, fillOpacity: 1 });
       dot.bindPopup(() => buildPopup(p, gainById.get(p.id) || { cells: 0, pop: 0 }, (action, proj) => {
         map.closePopup();
         onAction(action, proj);
-        // No celular a barra de controles cobre o topo do mapa
-      }), { autoPanPaddingTopLeft: [10, window.innerWidth < 640 ? 260 : 80] });
+      }), PIN_POPUP);
       dot.on('click', (e) => L.DomEvent.stopPropagation(e));
       group.addLayer(dot);
       if (p.id === focus?.id) focused = dot;
@@ -71,7 +52,6 @@ export const ProjectionLayer = ({ projections, gainById, showRadius, focus, onAc
     if (focused) focused.openPopup();
     return () => {
       group.remove();
-      renderer.remove();
     };
   }, [map, projections, gainById, showRadius, focus, onAction]);
 

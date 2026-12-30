@@ -13,7 +13,7 @@ import {
   RotateCcw,
   FileText
 } from 'lucide-react';
-import { MapContainer, TileLayer, Polygon, Polyline, Marker, Popup, Tooltip, useMap, useMapEvents } from 'react-leaflet';
+import { MapContainer, TileLayer, Polygon, Polyline, Marker, Tooltip, useMap, useMapEvents } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { isValidDFCoordinate, calculateDistanceMeters } from '../utils/geoUtils';
@@ -33,35 +33,20 @@ import {
 } from '../utils/hydrantProjectionsStorage';
 import ProjectionFormModal from './ProjectionFormModal';
 import { ProjectionLayer, ProjectionsTab } from './HydrantProjections';
+import { PIN_RADIUS, PIN_TYPES, PIN_POPUP, PinCodeLabels, buildPinCard } from './mapPins';
+import { openStreetView } from '../utils/streetViewUtils';
 
-function escapePopupHtml(str) {
-  return String(str ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
-
-function buildHydrantPopupHtml(h, badgeLabel, badgeBg, badgeColor, noteText) {
-  const code = escapePopupHtml(h.code);
-  const ra = escapePopupHtml(h.ra);
-  const addr = escapePopupHtml(h.address);
-  const ref = escapePopupHtml(h.reference);
-  const prob = escapePopupHtml(h.problems);
-  return `
-    <div style="font-size:12px;color:#0f172a;line-height:1.35;min-width:190px;max-width:250px;">
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:4px;">
-        <strong style="font-size:13px;">${code}</strong>
-        <span style="background:${badgeBg};color:${badgeColor};font-size:10px;font-weight:800;padding:1px 6px;border-radius:999px;white-space:nowrap;">${escapePopupHtml(badgeLabel)}</span>
-      </div>
-      ${ra ? `<div><strong>RA:</strong> ${ra}</div>` : ''}
-      ${addr ? `<div style="margin-top:2px;"><strong>End.:</strong> ${addr}</div>` : ''}
-      ${ref ? `<div style="margin-top:2px;"><strong>Ref.:</strong> ${ref}</div>` : ''}
-      ${prob ? `<div style="margin-top:2px;color:#b91c1c;"><strong>Defeitos:</strong> ${prob}</div>` : ''}
-      ${noteText ? `<div style="margin-top:4px;font-size:10px;color:#475569;border-top:1px solid #e2e8f0;padding-top:3px;">${escapePopupHtml(noteText)}</div>` : ''}
-    </div>
-  `;
+function buildHydrantCard(h, type, noteText) {
+  return buildPinCard(h.code, type, [
+    [h.ra && `RA: ${h.ra}`],
+    [h.address],
+    [h.reference, 'color:#475569;font-size:11px'],
+    [h.problems && `Defeitos: ${h.problems}`, 'color:#b91c1c'],
+    [noteText, 'margin-top:4px;font-size:10px;color:#475569']
+  ], [
+    ['Street View', '#0e7490', () => openStreetView(h.raw)],
+    ['Como chegar', '#4338ca', () => window.open(`https://www.google.com/maps/dir/?api=1&destination=${h.lat},${h.lng}`, '_blank', 'noopener,noreferrer')]
+  ]);
 }
 
 function isPointInRing(lat, lng, ring) {
@@ -131,7 +116,6 @@ const CanvasCoverageLayer = ({
   showNonActiveHydrants = true
 }) => {
   const map = useMap();
-  const rendererRef = useRef(null);
   const circlesGroupRef = useRef(null);
   const nonActiveGroupRef = useRef(null);
   const dotsGroupRef = useRef(null);
@@ -139,14 +123,9 @@ const CanvasCoverageLayer = ({
   const latestOptsRef = useRef({ radiusMeters, showRadius, showPoints, showNonActiveHydrants });
   latestOptsRef.current = { radiusMeters, showRadius, showPoints, showNonActiveHydrants };
 
-  // Inicializa renderer Canvas dedicado e recria camadas de operantes apenas quando a lista muda
+  // Recria camadas de operantes apenas quando a lista muda
   useEffect(() => {
     if (!map) return;
-
-    if (!rendererRef.current) {
-      rendererRef.current = L.canvas({ padding: 0.5 });
-    }
-    const renderer = rendererRef.current;
 
     if (dotsGroupRef.current) {
       dotsGroupRef.current.remove();
@@ -157,17 +136,14 @@ const CanvasCoverageLayer = ({
     for (let i = 0; i < activeHydrants.length; i++) {
       const h = activeHydrants[i];
       const dot = L.circleMarker([h.lat, h.lng], {
-        renderer,
-        radius: 4,
+        radius: PIN_RADIUS,
         color: '#ffffff',
-        weight: 1.5,
-        fillColor: '#10b981',
+        weight: 2,
+        fillColor: PIN_TYPES.operante.color,
         fillOpacity: 0.95,
         interactive: true
       });
-      dot.bindPopup(
-        buildHydrantPopupHtml(h, 'Operante', '#d1fae5', '#065f46', 'Cobertura ativa conforme raio selecionado.')
-      );
+      dot.bindPopup(() => buildHydrantCard(h, 'operante', 'Cobertura ativa conforme raio selecionado.'), PIN_POPUP);
       dot.on('click', (e) => L.DomEvent.stopPropagation(e));
       dGroup.addLayer(dot);
     }
@@ -186,7 +162,6 @@ const CanvasCoverageLayer = ({
     if (!map) return;
     const cGroup = L.layerGroup();
     const circles = coverageHydrants.map((h) => L.circle([h.lat, h.lng], {
-      renderer: rendererRef.current,
       radius: latestOptsRef.current.radiusMeters,
       color: '#34d399',
       weight: 2,
@@ -209,11 +184,6 @@ const CanvasCoverageLayer = ({
   useEffect(() => {
     if (!map) return;
 
-    if (!rendererRef.current) {
-      rendererRef.current = L.canvas({ padding: 0.5 });
-    }
-    const renderer = rendererRef.current;
-
     if (nonActiveGroupRef.current) {
       nonActiveGroupRef.current.remove();
     }
@@ -223,23 +193,14 @@ const CanvasCoverageLayer = ({
     for (let i = 0; i < inoperativeHydrants.length; i++) {
       const h = inoperativeHydrants[i];
       const dot = L.circleMarker([h.lat, h.lng], {
-        renderer,
-        radius: 4.5,
+        radius: PIN_RADIUS,
         color: '#ffffff',
-        weight: 1.8,
-        fillColor: '#ef4444',
+        weight: 2,
+        fillColor: PIN_TYPES.inoperante.color,
         fillOpacity: 0.98,
         interactive: true
       });
-      dot.bindPopup(
-        buildHydrantPopupHtml(
-          h,
-          'Inoperante',
-          '#fee2e2',
-          '#991b1b',
-          'Precisa de manutenção para voltar a operar. Conta na cobertura apenas com a chave "Todos".'
-        )
-      );
+      dot.bindPopup(() => buildHydrantCard(h, 'inoperante', 'Precisa de manutenção para voltar a operar. Conta na cobertura apenas com a chave "Todos".'), PIN_POPUP);
       dot.on('click', (e) => L.DomEvent.stopPropagation(e));
       naGroup.addLayer(dot);
     }
@@ -247,23 +208,14 @@ const CanvasCoverageLayer = ({
     for (let i = 0; i < unregisteredHydrants.length; i++) {
       const h = unregisteredHydrants[i];
       const dot = L.circleMarker([h.lat, h.lng], {
-        renderer,
-        radius: 4.5,
+        radius: PIN_RADIUS,
         color: '#ffffff',
-        weight: 1.8,
-        fillColor: '#f59e0b',
+        weight: 2,
+        fillColor: PIN_TYPES.atlas.color,
         fillOpacity: 0.98,
         interactive: true
       });
-      dot.bindPopup(
-        buildHydrantPopupHtml(
-          h,
-          'Atlas (Não Cad.)',
-          '#fef3c7',
-          '#92400e',
-          'Mapeado no Atlas CAESB, aguardando constatação em campo. Conta na cobertura apenas com a chave "Todos".'
-        )
-      );
+      dot.bindPopup(() => buildHydrantCard(h, 'atlas', 'Mapeado no Atlas CAESB, aguardando constatação em campo. Conta na cobertura apenas com a chave "Todos".'), PIN_POPUP);
       dot.on('click', (e) => L.DomEvent.stopPropagation(e));
       naGroup.addLayer(dot);
     }
@@ -667,7 +619,8 @@ const CoverageDiagnosisModal = ({ isOpen, onClose, hidrantes = [], currentUser, 
         reference: String(h.dscPontoReferencia || h.pontoReferencia || '').trim(),
         problems: String(h.problemasHidrante || '').trim(),
         lat: parseFloat(h.numLatitude),
-        lng: parseFloat(h.numLongitude)
+        lng: parseFloat(h.numLongitude),
+        raw: h
       };
       // Removido ou não encontrado não existe no local: aparece no mapa, mas nunca conta como cobertura
       if (!isHidranteRemovido(h) && h.classificacao !== 'nao_encontrado' && h.origem !== 'ATLAS_CAESB_NAO_ENCONTRADO') all.push(item);
@@ -727,6 +680,15 @@ const CoverageDiagnosisModal = ({ isOpen, onClose, hidrantes = [], currentUser, 
   const warnIfLocalOnly = useCallback((synced) => {
     if (!synced) toast.warn('Salvo só neste aparelho: não foi possível enviar à nuvem. Repita a edição quando houver internet.');
   }, []);
+
+  const labelPins = useMemo(() => {
+    const tag = (list, type) => list.map((p) => ({ code: p.code, lat: p.lat, lng: p.lng, type }));
+    return [
+      ...tag(activeHydrants, 'operante'),
+      ...(showNonActiveHydrants ? [...tag(inoperativeHydrants, 'inoperante'), ...tag(unregisteredHydrants, 'atlas')] : []),
+      ...(showProjections && projectionAnalysis ? tag(projections, 'projecao') : [])
+    ];
+  }, [activeHydrants, inoperativeHydrants, unregisteredHydrants, showNonActiveHydrants, showProjections, projectionAnalysis, projections]);
 
   const handleProjectionAction = useCallback((action, projection) => {
     setFocusProjection(null);
@@ -2192,6 +2154,8 @@ const CoverageDiagnosisModal = ({ isOpen, onClose, hidrantes = [], currentUser, 
                 />
               )}
 
+              <PinCodeLabels pins={labelPins} />
+
               {/* 2. Perímetro Oficial da RA Selecionada (Onde começa e termina a cidade/RA) */}
               {selectedRA && selectedRA.rings?.length > 0 && (
                 <Polygon
@@ -2321,29 +2285,8 @@ const CoverageDiagnosisModal = ({ isOpen, onClose, hidrantes = [], currentUser, 
                         link.hydrant.code,
                         link.distMeters
                       )}
-                    >
-                      <Popup>
-                        <div className="text-xs text-slate-900 space-y-1">
-                          <div className="font-extrabold text-sm">
-                            {idx + 1}º Hidrante Operante Mais Próximo: {link.hydrant.code}
-                          </div>
-                          <div>
-                            <strong>Distância até a borda da área:</strong>{' '}
-                            {formatDist(link.distMeters)}
-                          </div>
-                          {link.hydrant.ra && (
-                            <div>
-                              <strong>RA do Hidrante:</strong> {link.hydrant.ra}
-                            </div>
-                          )}
-                          {link.hydrant.address && (
-                            <div>
-                              <strong>Endereço:</strong> {link.hydrant.address}
-                            </div>
-                          )}
-                        </div>
-                      </Popup>
-                    </Marker>
+                      ref={(marker) => marker?.bindPopup(() => buildHydrantCard(link.hydrant, 'operante', `${idx + 1}º operante mais próximo • ${formatDist(link.distMeters)} até a borda da área`), PIN_POPUP)}
+                    />
                   </React.Fragment>
                 );
               })}
@@ -2371,10 +2314,13 @@ const CoverageDiagnosisModal = ({ isOpen, onClose, hidrantes = [], currentUser, 
               {showProjections && projectionData && (
                 <span className="flex items-center gap-1.5">
                   <span className="w-2.5 h-2.5 rounded-full bg-fuchsia-600 border border-white inline-block" />
-                  <span className="w-2.5 h-2.5 rounded-full bg-white border-2 border-fuchsia-600 inline-block" />
-                  <span>Projeção: DN ≥ 150 / reforço</span>
+                  <span>Projeção de novo hidrante</span>
                 </span>
               )}
+              <span className="flex items-center gap-1.5">
+                <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 border border-white inline-block" />
+                <span>Operante</span>
+              </span>
               {showNonActiveHydrants && (
                 <>
                   <span className="flex items-center gap-1.5">
