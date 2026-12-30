@@ -22,7 +22,7 @@ function nearestLocality(sectors, gap) {
   return best?.refName || gap.ra;
 }
 
-const projectionRows = (list, gainById) => list.map((p) => {
+const projectionRows = (list, gainById, networkById) => list.map((p) => {
   const gain = gainById.get(p.id) || { cells: 0, pop: 0 };
   return `<tr>
     <td style="white-space:nowrap"><strong>${esc(p.code)}</strong><br>${esc(p.priority)}</td>
@@ -31,20 +31,21 @@ const projectionRows = (list, gainById) => list.map((p) => {
     <td class="n">${Number(p.lat).toFixed(6)}<br>${Number(p.lng).toFixed(6)}</td>
     <td class="n">${int(p.normativeRadius)} m</td>
     <td class="n">${int(p.pipeDiameter)}<br><span class="muted">${esc(p.pipeMaterial)}</span></td>
+    <td>${esc(networkById?.get(p.id)?.text || 'Não conferida')}</td>
     <td class="n">${km2(gain.cells)}</td>
     <td class="n">${int(gain.pop)}</td>
   </tr>`;
 }).join('');
 
-const projectionTable = (list, gainById) => (list.length ? `<table>
-  <thead><tr><th>Código</th><th>RA</th><th>Local sugerido e referência</th><th class="n">Coordenadas</th><th class="n">Raio</th><th class="n">DN (mm)</th><th class="n">Área (km²)</th><th class="n">Pop.</th></tr></thead>
-  <tbody>${projectionRows(list, gainById)}</tbody></table>` : '<p>Nenhuma projeção nesta categoria.</p>');
+const projectionTable = (list, gainById, networkById) => (list.length ? `<table>
+  <thead><tr><th>Código</th><th>RA</th><th>Local sugerido e referência</th><th class="n">Coordenadas</th><th class="n">Raio</th><th class="n">DN (mm)</th><th>Há rede de distribuição?</th><th class="n">Área (km²)</th><th class="n">Pop.</th></tr></thead>
+  <tbody>${projectionRows(list, gainById, networkById)}</tbody></table>` : '<p>Nenhuma projeção nesta categoria.</p>');
 
 /**
  * Relatório de projeções para o Comando e a CAESB. Recebe o resultado vivo de analyzeCoverage,
  * então sempre reflete as projeções criadas, movidas, excluídas ou convertidas até o momento.
  */
-export function printProjectionReport({ analysis, projections, mesh, rules, sectors, ra }) {
+export function printProjectionReport({ analysis, projections, mesh, rules, sectors, ra, networkById }) {
   const inScope = (name) => !ra || name === ra;
   const list = projections.filter((p) => inScope(p.ra));
   const immediate = list.filter(isImmediateNetwork);
@@ -54,6 +55,7 @@ export function printProjectionReport({ analysis, projections, mesh, rules, sect
   const mainGaps = gaps.filter((g) => g.pop >= MIN_GAP_POP);
   const minorGaps = gaps.filter((g) => g.pop < MIN_GAP_POP);
   const sum = (arr, k) => arr.reduce((t, g) => t + g[k], 0);
+  const countNetwork = (status) => int(list.filter((p) => networkById.get(p.id).status === status).length);
   const popPct = (uncovered) => dec(stats.pop ? (100 * (stats.pop - uncovered)) / stats.pop : 100, 1);
   const now = new Date().toLocaleString('pt-BR');
   const scope = ra || 'Distrito Federal';
@@ -93,12 +95,13 @@ export function printProjectionReport({ analysis, projections, mesh, rules, sect
   <h2>1. Critérios</h2>
   <p>Raio em linha reta de 300 m em hospitais, escolas, shoppings, presídios, museus, depósitos, indústrias e áreas verticais; 600 m em áreas adensadas; 800 m em áreas horizontais. São considerados na cobertura atual os hidrantes operantes, os inoperantes e os pontos do Atlas CAESB ainda não cadastrados, porque podem ser recuperados sem nova instalação. Os locais foram escolhidos sobre rede CAESB com DN acima de 75 mm, com via de acesso e preferência por esquinas e pontos conhecidos.</p>
   <p><strong>Limites:</strong> a população é uma estimativa, distribuída pelas edificações a partir do censo por setor e por RA. Diâmetro, pressão, vazão e posição exata precisam de confirmação da CAESB e de vistoria no local antes da instalação.</p>
+  <p><strong>Rede de distribuição:</strong> ${networkById ? `das ${int(list.length)} projeções, ${countNetwork('sim')} têm rede de distribuição com DN acima de 75 mm a até 30 m, ${countNetwork('validar')} têm só adutora, subadutora ou trecho de descarga por perto e precisam de validação da CAESB, e ${countNetwork('nao')} não têm rede acima de 75 mm nessa distância.` : 'não foi possível conferir a rede da CAESB nesta emissão.'}</p>
   <h2>2. Resumo por região administrativa</h2>
   <table><thead><tr><th>RA</th><th class="n">Área cob. hoje</th><th class="n">Com projeções</th><th class="n">Pop. descoberta hoje</th><th class="n">Com projeções</th><th class="n">DN ≥ 150</th><th class="n">DN 76–149</th><th class="n">Sem rede (km²)</th></tr></thead><tbody>${raRows}</tbody></table>
   <h2>3. Instalação imediata — rede com DN de 150 mm ou mais (${int(immediate.length)})</h2>
-  ${projectionTable(immediate, analysis.gainById)}
+  ${projectionTable(immediate, analysis.gainById, networkById)}
   <h2>4. Exige reforço de rede — DN de 76 a 149 mm (${int(reinforcement.length)})</h2>
-  ${projectionTable(reinforcement, analysis.gainById)}
+  ${projectionTable(reinforcement, analysis.gainById, networkById)}
   <h2>Anexo — Áreas que precisam de extensão ou ampliação de rede</h2>
   <p>Áreas urbanas que continuam descobertas porque não há rede com DN acima de 75 mm dentro do raio exigido. A coordenada indica o trecho mais populoso de cada área.</p>
   ${mainGaps.length ? `<table><thead><tr><th>RA</th><th>Localidade próxima</th><th class="n">Coordenadas</th><th class="n">Área (km²)</th><th class="n">Pop.</th><th>Necessidade</th></tr></thead><tbody>${gapRows}</tbody></table>` : ''}

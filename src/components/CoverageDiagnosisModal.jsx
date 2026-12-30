@@ -33,6 +33,8 @@ import {
 } from '../utils/hydrantProjectionsStorage';
 import ProjectionFormModal from './ProjectionFormModal';
 import { ProjectionLayer, ProjectionsTab } from './HydrantProjections';
+import { RedeCaesbLayer } from './RedeCaesbLayer';
+import { REDE_CLASSES, checkNetwork } from '../utils/redeCaesb';
 import { PIN_RADIUS, PIN_TYPES, PIN_POPUP, PinCodeLabels, buildPinCard } from './mapPins';
 import { openStreetView } from '../utils/streetViewUtils';
 
@@ -299,9 +301,11 @@ const CanvasMeshV2Layer = ({ meshMeta, uncoveredCells, selectedRAIndex, visible 
         const canvas = L.DomUtil.create('canvas', 'leaflet-mesh-v2-layer');
         canvas.style.position = 'absolute';
         canvas.style.pointerEvents = 'none';
-        canvas.style.zIndex = '180';
         this._canvas = canvas;
-        m.getPanes().overlayPane.appendChild(canvas);
+        // Abaixo da rede de água (350) e dos pinos (400), para a mancha não tingir os dois
+        const pane = m.getPane('malhaDescoberta') || m.createPane('malhaDescoberta');
+        pane.style.zIndex = 340;
+        pane.appendChild(canvas);
         m.on('moveend zoomend resize viewreset', this._redraw, this);
         this._redraw();
       },
@@ -531,6 +535,8 @@ const CoverageDiagnosisModal = ({ isOpen, onClose, hidrantes = [], currentUser, 
   const [radiusMeters, setRadiusMeters] = useState(300); // 150 | 300 | 500
   const [showUncoveredPolygons, setShowUncoveredPolygons] = useState(true);
   const [showNonActiveHydrants, setShowNonActiveHydrants] = useState(true);
+  const [redeVisible, setRedeVisible] = useState(() => REDE_CLASSES.map(() => false)); // por faixa de diâmetro
+  const redeHitRef = useRef(null);
   const engineMode = 'v2';
   const showNonResPoles = true;
   // Sugestão C: 'satellite' | 'clean' (padrão satélite, igual ao mapa principal)
@@ -1080,6 +1086,7 @@ const CoverageDiagnosisModal = ({ isOpen, onClose, hidrantes = [], currentUser, 
         handlePickOnMap(lat, lng);
         return;
       }
+      if (redeHitRef.current?.(latlng)) return;
 
       // 1. Verifica se clicou dentro de algum setor censitário conhecido (localidade da lista)
       if (dataset?.sectors) {
@@ -1358,14 +1365,27 @@ const CoverageDiagnosisModal = ({ isOpen, onClose, hidrantes = [], currentUser, 
     setMobilePane('map');
   };
 
-  const handlePrintProjections = () => printProjectionReport({
-    analysis: projectionAnalysis,
-    projections,
-    mesh: meshV2,
-    rules: projectionData,
-    sectors: dataset?.sectors,
-    ra: raFilter
-  });
+  const handlePrintProjections = async () => {
+    const waiting = toast.info('Conferindo a rede de água de cada projeção...', { autoClose: false });
+    let networkById = null;
+    try {
+      const scoped = projections.filter((p) => !raFilter || p.ra === raFilter);
+      networkById = new Map(await Promise.all(scoped.map(async (p) => [p.id, await checkNetwork(p)])));
+    } catch (err) {
+      console.warn(err);
+      toast.warn('Rede de água indisponível: o relatório sai sem essa conferência.');
+    }
+    toast.dismiss(waiting);
+    printProjectionReport({
+      analysis: projectionAnalysis,
+      projections,
+      mesh: meshV2,
+      rules: projectionData,
+      sectors: dataset?.sectors,
+      ra: raFilter,
+      networkById
+    });
+  };
 
   if (!isOpen) return null;
 
@@ -1898,7 +1918,7 @@ const CoverageDiagnosisModal = ({ isOpen, onClose, hidrantes = [], currentUser, 
                     <span>Esboço de Rede de Água (Pré-Validação CAESB)</span>
                   </div>
                   <p>
-                    A camada vetorial detalhada de tubulações da CAESB (<code>SistemaAbastecimentoAguaDF</code>) possui acesso institucional restrito. Como <strong>esboço inicial</strong>, cruzamos a variável oficial de <strong>Rede Geral de Distribuição de Água</strong> por setor censitário da <strong>IDE/DF (SEDUH)</strong>:
+                    As tubulações da CAESB (<code>SistemaAbastecimentoAguaDF</code>) podem ser ligadas no mapa em <strong>Rede de água CAESB</strong>, a partir de uma cópia periódica. Como <strong>esboço inicial</strong> por área, cruzamos a variável oficial de <strong>Rede Geral de Distribuição de Água</strong> por setor censitário da <strong>IDE/DF (SEDUH)</strong>:
                   </p>
                   <ul className="list-disc pl-4 space-y-1 text-[11px] text-slate-300">
                     <li>
@@ -2053,6 +2073,18 @@ const CoverageDiagnosisModal = ({ isOpen, onClose, hidrantes = [], currentUser, 
                   ))}
                 </div>
               </fieldset>
+              <fieldset className="min-w-0">
+                <legend className="text-[10px] font-extrabold uppercase tracking-wide text-slate-400 mb-1">Rede de água CAESB</legend>
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  {REDE_CLASSES.map((c, i) => (
+                    <label key={c.label} className="flex items-center gap-1.5 py-1 text-[11px] font-bold text-slate-200 cursor-pointer">
+                      <input type="checkbox" checked={redeVisible[i]} onChange={(e) => setRedeVisible((v) => v.map((on, k) => (k === i ? e.target.checked : on)))} className="w-4 h-4 cursor-pointer accent-sky-500" />
+                      <span className="w-4 inline-block rounded-full" style={{ height: c.weight, background: c.color }} />
+                      {c.label}
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
             </div>
 
             {/* Grupo 2: Satélite vs Mapa Limpo (Sugestão C) */}
@@ -2153,6 +2185,8 @@ const CoverageDiagnosisModal = ({ isOpen, onClose, hidrantes = [], currentUser, 
                   onAction={handleProjectionAction}
                 />
               )}
+
+              {redeVisible.some(Boolean) && <RedeCaesbLayer visible={redeVisible} hitRef={redeHitRef} />}
 
               <PinCodeLabels pins={labelPins} />
 

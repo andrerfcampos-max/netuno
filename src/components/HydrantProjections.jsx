@@ -3,6 +3,7 @@ import { useMap } from 'react-leaflet';
 import L from 'leaflet';
 import { FileText, Plus } from 'lucide-react';
 import { CELL_KM2, isImmediateNetwork, pctCovered } from '../utils/projectionCoverage';
+import { checkNetwork } from '../utils/redeCaesb';
 import { PIN_RADIUS, PIN_TYPES, PIN_POPUP, buildPinCard } from './mapPins';
 
 const int = (n) => Math.round(n || 0).toLocaleString('pt-BR');
@@ -15,7 +16,7 @@ const NETWORK_LABEL = {
 const networkKey = (p) => (isImmediateNetwork(p) ? 'immediate' : 'reinforcement');
 
 function buildPopup(p, gain, onAction) {
-  return buildPinCard(`${p.code} • ${p.priority}`, 'projecao', [
+  const card = buildPinCard(`${p.code} • ${p.priority}`, 'projecao', [
     [p.address],
     [p.reference, 'color:#475569;font-size:11px'],
     [`Raio ${p.normativeRadius} m • protege ${dec(gain.cells * CELL_KM2, 2)} km² e cerca de ${int(gain.pop)} moradores`, 'margin-top:4px'],
@@ -23,6 +24,13 @@ function buildPopup(p, gain, onAction) {
     [p.nearVrp && 'VRP a até 120 m: validar pressão com a CAESB', 'color:#b45309;font-size:10px']
   ], [['edit', 'Editar', '#0e7490'], ['move', 'Mover', '#4338ca'], ['delete', 'Excluir', '#b91c1c'], ['convert', 'Converter em real', '#047857']]
     .map(([action, label, bg]) => [label, bg, () => onAction(action, p)]));
+  const network = document.createElement('div');
+  network.style.cssText = 'font-size:11px;margin-top:4px';
+  const show = (text) => { network.textContent = `Rede de distribuição: ${text}`; };
+  show('consultando...');
+  checkNetwork(p).then((n) => show(n.text), () => show('não foi possível consultar'));
+  card.insertBefore(network, card.lastChild);
+  return card;
 }
 
 export const ProjectionLayer = ({ projections, gainById, showRadius, focus, onAction }) => {

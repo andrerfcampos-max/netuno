@@ -91,3 +91,14 @@ CREATE POLICY "Acesso público total a hidrantes-perfil"
   ON storage.objects FOR ALL
   USING (bucket_id = 'hidrantes-perfil')
   WITH CHECK (bucket_id = 'hidrantes-perfil');
+
+-- Blocos da rede de água da CAESB (scripts/build_rede_caesb_tiles.cjs --upload)
+INSERT INTO storage.buckets (id, name, public)
+VALUES ('rede-caesb', 'rede-caesb', true)
+ON CONFLICT (id) DO UPDATE SET public = true;
+
+DROP POLICY IF EXISTS "Acesso público total a rede-caesb" ON storage.objects;
+CREATE POLICY "Acesso público total a rede-caesb"
+  ON storage.objects FOR ALL
+  USING (bucket_id = 'rede-caesb')
+  WITH CHECK (bucket_id = 'rede-caesb');
