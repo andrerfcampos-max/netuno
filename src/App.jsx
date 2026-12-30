@@ -496,7 +496,24 @@ syncPreferences({ activeView: view });
   const [isShareAppModalOpen, setIsShareAppModalOpen] = useState(false);
   const [isDevFeedbackModalOpen, setIsDevFeedbackModalOpen] = useState(false);
   const [devFeedbackResolvedCount, setDevFeedbackResolvedCount] = useState(0);
-  const [pendingDeleteHydrant, setPendingDeleteHydrant] = useState(null);
+  const [pendingDeleteQueue, setPendingDeleteQueue] = useState([]);
+  const pendingDeleteHydrant = pendingDeleteQueue[0] || null;
+  const enqueuePendingDeleteHydrants = (items) => {
+    const list = (Array.isArray(items) ? items : [items]).filter(Boolean);
+    if (list.length === 0) return;
+    setPendingDeleteQueue(prev => {
+      const next = [...prev];
+      list.forEach(h => {
+        const keys = getHydrantAllIds(h).map(k => String(k).toUpperCase());
+        const alreadyQueued = next.some(existing => {
+          const exKeys = getHydrantAllIds(existing).map(k => String(k).toUpperCase());
+          return keys.some(k => exKeys.includes(k));
+        });
+        if (!alreadyQueued) next.push(h);
+      });
+      return next;
+    });
+  };
   const menuRef = useRef(null);
 
   // Monitora contagem de logs de auditoria não lidos
@@ -2040,7 +2057,7 @@ syncPreferences({ filters: filters });
     // Se for perfil gestor/admin e o hidrante estiver marcado como removido/não encontrado, pergunta se deseja remover da base
     const isGestor = currentUser?.role === 'gestor' || currentUser?.role === 'admin';
     if (isGestor && isHidranteRemovido(sanitized)) {
-      setPendingDeleteHydrant(sanitized);
+      enqueuePendingDeleteHydrants(sanitized);
     }
   };
 
@@ -2143,6 +2160,14 @@ syncPreferences({ filters: filters });
     });
 
     toast.success(`${saved} vistoria(s) em lote cadastrada(s) e sincronizada(s)!`);
+
+    // Se algum hidrante do lote foi cadastrado como removido ou não encontrado, encaminha para a confirmação de exclusão da base
+    const isGestor = currentUser?.role === 'gestor' || currentUser?.role === 'admin';
+    const removedInBatch = isGestor ? finals.filter(h => isHidranteRemovido(h)) : [];
+    if (removedInBatch.length > 0) {
+      enqueuePendingDeleteHydrants(removedInBatch);
+    }
+
     return { saved, hydrants: finalByIdx.size, missionsUpdated: changedMissions.length, missionLines };
   };
 
@@ -3069,28 +3094,36 @@ syncPreferences({ filters: filters });
 
       {/* Confirmação pós-vistoria de remoção de hidrante para Gestor */}
       {pendingDeleteHydrant && (
-        <div className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/75 backdrop-blur-sm p-4 animate-fadeIn">
+        <div className="fixed inset-0 z-[10050] flex items-center justify-center bg-black/75 backdrop-blur-sm p-4 animate-fadeIn">
           <div className="bg-slate-900 border border-slate-700 rounded-2xl p-5 max-w-sm w-full shadow-2xl text-slate-100 flex flex-col gap-4">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-xl bg-amber-500/20 text-amber-400 border border-amber-500/30 flex items-center justify-center font-bold text-lg shrink-0">
                 ⚠️
               </div>
-              <div className="min-w-0">
-                <h3 className="font-bold text-white text-base">Remover da Base de Dados?</h3>
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="font-bold text-white text-base">Remover da Base de Dados?</h3>
+                  {pendingDeleteQueue.length > 1 && (
+                    <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 shrink-0">
+                      +{pendingDeleteQueue.length - 1} pendente{pendingDeleteQueue.length - 1 > 1 ? 's' : ''}
+                    </span>
+                  )}
+                </div>
                 <p className="text-xs text-slate-400 truncate">
                   Hidrante: <span className="font-semibold text-emerald-400">{pendingDeleteHydrant.nomHidrante || pendingDeleteHydrant.codHidrante}</span>
+                  {pendingDeleteHydrant.dscLocalidade ? ` • ${pendingDeleteHydrant.dscLocalidade}` : ''}
                 </p>
               </div>
             </div>
 
             <p className="text-sm text-slate-300 leading-relaxed">
-              Deseja remover o hidrante da base de dados?
+              Este hidrante foi cadastrado como <strong className="text-amber-300">removido ou não encontrado</strong>. Deseja remover o hidrante da base de dados?
             </p>
 
             <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-slate-800">
               <button
                 type="button"
-                onClick={() => setPendingDeleteHydrant(null)}
+                onClick={() => setPendingDeleteQueue(prev => prev.slice(1))}
                 className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg text-xs font-semibold cursor-pointer transition-colors"
               >
                 Não
@@ -3099,7 +3132,7 @@ syncPreferences({ filters: filters });
                 type="button"
                 onClick={() => {
                   const target = pendingDeleteHydrant;
-                  setPendingDeleteHydrant(null);
+                  setPendingDeleteQueue(prev => prev.slice(1));
                   handleDeleteHydrant(target);
                 }}
                 className="px-4 py-2 bg-red-600 hover:bg-red-500 text-white rounded-lg text-xs font-bold shadow-md cursor-pointer transition-colors"

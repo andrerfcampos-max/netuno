@@ -9,7 +9,7 @@
  * Toda decisão crítica (normalização de código, tradução Q1..Q7, defeitos oficiais,
  * status operante/inoperante, validação de datas) é feita AQUI, por regras fixas e testáveis.
  */
-import { PROBLEMAS_OFICIAIS } from './problemUtils.js';
+import { PROBLEMAS_OFICIAIS, isHidranteRemovido } from './problemUtils.js';
 
 // Espelho de PROBLEMAS_INATIVADORES do InspectionModal.jsx (mantido aqui para uso no Node sem JSX)
 export const BATCH_PROBLEMAS_INATIVADORES = [
@@ -511,6 +511,7 @@ export const applyBatchInspection = (hydrant, item, { lancadoPor = null, nowIso 
   const latest = hist[hist.length - 1];
   const isLatest = dateOnlyOf(latest.datHoraVistoria) === dt.display;
 
+  const marcadoComoRemovido = isHidranteRemovido({ problemasHidrante: problemas });
   const updated = { ...hydrant, HISTORICO_VISTORIAS: hist, ultimaAtualizacao: now };
   if (isLatest || !prevDate || prevDate === '-') {
     Object.assign(updated, {
@@ -528,7 +529,10 @@ export const applyBatchInspection = (hydrant, item, { lancadoPor = null, nowIso 
       matricula: record.vistoriadorMatricula,
       equipeVistoria: record.equipe,
       fotoVistoria: null,
-      fotosVistoria: []
+      fotosVistoria: [],
+      isInconsistent: marcadoComoRemovido ? true : (hydrant.isInconsistent || false),
+      flgRemovido: marcadoComoRemovido ? true : (hydrant.flgRemovido || false),
+      motivoInconsistencia: marcadoComoRemovido ? 'Hidrante removido em vistoria de campo' : (hydrant.motivoInconsistencia || undefined)
     });
   }
   return { hydrant: updated, isLatest, dataHora, problemas, isOperante };

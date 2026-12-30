@@ -5,6 +5,7 @@ import { calculateDistanceMeters } from '../utils/geoUtils';
 import SearchableSelect from './SearchableSelect';
 import { formatDateTimeDisplay } from '../utils/dateUtils';
 import { getPhotosFromIndexedDB } from '../utils/photoStorage';
+import { isHidranteRemovido } from '../utils/problemUtils';
 
 // Lista configurável e modular de problemas que tornam o hidrante automaticamente inativo
 export const PROBLEMAS_INATIVADORES = [
@@ -459,6 +460,8 @@ const InspectionModal = ({ hidrante, isEditing = false, onClose, onSave, current
         });
       }
 
+      const marcadoComoRemovido = isHidranteNaoEncontrado || isHidranteRemovido({ problemasHidrante: problemaFinal });
+
       const vistoriaAtualizada = {
         ...hidrante,
         flgAtivo: statusFinal,
@@ -474,9 +477,9 @@ const InspectionModal = ({ hidrante, isEditing = false, onClose, onSave, current
         vistoriadorMatricula: currentUser?.matricula || hidrante.vistoriadorMatricula || '-',
         HISTORICO_VISTORIAS: updatedHistorico,
         // Caso marcado como removido, sinaliza flags para histórico e gestão
-        isInconsistent: isHidranteNaoEncontrado ? true : (hidrante.isInconsistent || false),
-        flgRemovido: isHidranteNaoEncontrado ? true : (hidrante.flgRemovido || false),
-        motivoInconsistencia: isHidranteNaoEncontrado ? 'Hidrante removido em vistoria de campo' : (hidrante.motivoInconsistencia || undefined)
+        isInconsistent: marcadoComoRemovido ? true : (hidrante.isInconsistent || false),
+        flgRemovido: marcadoComoRemovido ? true : (hidrante.flgRemovido || false),
+        motivoInconsistencia: marcadoComoRemovido ? 'Hidrante removido em vistoria de campo' : (hidrante.motivoInconsistencia || undefined)
       };
 
       onSave(vistoriaAtualizada, isEditing);
@@ -683,7 +686,7 @@ const InspectionModal = ({ hidrante, isEditing = false, onClose, onSave, current
                 const list = Array.isArray(vals) ? vals : (vals ? [vals] : []);
                 setQ6(list);
                 const hasInativador = list.some(val => 
-                  PROBLEMAS_INATIVADORES.includes(val) || (val && val.toLowerCase().includes('removido'))
+                  PROBLEMAS_INATIVADORES.includes(val) || isHidranteRemovido({ problemasHidrante: val })
                 );
                 if (hasInativador) {
                   setQ5('NÃO');
