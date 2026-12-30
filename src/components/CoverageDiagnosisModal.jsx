@@ -1984,7 +1984,7 @@ const CoverageDiagnosisModal = ({ isOpen, onClose, hidrantes = [], currentUser, 
                     <strong className="text-rose-300">5. Pinos Vermelhos / Âmbar:</strong> Indicam hidrantes <strong>Inoperantes</strong> (vermelho) e pontos do <strong>Atlas CAESB não cadastrados</strong> (âmbar). Toque para ver detalhes.
                   </p>
                   <p>
-                    <strong className="text-fuchsia-300">6. Pontos Magenta:</strong> Projeções de novos hidrantes. Preenchido: rede de 150 mm ou mais. Vazado: exige reforço de rede. Não aparecem no mapa principal nem em missões até serem convertidas em hidrante real.
+                    <strong className="text-fuchsia-300">6. Pontos com "+" magenta:</strong> Projeções de novos hidrantes. Fundo branco: rede de 150 mm ou mais. Fundo rosa: exige reforço de rede. Não aparecem no mapa principal nem em missões até serem convertidas em hidrante real.
                   </p>
                 </div>
               </div>
@@ -2347,7 +2347,7 @@ const CoverageDiagnosisModal = ({ isOpen, onClose, hidrantes = [], currentUser, 
               )}
               {showProjections && projectionData && (
                 <span className="flex items-center gap-1.5">
-                  <span className="w-2.5 h-2.5 rounded-full bg-fuchsia-600 border border-white inline-block" />
+                  <span className="w-3.5 h-3.5 rounded-full bg-white border-2 border-fuchsia-600 text-fuchsia-600 text-[11px] font-black leading-none inline-flex items-center justify-center" aria-hidden="true">+</span>
                   <span>Projeção de novo hidrante</span>
                 </span>
               )}

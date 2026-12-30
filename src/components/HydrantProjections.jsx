@@ -33,6 +33,27 @@ function buildPopup(p, gain, onAction) {
   return card;
 }
 
+// Disco claro com "+" para não se confundir com os pontos cheios (inoperante é vermelho cheio)
+const PlusMarker = L.CircleMarker.extend({
+  _updatePath() {
+    L.CircleMarker.prototype._updatePath.call(this);
+    if (!this._renderer._drawing || this._empty()) return;
+    const ctx = this._renderer._ctx;
+    const { x, y } = this._point;
+    const arm = this._radius * 0.65;
+    ctx.beginPath();
+    ctx.moveTo(x - arm, y);
+    ctx.lineTo(x + arm, y);
+    ctx.moveTo(x, y - arm);
+    ctx.lineTo(x, y + arm);
+    ctx.setLineDash([]);
+    ctx.globalAlpha = 1;
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = PIN_TYPES.projecao.color;
+    ctx.stroke();
+  }
+});
+
 export const ProjectionLayer = ({ projections, gainById, showRadius, focus, onAction }) => {
   const map = useMap();
 
@@ -46,8 +67,8 @@ export const ProjectionLayer = ({ projections, gainById, showRadius, focus, onAc
         group.addLayer(L.circle(pos, { radius: p.normativeRadius, color: '#e879f9', weight: 1.5, dashArray: '5,5', fillColor: '#d946ef', fillOpacity: 0.05, interactive: false }));
       }
       const immediate = isImmediateNetwork(p);
-      // Diferença mínima (só a borda): o tipo de rede interessa à CAESB, não ao CBMDF
-      const dot = L.circleMarker(pos, { radius: PIN_RADIUS, color: immediate ? '#ffffff' : '#f5d0fe', weight: 2, fillColor: PIN_TYPES.projecao.color, fillOpacity: 1 });
+      // Diferença mínima (só o fundo): o tipo de rede interessa à CAESB, não ao CBMDF
+      const dot = new PlusMarker(pos, { radius: PIN_RADIUS + 1.5, color: PIN_TYPES.projecao.color, weight: 2, fillColor: immediate ? '#ffffff' : '#f5d0fe', fillOpacity: 1 });
       dot.bindPopup(() => buildPopup(p, gainById.get(p.id) || { cells: 0, pop: 0 }, (action, proj) => {
         map.closePopup();
         onAction(action, proj);
