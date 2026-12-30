@@ -19,7 +19,38 @@ import { MapContainer, TileLayer, Polygon, Polyline, Marker, Popup, Tooltip, use
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { isValidDFCoordinate, calculateDistanceMeters } from '../utils/geoUtils';
+import { isUnregisteredHydrant } from '../utils/hydrantStatusUtils';
 import { executePrintHtml, generateDocHash } from '../utils/officialPrintUtils';
+
+function escapePopupHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function buildHydrantPopupHtml(h, badgeLabel, badgeBg, badgeColor, noteText) {
+  const code = escapePopupHtml(h.code);
+  const ra = escapePopupHtml(h.ra);
+  const addr = escapePopupHtml(h.address);
+  const ref = escapePopupHtml(h.reference);
+  const prob = escapePopupHtml(h.problems);
+  return `
+    <div style="font-size:12px;color:#0f172a;line-height:1.35;min-width:190px;max-width:250px;">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:4px;">
+        <strong style="font-size:13px;">${code}</strong>
+        <span style="background:${badgeBg};color:${badgeColor};font-size:10px;font-weight:800;padding:1px 6px;border-radius:999px;white-space:nowrap;">${escapePopupHtml(badgeLabel)}</span>
+      </div>
+      ${ra ? `<div><strong>RA:</strong> ${ra}</div>` : ''}
+      ${addr ? `<div style="margin-top:2px;"><strong>End.:</strong> ${addr}</div>` : ''}
+      ${ref ? `<div style="margin-top:2px;"><strong>Ref.:</strong> ${ref}</div>` : ''}
+      ${prob ? `<div style="margin-top:2px;color:#b91c1c;"><strong>Defeitos:</strong> ${prob}</div>` : ''}
+      ${noteText ? `<div style="margin-top:4px;font-size:10px;color:#475569;border-top:1px solid #e2e8f0;padding-top:3px;">${escapePopupHtml(noteText)}</div>` : ''}
+    </div>
+  `;
+}
 
 function isPointInRing(lat, lng, ring) {
   let inside = false;
@@ -73,18 +104,28 @@ function formatDistShort(meters) {
 
 /**
  * Camada imperativa em HTML5 Canvas para plotar/ocultar instantaneamente
- * ~3.000 raios de cobertura de hidrantes operantes a 60 FPS sem sobrecarregar o React DOM.
+ * ~3.000 raios de cobertura de hidrantes operantes e marcadores de inoperantes / Atlas CAESB
+ * a 60 FPS sem sobrecarregar o React DOM.
  */
-const CanvasCoverageLayer = ({ activeHydrants, radiusMeters, showRadius, showPoints = true }) => {
+const CanvasCoverageLayer = ({
+  activeHydrants,
+  inoperativeHydrants = [],
+  unregisteredHydrants = [],
+  radiusMeters,
+  showRadius,
+  showPoints = true,
+  showNonActiveHydrants = true
+}) => {
   const map = useMap();
   const rendererRef = useRef(null);
   const circlesGroupRef = useRef(null);
+  const nonActiveGroupRef = useRef(null);
   const dotsGroupRef = useRef(null);
   const circleInstancesRef = useRef([]);
-  const latestOptsRef = useRef({ radiusMeters, showRadius, showPoints });
-  latestOptsRef.current = { radiusMeters, showRadius, showPoints };
+  const latestOptsRef = useRef({ radiusMeters, showRadius, showPoints, showNonActiveHydrants });
+  latestOptsRef.current = { radiusMeters, showRadius, showPoints, showNonActiveHydrants };
 
-  // Inicializa renderer Canvas dedicado e recria camadas apenas quando a lista de hidrantes muda
+  // Inicializa renderer Canvas dedicado e recria camadas de operantes apenas quando a lista muda
   useEffect(() => {
     if (!map) return;
 
@@ -127,8 +168,12 @@ const CanvasCoverageLayer = ({ activeHydrants, radiusMeters, showRadius, showPoi
         weight: 1.5,
         fillColor: '#10b981',
         fillOpacity: 0.95,
-        interactive: false
+        interactive: true
       });
+      dot.bindPopup(
+        buildHydrantPopupHtml(h, 'Operante', '#d1fae5', '#065f46', 'Cobertura ativa conforme raio selecionado.')
+      );
+      dot.on('click', (e) => L.DomEvent.stopPropagation(e));
       dGroup.addLayer(dot);
     }
 
@@ -145,6 +190,83 @@ const CanvasCoverageLayer = ({ activeHydrants, radiusMeters, showRadius, showPoi
     };
   }, [map, activeHydrants]);
 
+  // Camada de referência visual para hidrantes Inoperantes e Não Cadastrados (Atlas CAESB)
+  // Importante: não geram raio verde nem abatem áreas descobertas na NBR 12.218.
+  useEffect(() => {
+    if (!map) return;
+
+    if (!rendererRef.current) {
+      rendererRef.current = L.canvas({ padding: 0.5 });
+    }
+    const renderer = rendererRef.current;
+
+    if (nonActiveGroupRef.current) {
+      nonActiveGroupRef.current.remove();
+    }
+
+    const naGroup = L.layerGroup();
+
+    for (let i = 0; i < inoperativeHydrants.length; i++) {
+      const h = inoperativeHydrants[i];
+      const dot = L.circleMarker([h.lat, h.lng], {
+        renderer,
+        radius: 4.5,
+        color: '#ffffff',
+        weight: 1.8,
+        fillColor: '#ef4444',
+        fillOpacity: 0.98,
+        interactive: true
+      });
+      dot.bindPopup(
+        buildHydrantPopupHtml(
+          h,
+          'Inoperante',
+          '#fee2e2',
+          '#991b1b',
+          'Sem cobertura ativa na NBR 12.218 até manutenção/reativação.'
+        )
+      );
+      dot.on('click', (e) => L.DomEvent.stopPropagation(e));
+      naGroup.addLayer(dot);
+    }
+
+    for (let i = 0; i < unregisteredHydrants.length; i++) {
+      const h = unregisteredHydrants[i];
+      const dot = L.circleMarker([h.lat, h.lng], {
+        renderer,
+        radius: 4.5,
+        color: '#ffffff',
+        weight: 1.8,
+        fillColor: '#f59e0b',
+        fillOpacity: 0.98,
+        interactive: true
+      });
+      dot.bindPopup(
+        buildHydrantPopupHtml(
+          h,
+          'Atlas (Não Cad.)',
+          '#fef3c7',
+          '#92400e',
+          'Mapeado no Atlas CAESB — aguardando constatação em campo (sem cobertura ativa).'
+        )
+      );
+      dot.on('click', (e) => L.DomEvent.stopPropagation(e));
+      naGroup.addLayer(dot);
+    }
+
+    nonActiveGroupRef.current = naGroup;
+    if (latestOptsRef.current.showNonActiveHydrants) {
+      naGroup.addTo(map);
+      if (dotsGroupRef.current && map.hasLayer(dotsGroupRef.current)) {
+        dotsGroupRef.current.eachLayer((l) => l.bringToFront && l.bringToFront());
+      }
+    }
+
+    return () => {
+      naGroup.remove();
+    };
+  }, [map, inoperativeHydrants, unregisteredHydrants]);
+
   // Liga/desliga os raios instantaneamente (< 2ms)
   useEffect(() => {
     if (!map || !circlesGroupRef.current) return;
@@ -157,7 +279,7 @@ const CanvasCoverageLayer = ({ activeHydrants, radiusMeters, showRadius, showPoi
     }
   }, [map, showRadius]);
 
-  // Liga/desliga os pontos centrais dos hidrantes
+  // Liga/desliga os pontos centrais dos hidrantes operantes
   useEffect(() => {
     if (!map || !dotsGroupRef.current) return;
     if (showPoints) {
@@ -168,6 +290,18 @@ const CanvasCoverageLayer = ({ activeHydrants, radiusMeters, showRadius, showPoi
       dotsGroupRef.current.removeFrom(map);
     }
   }, [map, showPoints]);
+
+  // Liga/desliga os hidrantes inoperantes e não cadastrados (Atlas CAESB)
+  useEffect(() => {
+    if (!map || !nonActiveGroupRef.current) return;
+    if (showNonActiveHydrants) {
+      if (!map.hasLayer(nonActiveGroupRef.current)) {
+        nonActiveGroupRef.current.addTo(map);
+      }
+    } else if (map.hasLayer(nonActiveGroupRef.current)) {
+      nonActiveGroupRef.current.removeFrom(map);
+    }
+  }, [map, showNonActiveHydrants]);
 
   // Atualiza o raio em tempo real sem recriar os elementos
   useEffect(() => {
@@ -418,6 +552,7 @@ const CoverageDiagnosisModal = ({ isOpen, onClose, hidrantes = [], currentUser: 
   const [showCoverageRadius, setShowCoverageRadius] = useState(true);
   const [radiusMeters, setRadiusMeters] = useState(300); // 150 | 300 | 500
   const [showUncoveredPolygons, setShowUncoveredPolygons] = useState(true);
+  const [showNonActiveHydrants, setShowNonActiveHydrants] = useState(true);
   const engineMode = 'v2';
   const showNonResPoles = true;
   // Sugestão C: 'satellite' | 'clean' (padrão satélite, igual ao mapa principal)
@@ -471,18 +606,32 @@ const CoverageDiagnosisModal = ({ isOpen, onClose, hidrantes = [], currentUser: 
     return () => window.removeEventListener('keydown', onKey);
   }, [isOpen, onClose]);
 
-  // Hidrantes operantes válidos da base viva do Netuno
-  const activeHydrants = useMemo(() => {
-    return (hidrantes || [])
-      .filter((h) => isValidDFCoordinate(h.numLatitude, h.numLongitude) && isHydrantActive(h))
-      .map((h) => ({
+  // Separa hidrantes válidos por situação: Operantes (cobrem área), Inoperantes e Atlas Não Cadastrados (apenas referência visual)
+  const { activeHydrants, inoperativeHydrants, unregisteredHydrants } = useMemo(() => {
+    const active = [];
+    const inop = [];
+    const unreg = [];
+    for (const h of hidrantes || []) {
+      if (!isValidDFCoordinate(h.numLatitude, h.numLongitude)) continue;
+      const item = {
         id: h._internalId || h.nomHidrante || h.codHidrante,
         code: String(h.nomHidrante || h.codHidrante || 'S/COD').trim(),
         ra: String(h.dscLocalidade || '').trim(),
         address: String(h.dscEndereco || '').trim(),
+        reference: String(h.dscPontoReferencia || h.pontoReferencia || '').trim(),
+        problems: String(h.problemasHidrante || '').trim(),
         lat: parseFloat(h.numLatitude),
         lng: parseFloat(h.numLongitude)
-      }));
+      };
+      if (isUnregisteredHydrant(h)) {
+        unreg.push(item);
+      } else if (isHydrantActive(h)) {
+        active.push(item);
+      } else {
+        inop.push(item);
+      }
+    }
+    return { activeHydrants: active, inoperativeHydrants: inop, unregisteredHydrants: unreg };
   }, [hidrantes]);
 
   // Índices rápidos do dataset
@@ -1631,6 +1780,9 @@ const CoverageDiagnosisModal = ({ isOpen, onClose, hidrantes = [], currentUser: 
                   <p>
                     <strong className="text-amber-300">4. Linhas Tracejadas Amarelas:</strong> Conectam a borda da área descoberta selecionada aos <strong>3 hidrantes operantes mais próximos</strong>, informando a distância real em metros.
                   </p>
+                  <p>
+                    <strong className="text-rose-300">5. Pinos Vermelhos / Âmbar:</strong> Indicam hidrantes <strong>Inoperantes</strong> (vermelho) e pontos do <strong>Atlas CAESB não cadastrados</strong> (âmbar). Eles ficam visíveis como referência (toque para ver detalhes), mas <strong>não</strong> geram cobertura até manutenção ou constatação.
+                  </p>
                 </div>
               </div>
             )}
@@ -1700,6 +1852,20 @@ const CoverageDiagnosisModal = ({ isOpen, onClose, hidrantes = [], currentUser: 
               >
                 <span>Áreas Descobertas</span>
               </button>
+
+              {/* Mostrar/Ocultar hidrantes inoperantes e não cadastrados do Atlas CAESB */}
+              <button
+                type="button"
+                onClick={() => setShowNonActiveHydrants((v) => !v)}
+                className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
+                  showNonActiveHydrants
+                    ? 'bg-amber-950/80 text-amber-200 border-amber-500/50'
+                    : 'bg-slate-800 text-slate-400 border-slate-700'
+                }`}
+                title="Mostrar ou ocultar hidrantes inoperantes (vermelho) e não cadastrados do Atlas CAESB (âmbar)"
+              >
+                <span>Inop. / Atlas</span>
+              </button>
             </div>
 
             {/* Grupo 2: Satélite vs Mapa Limpo (Sugestão C) */}
@@ -1764,9 +1930,12 @@ const CoverageDiagnosisModal = ({ isOpen, onClose, hidrantes = [], currentUser: 
               {/* 1. Raios de Cobertura em HTML5 Canvas (Liga/Desliga instantâneo) */}
               <CanvasCoverageLayer
                 activeHydrants={activeHydrants}
+                inoperativeHydrants={inoperativeHydrants}
+                unregisteredHydrants={unregisteredHydrants}
                 radiusMeters={radiusMeters}
                 showRadius={showCoverageRadius}
                 showPoints={true}
+                showNonActiveHydrants={showNonActiveHydrants}
               />
 
               {/* 1B. Malha Fina v2 (100m x 100m) em HTML5 Canvas */}
@@ -1949,6 +2118,18 @@ const CoverageDiagnosisModal = ({ isOpen, onClose, hidrantes = [], currentUser: 
                 <span className="w-3 h-3 rounded-sm bg-rose-500/55 border border-rose-400 inline-block" />
                 <span>Área Descoberta</span>
               </span>
+              {showNonActiveHydrants && (
+                <>
+                  <span className="flex items-center gap-1.5">
+                    <span className="w-2.5 h-2.5 rounded-full bg-red-500 border border-white inline-block" />
+                    <span>Inoperante (s/ cob.)</span>
+                  </span>
+                  <span className="flex items-center gap-1.5">
+                    <span className="w-2.5 h-2.5 rounded-full bg-amber-500 border border-white inline-block" />
+                    <span>Atlas (Não Cad.)</span>
+                  </span>
+                </>
+              )}
               <span className="flex items-center gap-1.5">
                 <span className="w-3.5 h-0 border-t-2 border-dashed border-cyan-400 inline-block" />
                 <span>Limite da RA</span>
