@@ -9,6 +9,16 @@ const BUCKET_M = 400;
 export const RULE_RADIUS = { 3: 300, 6: 600, 8: 800 };
 export const CELL_KM2 = 0.01;
 
+// Nível de prioridade = moradores que a projeção passa a proteger, calculado sobre todas as projeções (DEV-331236)
+export const PRIORITY_LEVELS = [
+  { id: 'P1', min: 1500, rule: '1.500 moradores ou mais', color: '#a21caf' },
+  { id: 'P2', min: 600, rule: '600 a 1.499', color: '#ea580c' },
+  { id: 'P3', min: 200, rule: '200 a 599', color: '#ca8a04' },
+  { id: 'P4', min: 50, rule: '50 a 199', color: '#0891b2' },
+  { id: 'P5', min: 0, rule: 'menos de 50', color: '#64748b' }
+];
+export const priorityOf = (pop) => PRIORITY_LEVELS.find((l) => pop >= l.min).id;
+
 export const isImmediateNetwork = (p) => Number(p?.pipeDiameter) >= 150;
 
 function indexPoints(points) {

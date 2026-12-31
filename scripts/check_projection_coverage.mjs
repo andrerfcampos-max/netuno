@@ -1,7 +1,7 @@
 // Autoteste do cálculo de cobertura das projeções. Uso: node scripts/check_projection_coverage.mjs
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { analyzeCoverage, clusterNetworkGaps } from '../src/utils/projectionCoverage.js';
+import { analyzeCoverage, clusterNetworkGaps, priorityOf } from '../src/utils/projectionCoverage.js';
 
 // Linha de 5 células de ~100 m, regra 300 m; hidrante na 1ª e projeção na última
 const meta = { originLat: -15.8, originLng: -48, latStep: 0.000904, lngStep: 0.000934 };
@@ -45,3 +45,5 @@ const gained = [...full.gainById.values()].reduce((s, g) => s + g.pop, 0);
 assert.equal(gained, full.total.popUncovBefore - full.total.popUncovAfter);
 console.log('OK', { ms, ...full.total, varjao: full.byRa.get('VARJÃO').cells });
 console.log(clusterNetworkGaps({ mesh: realMesh, rules: real, state: full.state }).slice(0, 5));
+
+assert.deepEqual([5000, 1500, 1499, 600, 200, 199, 50, 49, 0].map(priorityOf), ['P1', 'P1', 'P2', 'P2', 'P3', 'P4', 'P4', 'P5', 'P5']);

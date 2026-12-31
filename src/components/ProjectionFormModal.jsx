@@ -363,9 +363,9 @@ const ProjectionFormModal = ({
             )}
           </div>
 
-          {/* Linha 3: Raio Normativo, Prioridade e Rede CAESB */}
+          {/* Linha 3: Raio Normativo e Rede CAESB (a prioridade é calculada pelos moradores protegidos) */}
           {!isConvert ? (
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
               <div>
                 <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">
                   Raio NBR 12218
@@ -378,20 +378,6 @@ const ProjectionFormModal = ({
                   <option value={300}>300 m (Especial)</option>
                   <option value={600}>600 m (Urbano)</option>
                   <option value={800}>800 m (Horiz.)</option>
-                </select>
-              </div>
-              <div>
-                <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">
-                  Prioridade
-                </label>
-                <select
-                  value={form.priority}
-                  onChange={(e) => setForm((p) => ({ ...p, priority: e.target.value }))}
-                  className="w-full px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white font-bold"
-                >
-                  <option value="P1">P1 — Crítica</option>
-                  <option value="P2">P2 — Alta</option>
-                  <option value="P3">P3 — Compl.</option>
                 </select>
               </div>
               <div>

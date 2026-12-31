@@ -2,9 +2,9 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useMap } from 'react-leaflet';
 import L from 'leaflet';
 import { FileText, Plus } from 'lucide-react';
-import { CELL_KM2, isImmediateNetwork, pctCovered } from '../utils/projectionCoverage';
+import { CELL_KM2, isImmediateNetwork, pctCovered, PRIORITY_LEVELS } from '../utils/projectionCoverage';
 import { checkNetwork } from '../utils/redeCaesb';
-import { PIN_RADIUS, PIN_TYPES, PIN_POPUP, buildPinCard } from './mapPins';
+import { PIN_RADIUS, PIN_POPUP, buildPinCard } from './mapPins';
 
 const int = (n) => Math.round(n || 0).toLocaleString('pt-BR');
 const dec = (n, d = 1) => Number(n || 0).toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -14,6 +14,7 @@ const NETWORK_LABEL = {
   reinforcement: 'Exige reforço de rede (DN 76–149)'
 };
 const networkKey = (p) => (isImmediateNetwork(p) ? 'immediate' : 'reinforcement');
+const LEVEL_COLOR = Object.fromEntries(PRIORITY_LEVELS.map((l) => [l.id, l.color]));
 
 function buildPopup(p, gain, onAction) {
   const card = buildPinCard(`${p.code} • ${p.priority}`, 'projecao', [
@@ -49,7 +50,7 @@ const PlusMarker = L.CircleMarker.extend({
     ctx.setLineDash([]);
     ctx.globalAlpha = 1;
     ctx.lineWidth = 2.5;
-    ctx.strokeStyle = PIN_TYPES.projecao.color;
+    ctx.strokeStyle = this.options.color;
     ctx.stroke();
   }
 });
@@ -68,7 +69,7 @@ export const ProjectionLayer = ({ projections, gainById, showRadius, focus, onAc
       }
       const immediate = isImmediateNetwork(p);
       // Diferença mínima (só o fundo): o tipo de rede interessa à CAESB, não ao CBMDF
-      const dot = new PlusMarker(pos, { radius: PIN_RADIUS + 1.5, color: PIN_TYPES.projecao.color, weight: 2, fillColor: immediate ? '#ffffff' : '#f5d0fe', fillOpacity: 1 });
+      const dot = new PlusMarker(pos, { radius: PIN_RADIUS + 1.5, color: LEVEL_COLOR[p.priority], weight: 2, fillColor: immediate ? '#ffffff' : '#f5d0fe', fillOpacity: 1 });
       dot.bindPopup(() => buildPopup(p, gainById.get(p.id) || { cells: 0, pop: 0 }, (action, proj) => {
         map.closePopup();
         onAction(action, proj);
@@ -87,10 +88,9 @@ export const ProjectionLayer = ({ projections, gainById, showRadius, focus, onAc
   return null;
 };
 
-export const ProjectionsTab = ({ analysis, projections, ra, raNames, onRaChange, onFocus, onCreate, onPrint }) => {
+export const ProjectionsTab = ({ analysis, projections, allProjections, levels, onLevelsChange, ra, raNames, onRaChange, onFocus, onCreate, onPrint }) => {
   const [term, setTerm] = useState('');
   const [network, setNetwork] = useState('');
-  const [priority, setPriority] = useState('');
   const stats = ra ? analysis.byRa.get(ra) : analysis.total;
 
   const visible = useMemo(() => {
@@ -98,9 +98,14 @@ export const ProjectionsTab = ({ analysis, projections, ra, raNames, onRaChange,
     return projections.filter((p) =>
       (!ra || p.ra === ra) &&
       (!network || networkKey(p) === network) &&
-      (!priority || p.priority === priority) &&
       (!t || `${p.code} ${p.address} ${p.reference}`.toLowerCase().includes(t)));
-  }, [projections, ra, network, priority, term]);
+  }, [projections, ra, network, term]);
+
+  const levelTotals = useMemo(() => PRIORITY_LEVELS.map((l) => {
+    const list = allProjections.filter((p) => p.priority === l.id && (!ra || p.ra === ra));
+    const sum = (k) => list.reduce((t, p) => t + (analysis.gainById.get(p.id)?.[k] || 0), 0);
+    return { ...l, count: list.length, pop: sum('pop'), cells: sum('cells') };
+  }), [allProjections, analysis, ra]);
 
   const field = 'w-full px-2 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-xs text-white';
   const popBefore = stats.pop ? (100 * (stats.pop - stats.popUncovBefore)) / stats.pop : 100;
@@ -112,6 +117,18 @@ export const ProjectionsTab = ({ analysis, projections, ra, raNames, onRaChange,
         <option value="">Todo o Distrito Federal</option>
         {raNames.map((n) => <option key={n} value={n}>{n}</option>)}
       </select>
+
+      <fieldset className="bg-slate-800/60 border border-slate-700 rounded-lg px-2 py-1">
+        <legend className="text-[10px] font-extrabold uppercase text-slate-400">Prioridade: moradores protegidos</legend>
+        {levelTotals.map((l) => (
+          <label key={l.id} className="flex items-center gap-1.5 py-1 text-[11px] text-slate-200 cursor-pointer">
+            <input type="checkbox" checked={levels.includes(l.id)} onChange={(e) => onLevelsChange(e.target.checked ? [...levels, l.id] : levels.filter((id) => id !== l.id))} className="w-4 h-4 cursor-pointer accent-fuchsia-500" />
+            <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: l.color }} />
+            <span className="flex-1"><strong>{l.id}</strong> <span className="text-slate-400">{l.rule}</span></span>
+            <span className="text-right whitespace-nowrap"><strong>{int(l.count)}</strong> <span className="text-slate-400">• {int(l.pop)} hab. • {dec(l.cells * CELL_KM2)} km²</span></span>
+          </label>
+        ))}
+      </fieldset>
 
       <div className="grid grid-cols-2 gap-1.5 text-[11px]">
         <div className="bg-slate-800/60 border border-slate-700 rounded-lg p-2">
@@ -145,17 +162,11 @@ export const ProjectionsTab = ({ analysis, projections, ra, raNames, onRaChange,
       </div>
 
       <input aria-label="Buscar projeção" value={term} onChange={(e) => setTerm(e.target.value)} placeholder="Buscar código, rua ou referência..." className={`${field} select-text`} />
-      <div className="grid grid-cols-2 gap-1.5">
-        <select aria-label="Tipo de rede" value={network} onChange={(e) => setNetwork(e.target.value)} className={field}>
-          <option value="">Toda rede</option>
-          <option value="immediate">DN ≥ 150</option>
-          <option value="reinforcement">DN 76–149</option>
-        </select>
-        <select aria-label="Prioridade" value={priority} onChange={(e) => setPriority(e.target.value)} className={field}>
-          <option value="">Toda prioridade</option>
-          <option>P1</option><option>P2</option><option>P3</option>
-        </select>
-      </div>
+      <select aria-label="Tipo de rede" value={network} onChange={(e) => setNetwork(e.target.value)} className={field}>
+        <option value="">Toda rede</option>
+        <option value="immediate">DN ≥ 150</option>
+        <option value="reinforcement">DN 76–149</option>
+      </select>
 
       <div className="text-[11px] text-slate-400">{int(visible.length)} projeções</div>
       {visible.map((p) => {

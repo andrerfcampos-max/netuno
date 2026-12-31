@@ -21,7 +21,7 @@ import { isUnregisteredHydrant } from '../utils/hydrantStatusUtils';
 import { executePrintHtml, generateDocHash } from '../utils/officialPrintUtils';
 import { toast } from 'react-toastify';
 import { isHidranteRemovido } from '../utils/problemUtils';
-import { analyzeCoverage, RULE_RADIUS } from '../utils/projectionCoverage';
+import { analyzeCoverage, priorityOf, PRIORITY_LEVELS, RULE_RADIUS } from '../utils/projectionCoverage';
 import { printProjectionReport } from '../utils/projectionReport';
 import {
   buildRealHydrantFromProjection,
@@ -511,6 +511,7 @@ const CoverageDiagnosisModal = ({ isOpen, onClose, hidrantes = [], currentUser, 
   const [nbrMode, setNbrMode] = useState(true);
   const [coverageScope, setCoverageScope] = useState('all'); // 'all' | 'active'
   const [showProjections, setShowProjections] = useState(true);
+  const [levels, setLevels] = useState(() => PRIORITY_LEVELS.map((l) => l.id));
   const [simulateProjections, setSimulateProjections] = useState(false);
   const [projectionForm, setProjectionForm] = useState(null); // { mode, projection }
   const [pickTarget, setPickTarget] = useState(null); // { mode, projection } aguardando clique no mapa
@@ -643,16 +644,31 @@ const CoverageDiagnosisModal = ({ isOpen, onClose, hidrantes = [], currentUser, 
 
   const coverageHydrants = coverageScope === 'all' ? allCoverageHydrants : activeHydrants;
 
-  const projections = useMemo(
+  const mergedProjections = useMemo(
     () => (projectionData ? mergeProjectionsWithOverrides(projectionData.projections, projectionOverrides) : []),
     [projectionData, projectionOverrides]
   );
 
   // Relatório e projeções: sempre com todos os hidrantes do sistema, como definido para o estudo
-  const projectionAnalysis = useMemo(
-    () => (projectionData && meshV2 ? analyzeCoverage({ mesh: meshV2, rules: projectionData, hydrants: allCoverageHydrants, projections }) : null),
-    [projectionData, meshV2, allCoverageHydrants, projections]
+  const analyzeProjections = useCallback(
+    (list) => (projectionData && meshV2 ? analyzeCoverage({ mesh: meshV2, rules: projectionData, hydrants: allCoverageHydrants, projections: list }) : null),
+    [projectionData, meshV2, allCoverageHydrants]
   );
+  // O nível sai da análise com TODAS as projeções, então não muda ao marcar ou desmarcar níveis
+  const levelAnalysis = useMemo(() => analyzeProjections(mergedProjections), [analyzeProjections, mergedProjections]);
+  const allProjections = useMemo(
+    () => mergedProjections
+      .map((p) => ({ ...p, priority: priorityOf(levelAnalysis?.gainById.get(p.id)?.pop || 0) }))
+      .sort((a, b) => String(a.ra).localeCompare(String(b.ra), 'pt-BR') || a.priority.localeCompare(b.priority) || String(a.code).localeCompare(String(b.code))),
+    [mergedProjections, levelAnalysis]
+  );
+  const projections = useMemo(() => allProjections.filter((p) => levels.includes(p.priority)), [allProjections, levels]);
+  // Totais de cobertura só com os níveis marcados; o ganho de cada projeção continua o que definiu o nível dela
+  const projectionAnalysis = useMemo(() => {
+    if (!levelAnalysis) return null;
+    if (projections.length === allProjections.length) return levelAnalysis;
+    return { ...analyzeProjections(projections), gainById: levelAnalysis.gainById };
+  }, [levelAnalysis, analyzeProjections, projections, allProjections]);
   const mapAnalysis = useMemo(() => {
     if (!nbrMode || !projectionAnalysis || coverageScope === 'all') return projectionAnalysis;
     return analyzeCoverage({ mesh: meshV2, rules: projectionData, hydrants: activeHydrants, projections });
@@ -1383,6 +1399,7 @@ const CoverageDiagnosisModal = ({ isOpen, onClose, hidrantes = [], currentUser, 
       rules: projectionData,
       sectors: dataset?.sectors,
       ra: raFilter,
+      levels,
       networkById
     });
   };
@@ -1686,6 +1703,9 @@ const CoverageDiagnosisModal = ({ isOpen, onClose, hidrantes = [], currentUser, 
               <ProjectionsTab
                 analysis={projectionAnalysis}
                 projections={projections}
+                allProjections={allProjections}
+                levels={levels}
+                onLevelsChange={setLevels}
                 ra={raFilter}
                 raNames={[...meshV2.raNames].sort((a, b) => a.localeCompare(b, 'pt-BR'))}
                 onRaChange={(name) => {
@@ -2527,7 +2547,7 @@ const CoverageDiagnosisModal = ({ isOpen, onClose, hidrantes = [], currentUser, 
         isOpen={!!projectionForm}
         mode={projectionForm?.mode}
         projection={projectionForm?.projection}
-        activeProjections={projections}
+        activeProjections={allProjections}
         allHydrants={hidrantes}
         onClose={() => setProjectionForm(null)}
         onSaveProjection={handleSaveProjection}

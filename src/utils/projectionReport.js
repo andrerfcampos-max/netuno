@@ -1,4 +1,4 @@
-import { CELL_KM2, clusterNetworkGaps, isImmediateNetwork, pctCovered } from './projectionCoverage';
+import { CELL_KM2, clusterNetworkGaps, isImmediateNetwork, pctCovered, PRIORITY_LEVELS } from './projectionCoverage';
 import { calculateDistanceMeters } from './geoUtils';
 import { executePrintHtml, generateDocHash } from './officialPrintUtils';
 
@@ -45,7 +45,7 @@ const projectionTable = (list, gainById, networkById) => (list.length ? `<table>
  * Relatório de projeções para o Comando e a CAESB. Recebe o resultado vivo de analyzeCoverage,
  * então sempre reflete as projeções criadas, movidas, excluídas ou convertidas até o momento.
  */
-export function printProjectionReport({ analysis, projections, mesh, rules, sectors, ra, networkById }) {
+export function printProjectionReport({ analysis, projections, mesh, rules, sectors, ra, levels, networkById }) {
   const inScope = (name) => !ra || name === ra;
   const list = projections.filter((p) => inScope(p.ra));
   const immediate = list.filter(isImmediateNetwork);
@@ -96,6 +96,7 @@ export function printProjectionReport({ analysis, projections, mesh, rules, sect
   <p>Raio em linha reta de 300 m em hospitais, escolas, shoppings, presídios, museus, depósitos, indústrias e áreas verticais; 600 m em áreas adensadas; 800 m em áreas horizontais. São considerados na cobertura atual os hidrantes operantes, os inoperantes e os pontos do Atlas CAESB ainda não cadastrados, porque podem ser recuperados sem nova instalação. Os locais foram escolhidos sobre rede CAESB com DN acima de 75 mm, com via de acesso e preferência por esquinas e pontos conhecidos.</p>
   <p><strong>Limites:</strong> a população é uma estimativa, distribuída pelas edificações a partir do censo por setor e por RA. Diâmetro, pressão, vazão e posição exata precisam de confirmação da CAESB e de vistoria no local antes da instalação.</p>
   <p><strong>Rede de distribuição:</strong> ${networkById ? `das ${int(list.length)} projeções, ${countNetwork('sim')} têm rede de distribuição com DN acima de 75 mm a até 30 m, ${countNetwork('validar')} têm só adutora, subadutora ou trecho de descarga por perto e precisam de validação da CAESB, e ${countNetwork('nao')} não têm rede acima de 75 mm nessa distância.` : 'não foi possível conferir a rede da CAESB nesta emissão.'}</p>
+  <p><strong>Níveis de prioridade incluídos neste estudo:</strong> ${PRIORITY_LEVELS.filter((l) => levels.includes(l.id)).map((l) => `${l.id} (${l.rule})`).join(', ') || 'nenhum'}. O nível é dado pelos moradores hoje descobertos que a projeção passa a proteger, calculado sobre o conjunto completo de projeções. Os totais "com projeções" consideram somente os níveis incluídos.</p>
   <h2>2. Resumo por região administrativa</h2>
   <table><thead><tr><th>RA</th><th class="n">Área cob. hoje</th><th class="n">Com projeções</th><th class="n">Pop. descoberta hoje</th><th class="n">Com projeções</th><th class="n">DN ≥ 150</th><th class="n">DN 76–149</th><th class="n">Sem rede (km²)</th></tr></thead><tbody>${raRows}</tbody></table>
   <h2>3. Instalação imediata — rede com DN de 150 mm ou mais (${int(immediate.length)})</h2>
