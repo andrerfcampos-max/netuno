@@ -44,6 +44,7 @@ Objetivo: evitar colisões, conflitos no Git (`index.lock`), commits levando có
 
 ### 3.3 Integração na `main` (com o lock na mão)
 1. Atualizar: `git pull --rebase origin main` (Modo B) ou `git fetch origin && git rebase origin/main` (Modo A).
+   - **Conflito no rebase:** manter as duas alterações (entender o que a outra conversa fez). Nunca descartar um lado inteiro (`--ours`/`--theirs`) nem usar `push --force`. Arquivo binário (ex.: `.xlsx`, APK) não se mescla: gerar de novo sobre a versão atualizada. Na dúvida, perguntar ao usuário.
 2. Validar o build (`npm run build`).
 3. Commit isolado (3.4) e push: `git push origin main` (Modo B) ou `git push origin HEAD:main` (Modo A).
 4. `node scripts/task_queue.cjs complete <taskId>`; no Modo A, remover a worktree (`git worktree remove <pasta>`).

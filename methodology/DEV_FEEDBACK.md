@@ -30,7 +30,7 @@ Módulo genérico e exportável de feedback contínuo dentro da aplicação web,
 
 ## 2. Protocolo do Comando `"MENSAGENS"` (Fluxo do Desenvolvedor / Agente)
 
-Sempre que o usuário enviar **`MENSAGENS`** (ou equivalente para verificar relatos pendentes) no chat, execute na **pasta principal** (o script não funciona dentro de worktree):
+Sempre que o usuário enviar **`MENSAGENS`** (ou equivalente para verificar relatos pendentes) no chat:
 
 1. **Puxar e listar relatos em aberto / em correção (Triagem):**
    ```bash
@@ -41,6 +41,7 @@ Sempre que o usuário enviar **`MENSAGENS`** (ou equivalente para verificar rela
 
 2. **Abrir 1 conversa por mensagem, direto, sem pedir autorização:**
    - Juntar numa só conversa as mensagens que pedem a mesma coisa; pular as que já têm conversa ativa (ID no título).
+   - Se duas mensagens mexem na mesma tela, avisar o usuário para confirmar uma de cada vez (a segunda só depois do push da primeira).
    - **Claude Code:** abrir cada uma com a ferramenta `start_session`, com o ID no título e a transcrição completa no briefing. Se o app limitar a quantidade, propor as restantes como cartões.
    - **Antigravity:** usar o `dispatch` (só funciona lá, depende das variáveis `ANTIGRAVITY_*`):
      ```bash

@@ -13,6 +13,19 @@ const fs = require("fs");
 const path = require("path");
 
 function findRepoRoot(startDir) {
+  // Em worktree o ".git" é um arquivo: .env e a caixa de entrada ficam na pasta principal
+  try {
+    const commonDir = require("child_process")
+      .execSync("git rev-parse --path-format=absolute --git-common-dir", {
+        cwd: startDir,
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "ignore"],
+      })
+      .trim();
+    if (commonDir) return path.dirname(commonDir);
+  } catch {
+    // sem Git no PATH: procura a pasta subindo os diretórios
+  }
   let dir = startDir;
   while (dir !== path.dirname(dir)) {
     if (fs.existsSync(path.join(dir, ".git"))) return dir;
@@ -187,7 +200,11 @@ async function pullFeedbacks() {
           const isAudio = att.kind === "audio" || (att.mimeType || "").startsWith("audio/");
           let transcript = null;
           if (isAudio && geminiApiKey) {
-            transcript = await transcribeAudioWithGemini(localPath, att.mimeType, geminiApiKey);
+            // GEMINI_API_KEY pode ser uma lista separada por vírgulas: tenta uma de cada vez
+            for (const k of geminiApiKey.split(",").map((s) => s.trim()).filter(Boolean)) {
+              transcript = await transcribeAudioWithGemini(localPath, att.mimeType, k);
+              if (transcript) break;
+            }
           }
           savedFiles.push({
             name: att.name,
