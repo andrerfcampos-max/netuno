@@ -24,13 +24,27 @@ L.Icon.Default.mergeOptions({
 
 // Resolução inteligente e unificada da data/status de vistoria
 import { getHydrantVistoriaDate, formatDateOnly } from '../utils/dateUtils';
-import { isUnregisteredHydrant } from '../utils/hydrantStatusUtils';
+import { isUnregisteredHydrant, getAtlasPhotoStatus } from '../utils/hydrantStatusUtils';
 export { getHydrantVistoriaDate };
 
+const ATLAS_CAMERA_SVG = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#0f172a" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3z"/><circle cx="12" cy="13" r="3"/></svg>';
+
+// Selo do card: "sem cobertura" fica neutro porque não diz nada sobre a existência do hidrante
+const ATLAS_PHOTO_BADGES = {
+  visto: { label: '📷 Visto no Street View', className: 'bg-emerald-950/90 text-emerald-300 border-emerald-500/60' },
+  nao_identificado: { label: 'Não identificado no Street View', className: 'bg-slate-900/90 text-amber-200 border-amber-500/50' },
+  sem_cobertura: { label: 'Sem cobertura do Street View', className: 'bg-slate-900/90 text-slate-300 border-slate-500/60' }
+};
+
 // Estilização dos Marcadores (Design Consistente com Desktop e Mobile - Alto Contraste Satélite)
-const createDivIcon = (isOperante, isSelected, isInspected, isMissionItem = false, missionOrder = null, isMissionCompleted = false, showPinCode = false, pinCode = '', isUnregistered = false) => {
-  const statusColor = isUnregistered ? '#f59e0b' : (isOperante ? '#10b981' : '#ef4444'); // Âmbar (Não Cadastrado), Verde Esmeralda ou Vermelho Sólido
-  
+const createDivIcon = (isOperante, isSelected, isInspected, isMissionItem = false, missionOrder = null, isMissionCompleted = false, showPinCode = false, pinCode = '', atlasPhoto = null) => {
+  const statusColor = atlasPhoto ? '#f59e0b' : (isOperante ? '#10b981' : '#ef4444'); // Âmbar (Não Cadastrado), Verde Esmeralda ou Vermelho Sólido
+  // Atlas com foto: âmbar cheio com câmera. Atlas sem foto: âmbar vazado (só o contorno)
+  const isHollow = Boolean(atlasPhoto) && atlasPhoto !== 'visto';
+  const pinFill = isHollow ? '#0f172a' : statusColor;
+  const pinBorder = isHollow ? statusColor : '#ffffff';
+  const cameraIcon = atlasPhoto === 'visto' ? ATLAS_CAMERA_SVG : '';
+
   if (isInspected) {
     // SUPER-DESTAQUE quando o hidrante está com o painel aberto:
     // Halo pulsante estilo sonar/radar de 56px + anel ciano brilhante + borda branca pura de 3.5px
@@ -66,11 +80,11 @@ const createDivIcon = (isOperante, isSelected, isInspected, isMissionItem = fals
           "></div>
           <!-- Pino Central em Evidência Máxima com Borda Branca Pura e Halo Ciano -->
           <div style="
-            background-color: ${statusColor};
+            background-color: ${pinFill};
             width: 26px;
             height: 26px;
             border-radius: 50%;
-            border: 3.5px solid #ffffff !important;
+            border: 3.5px solid ${pinBorder} !important;
             outline: 3px solid #00ffff;
             box-shadow: 0 0 14px #00ffff, 0 3px 8px rgba(0,0,0,0.6);
             display: flex;
@@ -79,7 +93,7 @@ const createDivIcon = (isOperante, isSelected, isInspected, isMissionItem = fals
             z-index: 20;
             pointer-events: auto;
           ">
-            <div style="width: 7px; height: 7px; border-radius: 50%; background-color: #ffffff; box-shadow: 0 0 3px rgba(0,0,0,0.6);"></div>
+            ${cameraIcon || '<div style="width: 7px; height: 7px; border-radius: 50%; background-color: #ffffff; box-shadow: 0 0 3px rgba(0,0,0,0.6);"></div>'}
           </div>
           ${showPinCode && pinCode ? `
             <div style="
@@ -189,11 +203,11 @@ const createDivIcon = (isOperante, isSelected, isInspected, isMissionItem = fals
           justify-content: center;
         ">
           <div style="
-            background-color: ${statusColor};
+            background-color: ${pinFill};
             width: 22px;
             height: 22px;
             border-radius: 50%;
-            border: 2.5px solid #ffffff !important;
+            border: 2.5px solid ${pinBorder} !important;
             box-shadow: 0 3px 8px rgba(0,0,0,0.65);
             display: flex;
             align-items: center;
@@ -260,11 +274,11 @@ const createDivIcon = (isOperante, isSelected, isInspected, isMissionItem = fals
           "></div>
           <!-- Pino com cor de status (verde/vermelho) e borda branca de alto contraste -->
           <div style="
-            background-color: ${statusColor};
+            background-color: ${pinFill};
             width: 20px;
             height: 20px;
             border-radius: 50%;
-            border: 3px solid #ffffff !important;
+            border: 3px solid ${pinBorder} !important;
             box-shadow: 0 2px 6px rgba(0,0,0,0.6);
             display: flex;
             align-items: center;
@@ -272,7 +286,7 @@ const createDivIcon = (isOperante, isSelected, isInspected, isMissionItem = fals
             position: relative;
             z-index: 2;
           ">
-            <div style="width: 5px; height: 5px; border-radius: 50%; background-color: #ffffff;"></div>
+            ${cameraIcon || '<div style="width: 5px; height: 5px; border-radius: 50%; background-color: #ffffff;"></div>'}
           </div>
           ${showPinCode && pinCode ? `
             <div style="
@@ -315,14 +329,17 @@ const createDivIcon = (isOperante, isSelected, isInspected, isMissionItem = fals
         justify-content: center;
       ">
         <div style="
-          background-color: ${statusColor};
+          background-color: ${pinFill};
           width: 20px;
           height: 20px;
           border-radius: 50%;
-          border: 2px solid #ffffff !important;
+          border: ${isHollow ? 3 : 2}px solid ${pinBorder} !important;
           box-shadow: 0 1px 3px rgba(0,0,0,0.3);
           transition: transform 0.2s ease;
-        "></div>
+          display: flex;
+          align-items: center;
+          justify-content: center;
+        ">${cameraIcon}</div>
         ${showPinCode && pinCode ? `
           <div style="
             position: absolute;
@@ -987,6 +1004,8 @@ const MapComponent = ({
     return getHydrantPhoto(selectedHydrant);
   }, [selectedHydrant]);
 
+  const selectedAtlasPhoto = ATLAS_PHOTO_BADGES[getAtlasPhotoStatus(selectedHydrant)];
+
   // Pré-carrega imediatamente a imagem do hidrante selecionado
   useEffect(() => {
     if (hydrantPhoto) {
@@ -1311,7 +1330,7 @@ const MapComponent = ({
         <Marker 
           key={id} 
           position={[h.numLatitude, h.numLongitude]}
-          icon={createDivIcon(h.flgAtivo, isSelected, isCurrentActive, isMissionItem, missionOrder, isMissionCompleted, showPinCodes, pinCode, isUnregisteredHydrant(h))}
+          icon={createDivIcon(h.flgAtivo, isSelected, isCurrentActive, isMissionItem, missionOrder, isMissionCompleted, showPinCodes, pinCode, getAtlasPhotoStatus(h))}
           zIndexOffset={isCurrentActive ? 3500 : (isMissionItem ? missionZIndex : (isSelected ? 800 : 100))}
           ref={(marker) => {
             if (marker) {
@@ -1599,7 +1618,11 @@ const MapComponent = ({
         </div>
         <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
           <span className="w-2.5 h-2.5 sm:w-3 sm:h-3 rounded-full bg-[#f59e0b] border border-white shadow-sm inline-block shrink-0"></span>
-          <span className="text-amber-400">Não Cad.</span>
+          <span className="text-amber-400">Não Cad. 📷</span>
+        </div>
+        <div className="flex items-center gap-1 sm:gap-1.5 shrink-0" title="Não cadastrado, sem foto do Street View">
+          <span className="w-2.5 h-2.5 sm:w-3 sm:h-3 rounded-full bg-[#0f172a] border-2 border-[#f59e0b] shadow-sm inline-block shrink-0"></span>
+          <span className="text-amber-400">s/ foto</span>
         </div>
         {hasActiveRoute && (
           <>
@@ -1699,6 +1722,15 @@ const MapComponent = ({
                 }`}>
                   {isUnregisteredHydrant(selectedHydrant) ? '● NÃO CADASTRADO' : (selectedHydrant.flgAtivo ? '● OPERANTE' : '● INOPERANTE')}
                 </span>
+              </div>
+
+              {/* Selo da foto Atlas (abaixo do status) */}
+              <div className="absolute top-7 left-1.5 z-20 pointer-events-none">
+                {selectedAtlasPhoto && (
+                  <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[9px] font-black border shadow-md backdrop-blur-md ${selectedAtlasPhoto.className}`}>
+                    {selectedAtlasPhoto.label}
+                  </span>
+                )}
               </div>
 
               {/* Badge de Rota e Botão de Retorno Direto à Rota (Canto Superior Direito) */}
@@ -2044,6 +2076,12 @@ const MapComponent = ({
                 </button>
               </div>
             </div>
+
+            {selectedAtlasPhoto && (
+              <span className={`self-start inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold border shadow-sm ${selectedAtlasPhoto.className}`}>
+                {selectedAtlasPhoto.label}
+              </span>
+            )}
 
             {/* Informações Estruturadas (Estilo Ficha Cadastral Netuno) */}
             <div className="flex flex-col gap-2 bg-slate-800/60 rounded-xl p-3 border border-slate-700/60 text-xs">

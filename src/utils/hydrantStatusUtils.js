@@ -24,6 +24,26 @@ export function isAtlasHydrant(h) {
   return /^ATL\s*\d+$/.test(code);
 }
 
+// Números ATL sem imagem do Street View perto do ponto (relatorio_auditoria_sniper_atlas.json, 30/12/2026).
+// shortcut: lista fixa dessa varredura, atualizar se o Sniper rodar de novo com --atlas.
+const ATLAS_SEM_COBERTURA = new Set([
+  11, 17, 19, 20, 21, 29, 34, 35, 36, 37, 48, 49, 56, 69, 92, 93,
+  116, 126, 128, 129, 138, 139, 142, 143, 149, 250, 275, 278, 307, 310, 348, 402,
+  403, 404, 406, 411, 412, 463, 480, 494, 495, 496, 497, 508, 535, 537, 544, 560,
+  562, 563, 564, 583, 589, 597, 602, 603, 604, 607, 609, 610, 613, 614, 624, 627
+]);
+
+/**
+ * Situação da foto de Street View de um hidrante "Não Cadastrado" (null para os demais):
+ * 'visto' | 'nao_identificado' (havia imagem, sem hidrante nítido) | 'sem_cobertura' (não deu para olhar).
+ */
+export function getAtlasPhotoStatus(h) {
+  if (!isUnregisteredHydrant(h)) return null;
+  if (String(h.fotoPerfil || '').trim()) return 'visto';
+  const num = Number(String(h.nomHidrante || h.codHidrante || '').replace(/\D/g, ''));
+  return ATLAS_SEM_COBERTURA.has(num) ? 'sem_cobertura' : 'nao_identificado';
+}
+
 /**
  * Resolve o prefixo canônico de 3 letras da RA (ex.: 'Samambaia' -> 'SAM', 'Brasília' -> 'BSB').
  */

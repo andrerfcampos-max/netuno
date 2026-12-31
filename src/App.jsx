@@ -27,7 +27,7 @@ const CityInspectionPlanningModal = lazyWithRetry(() => import('./components/Cit
 const BatchInspectionModal = lazyWithRetry(() => import('./components/BatchInspectionModal'));
 const CoverageDiagnosisModal = lazyWithRetry(() => import('./components/CoverageDiagnosisModal'));
 const DevFeedbackModal = lazyWithRetry(() => import('./components/DevFeedbackModal'));
-import { isUnregisteredHydrant, isAtlasHydrant, suggestNextOfficialCode, sanitizeAtlasPontoReferencia, applyHydrantMutationsToList, suppressDuplicateAtlasHydrants } from './utils/hydrantStatusUtils';
+import { isUnregisteredHydrant, getAtlasPhotoStatus, isAtlasHydrant, suggestNextOfficialCode, sanitizeAtlasPontoReferencia, applyHydrantMutationsToList, suppressDuplicateAtlasHydrants } from './utils/hydrantStatusUtils';
 import { applyBatchInspection, buildHydrantIndex, normalizeHydrantCode, parseBatchDate, batchAuditId } from './utils/batchInspectionCore';
 import { logAuditEvent, getUnreadAuditCount, mergeAuditLogs } from './utils/auditLogger';
 import { loadPreloadedDatabase } from './utils/xlsxParser';
@@ -133,7 +133,7 @@ const getFilteredData = (filters = {}, dataList = []) => {
   }
   if (filters.status && filters.status !== 'Todos') {
     if (filters.status === 'Não Cadastrado') {
-      result = result.filter(h => isUnregisteredHydrant(h));
+      result = result.filter(h => filters.atlasComFoto ? getAtlasPhotoStatus(h) === 'visto' : isUnregisteredHydrant(h));
     } else {
       const isOperante = filters.status === 'Operante';
       result = result.filter(h => !isUnregisteredHydrant(h) && h.flgAtivo === isOperante);
@@ -1899,7 +1899,7 @@ syncPreferences({ filters: newFilters });
     }
     if (activeFilters.status && activeFilters.status !== 'Todos') {
       if (activeFilters.status === 'Não Cadastrado') {
-        baseList = baseList.filter(h => isUnregisteredHydrant(h));
+        baseList = baseList.filter(h => activeFilters.atlasComFoto ? getAtlasPhotoStatus(h) === 'visto' : isUnregisteredHydrant(h));
       } else {
         const isOperante = activeFilters.status === 'Operante';
         baseList = baseList.filter(h => !isUnregisteredHydrant(h) && h.flgAtivo === isOperante);
@@ -1913,7 +1913,7 @@ syncPreferences({ filters: newFilters });
       }
     });
     return Array.from(problemas).sort((a, b) => a.localeCompare(b, 'pt-BR'));
-  }, [hidrantes, activeFilters.ra, activeFilters.periodo, activeFilters.dataInicio, activeFilters.dataFim, activeFilters.status]);
+  }, [hidrantes, activeFilters.ra, activeFilters.periodo, activeFilters.dataInicio, activeFilters.dataFim, activeFilters.status, activeFilters.atlasComFoto]);
 
   const handleFilterChange = (filters) => {
     setMapCenterPosition(null);
