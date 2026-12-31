@@ -109,7 +109,7 @@ async function transcribeAudioWithGemini(filePath, mimeType, geminiApiKey) {
   try {
     const audioBase64 = fs.readFileSync(filePath).toString("base64");
     const safeMime = (mimeType || "audio/webm").split(";")[0].trim();
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(geminiApiKey)}`;
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key=${encodeURIComponent(geminiApiKey)}`;
     const res = await fetch(endpoint, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -131,11 +131,15 @@ async function transcribeAudioWithGemini(filePath, mimeType, geminiApiKey) {
         ],
       }),
     });
-    if (!res.ok) return null;
+    if (!res.ok) {
+      console.warn(`[FeedbackSync] ⚠️ Transcrição falhou (HTTP ${res.status}): ${path.basename(filePath)}`);
+      return null;
+    }
     const data = await res.json();
     const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
     return text ? text.trim() : null;
-  } catch {
+  } catch (err) {
+    console.warn(`[FeedbackSync] ⚠️ Transcrição falhou: ${err.message}`);
     return null;
   }
 }

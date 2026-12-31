@@ -30,24 +30,26 @@ Módulo genérico e exportável de feedback contínuo dentro da aplicação web,
 
 ## 2. Protocolo do Comando `"MENSAGENS"` (Fluxo do Desenvolvedor / Agente)
 
-Sempre que o usuário enviar **`MENSAGENS`** (ou equivalente para verificar relatos pendentes) no chat:
+Sempre que o usuário enviar **`MENSAGENS`** (ou equivalente para verificar relatos pendentes) no chat, execute na **pasta principal** (o script não funciona dentro de worktree):
 
 1. **Puxar e listar relatos em aberto / em correção (Triagem):**
    ```bash
    node methodology/scripts/feedback_sync.cjs pull
    ```
    - Ler `.git/feedback_inbox/INDEX.md`.
-   - Apresentar ao usuário a lista numerada das mensagens pendentes (ID `DEV-XXXXXX`, título/resumo, contexto e quantidade de anexos) e **pedir autorização para disparar os chats individuais** (1 conversa isolada por mensagem).
+   - Apresentar a lista numerada das mensagens pendentes (ID `DEV-XXXXXX`, título/resumo, contexto e quantidade de anexos).
 
-2. **Disparar 1 conversa por mensagem (após autorização):**
-   - O usuário pode autorizar todas ou selecionar IDs específicos (ex.: `"só DEV-057389 e DEV-692602"`).
-   - Executar o subcomando padronizado (que já evita duplicidade checando conversas ativas com a tag do ID):
+2. **Abrir 1 conversa por mensagem, direto, sem pedir autorização:**
+   - Juntar numa só conversa as mensagens que pedem a mesma coisa; pular as que já têm conversa ativa (ID no título).
+   - **Claude Code:** abrir cada uma com a ferramenta `start_session`, com o ID no título e a transcrição completa no briefing. Se o app limitar a quantidade, propor as restantes como cartões.
+   - **Antigravity:** usar o `dispatch` (só funciona lá, depende das variáveis `ANTIGRAVITY_*`):
      ```bash
      node methodology/scripts/feedback_sync.cjs dispatch
      # ou filtrando IDs específicos:
      node methodology/scripts/feedback_sync.cjs dispatch --ids=DEV-057389,DEV-692602
      ```
-   - Caso o usuário prefira tratar apenas um relato na conversa atual (ex.: `MENSAGEM DEV-057389`), focar exclusivamente naquele ID.
+   - Cada conversa apresenta o entendimento e o plano e **espera a confirmação antes de implementar**. Se o áudio vier cortado ou confuso, o agente deduz a intenção e confirma a dedução.
+   - Se o usuário pedir um único relato (ex.: `MENSAGEM DEV-057389`), tratar apenas aquele ID na conversa atual.
 
 3. **Analisar, corrigir e publicar (dentro da conversa individual):**
    - Inspecionar os anexos baixados em `.git/feedback_inbox/<ID>/` (prints/imagens, arquivos e áudios `.webm` / transcrições).
