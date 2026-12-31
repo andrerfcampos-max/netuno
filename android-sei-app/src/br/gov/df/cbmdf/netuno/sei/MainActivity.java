@@ -361,7 +361,7 @@ public class MainActivity extends Activity {
 
         String defaultUa = s.getUserAgentString();
         if (defaultUa != null && !defaultUa.contains("NetunoAndroidSEI")) {
-            s.setUserAgentString(defaultUa + " NetunoAndroidSEI/2.9.2");
+            s.setUserAgentString(defaultUa + " NetunoAndroidSEI/2.9.3");
         }
     }
 
@@ -1085,6 +1085,17 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public boolean isNetunoSeiApp() {
             return true;
+        }
+
+        @JavascriptInterface
+        public void setKeepScreenOn(final boolean on) {
+            mainHandler.post(new Runnable() {
+                @Override
+                public void run() {
+                    if (on) getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                    else getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                }
+            });
         }
 
         @JavascriptInterface

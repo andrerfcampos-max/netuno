@@ -127,6 +127,9 @@ function deriveTitle(text, hasAudio) {
   return hasAudio ? 'Relato por áudio em campo' : 'Relato de campo';
 }
 
+const MAX_RECORDING_SECONDS = 300;
+const RECORDING_WARNING_SECONDS = 30;
+
 function pickSupportedAudioMime() {
   if (typeof MediaRecorder === 'undefined') return '';
   const candidates = [
@@ -592,9 +595,41 @@ export default function DevFeedbackModal({
     });
   };
 
+  // Tela ligada só enquanto grava: ponte nativa no APK, Screen Wake Lock no navegador/PWA
+  useEffect(() => {
+    if (!recordingTarget) return undefined;
+    let lock = null;
+    let done = false;
+    const acquire = async () => {
+      if (document.visibilityState !== 'visible') return;
+      try {
+        const next = await navigator.wakeLock?.request('screen');
+        if (done) next?.release();
+        else lock = next;
+      } catch {
+        // Sem suporte ou bateria fraca: a gravação segue normalmente
+      }
+    };
+    window.NetunoAndroid?.setKeepScreenOn?.(true);
+    acquire();
+    // O navegador solta o wake lock ao ocultar a página
+    document.addEventListener('visibilitychange', acquire);
+    return () => {
+      done = true;
+      document.removeEventListener('visibilitychange', acquire);
+      lock?.release().catch(() => {});
+      window.NetunoAndroid?.setKeepScreenOn?.(false);
+    };
+  }, [recordingTarget]);
+
+  const recordingEndingSoon = recordingSeconds >= MAX_RECORDING_SECONDS - RECORDING_WARNING_SECONDS;
+  const recordingClock = recordingEndingSoon
+    ? `${formatDuration(recordingSeconds)} (restam ${formatDuration(MAX_RECORDING_SECONDS - recordingSeconds)})`
+    : formatDuration(recordingSeconds);
+
   const startRecording = async (target = 'compose') => {
     if (isLegacyAndroidApk) {
-      toast.warning('Atualize o aplicativo Netuno-SEI.apk para a v2.9.2 (botão abaixo) para liberar o microfone no Android.');
+      toast.warning('Atualize o aplicativo Netuno-SEI.apk para a v2.9.3 (botão abaixo) para liberar o microfone no Android.');
       return;
     }
     if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
@@ -614,13 +649,18 @@ export default function DevFeedbackModal({
       toast.error('Permissão do microfone negada no Android. Libere nas configurações do aplicativo.');
       return;
     }
+    if (window.NetunoAndroid && !window.NetunoAndroid.setKeepScreenOn) {
+      toast.info('Atualize o Netuno-SEI.apk para a v2.9.3 para a tela não apagar durante a gravação.');
+    }
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       mediaStreamRef.current = stream;
       const mimeType = pickSupportedAudioMime();
-      const recorder = mimeType
-        ? new MediaRecorder(stream, { mimeType })
-        : new MediaRecorder(stream);
+      // 32 kbps basta para voz: 5 min ≈ 1,2 MB, cabe na fila offline (1,5 MB)
+      const recorder = new MediaRecorder(stream, {
+        audioBitsPerSecond: 32000,
+        ...(mimeType ? { mimeType } : {}),
+      });
 
       audioChunksRef.current = [];
       recordingCancelledRef.current = false;
@@ -680,20 +720,21 @@ export default function DevFeedbackModal({
       setRecordingTarget(target);
       setRecordingSeconds(0);
 
+      // Relógio real: com a tela apagada ou o app em segundo plano o setInterval atrasa
+      const startedAt = Date.now();
+      let warned = false;
       recordingTimerRef.current = setInterval(() => {
-        setRecordingSeconds((prev) => {
-          if (prev >= 119) {
-            recordingSecondsRef.current = 120;
-            if (mediaRecorderRef.current && mediaRecorderRef.current.state === 'recording') {
-              mediaRecorderRef.current.stop();
-            }
-            toast.info('Áudio atingiu o limite de 2 minutos.');
-            return 120;
-          }
-          const next = prev + 1;
-          recordingSecondsRef.current = next;
-          return next;
-        });
+        const elapsed = Math.min(MAX_RECORDING_SECONDS, Math.floor((Date.now() - startedAt) / 1000));
+        recordingSecondsRef.current = elapsed;
+        setRecordingSeconds(elapsed);
+        if (!warned && elapsed >= MAX_RECORDING_SECONDS - RECORDING_WARNING_SECONDS) {
+          warned = true;
+          navigator.vibrate?.(300);
+        }
+        if (elapsed >= MAX_RECORDING_SECONDS && recorder.state === 'recording') {
+          recorder.stop();
+          toast.info('Áudio atingiu o limite de 5 minutos.');
+        }
       }, 1000);
     } catch (err) {
       recordingTargetRef.current = null;
@@ -1191,18 +1232,18 @@ export default function DevFeedbackModal({
             {isLegacyAndroidApk && (
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl bg-amber-950/50 border border-amber-500/50 text-amber-100 text-xs">
                 <div className="leading-relaxed">
-                  <strong className="text-amber-300">Atualização do App disponível (v2.9.2):</strong>{' '}
+                  <strong className="text-amber-300">Atualização do App disponível (v2.9.3):</strong>{' '}
                   sua versão do <strong>Netuno-SEI.apk</strong> é anterior à correção de áudio e câmera. Baixe e instale a nova versão para gravar áudios e tirar fotos.
                 </div>
                 <a
-                  href="/downloads/Netuno-SEI.apk?v=2.9.2"
+                  href="/downloads/Netuno-SEI.apk?v=2.9.3"
                   download="Netuno-SEI.apk"
                   target="_blank"
                   rel="noopener noreferrer"
                   className="shrink-0 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs transition-colors"
                 >
                   <Download size={14} />
-                  <span>Atualizar APK (v2.9.2)</span>
+                  <span>Atualizar APK (v2.9.3)</span>
                 </a>
               </div>
             )}
@@ -1212,7 +1253,7 @@ export default function DevFeedbackModal({
               <div className="flex items-center justify-between gap-3 px-3 py-2 rounded-xl bg-rose-950/60 border border-rose-500/50 text-rose-200 text-xs">
                 <div className="flex items-center gap-2">
                   <span className="w-2.5 h-2.5 rounded-full bg-rose-500 animate-ping" />
-                  <span className="font-semibold">Gravando áudio... {formatDuration(recordingSeconds)}</span>
+                  <span className={`font-semibold ${recordingEndingSoon ? 'text-amber-300' : ''}`}>Gravando áudio... {recordingClock}</span>
                 </div>
                 <div className="flex items-center gap-2">
                   <button
@@ -1668,7 +1709,7 @@ export default function DevFeedbackModal({
                                 <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-rose-950/70 border border-rose-500/50 text-rose-200 text-[11px]">
                                   <div className="flex items-center gap-1.5">
                                     <span className="w-2 h-2 rounded-full bg-rose-500 animate-ping" />
-                                    <span className="font-semibold">Gravando áudio... {formatDuration(recordingSeconds)}</span>
+                                    <span className={`font-semibold ${recordingEndingSoon ? 'text-amber-300' : ''}`}>Gravando áudio... {recordingClock}</span>
                                   </div>
                                   <div className="flex items-center gap-1.5">
                                     <button
@@ -1782,7 +1823,7 @@ export default function DevFeedbackModal({
                                 <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-rose-950/70 border border-rose-500/50 text-rose-200 text-[11px]">
                                   <div className="flex items-center gap-1.5">
                                     <span className="w-2 h-2 rounded-full bg-rose-500 animate-ping" />
-                                    <span className="font-semibold">Gravando áudio... {formatDuration(recordingSeconds)}</span>
+                                    <span className={`font-semibold ${recordingEndingSoon ? 'text-amber-300' : ''}`}>Gravando áudio... {recordingClock}</span>
                                   </div>
                                   <div className="flex items-center gap-1.5">
                                     <button
